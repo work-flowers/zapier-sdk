@@ -1,12 +1,12 @@
 {
   "name": "legal-template-quarterly-export",
-  "workflow_id": null,
-  "current_version_id": null,
-  "trigger_url": null,
-  "enabled": false,
+  "workflow_id": "01a22c6f-fdcd-7939-ae3d-177edd8c94e4",
+  "current_version_id": "01a22c70-2f77-7ff4-997c-326dbcf2fb30",
+  "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AgYUEIHZjiUmNm_J19t7D9k",
+  "enabled": true,
   "is_private": false,
   "deploy": {
-    "state": "pending-create",
+    "state": "published",
     "workflow_name": "legal-template-quarterly-export",
     "description": "Quarterly snapshot of the legal templates (TKT-1087). On the 1st of January, April, July and October, reads every page template in the Notion Agreement Pipeline plus the website MSA and DPA and the Legal Template Changelog, and writes each to a dated folder in Drive (Finance and Legal / Legal Template Archive) as the raw block tree (JSON) and Notion's own markdown export. Other months skip before any paid call. A page Notion cannot read fails the run after the rest are written.",
     "enable_on_publish": true
