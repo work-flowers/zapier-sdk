@@ -326,10 +326,23 @@ export type FoundEvent = z.infer<typeof FoundEventSchema>;
  * hand before this Zap. Solo blocks, webinars Dennis is the only listed guest
  * of, focus time, working location and out-of-office entries are not.
  */
+/** Google can mirror an out-of-office entry with `eventType: "default"`. */
+export function isOutOfOfficeSummary(value: unknown): boolean {
+  const summary = (firstString(value) ?? "")
+    .toLowerCase()
+    .replace(/[-_]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return summary === "out of office" || summary === "ooo";
+}
+
 export function classifySkip(event: FoundEvent): string | null {
   if (firstString(event.status) === "cancelled") return "cancelled";
   const type = firstString(event.eventType) ?? "default";
   if (type !== "default") return `event-type-${type}`;
+  // The SCW mirror marker is intentionally allowed for real client meetings,
+  // but it must not turn a mirrored out-of-office entry into a meeting note.
+  if (isOutOfOfficeSummary(event.summary)) return "out-of-office";
   if (!firstString(event.start?.dateTime) || !firstString(event.end?.dateTime)) return "not-timed";
   if (firstString(event.transparency) === "transparent") return "free";
 
