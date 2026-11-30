@@ -1,0 +1,49 @@
+{
+  "name": "legal-template-quarterly-export",
+  "workflow_id": null,
+  "current_version_id": null,
+  "trigger_url": null,
+  "enabled": false,
+  "is_private": false,
+  "deploy": {
+    "state": "pending-create",
+    "workflow_name": "legal-template-quarterly-export",
+    "description": "Quarterly snapshot of the legal templates (TKT-1087). On the 1st of January, April, July and October, reads every page template in the Notion Agreement Pipeline plus the website MSA and DPA and the Legal Template Changelog, and writes each to a dated folder in Drive (Finance and Legal / Legal Template Archive) as the raw block tree (JSON) and Notion's own markdown export. Other months skip before any paid call. A page Notion cannot read fails the run after the rest are written.",
+    "enable_on_publish": true
+  },
+  "trigger": {
+    "selected_api": "ScheduleCLIAPI@1.7.0",
+    "action": "everyMonth",
+    "authentication_id": null,
+    "params": {
+      "dom": ["1"],
+      "hod": "9:00 AM"
+    },
+    "trigger_note": "Schedule by Zapier, the 1st of every month at 9:00 AM account time (Asia/Singapore). Schedule has no quarterly option, so the workflow exports only in January, April, July and October and skips the other months free (the skip happens after one clock-read step and before any Notion or Drive call). The tick payload is ignored.",
+    "params_note": "`everyMonth` takes `dom` as an ARRAY of day strings and `hod` as a string; both required.",
+    "manual_run_note": "trigger-workflow <id> --input '{\"force\":true}' exports now whatever the month (used for the baseline). Add \"dryRun\":true to read every page and upload nothing."
+  },
+  "connections": {
+    "notion_wf": "02b73654-15c8-85c3-b16a-07304d2beb17",
+    "gdrive": "02eb8724-3fc7-8edc-9b30-be83af0b327f"
+  },
+  "connections_note": "`notion_wf` is the work.flowers Notion connection (sdk.fetch for the template list, block trees and markdown exports). Every exported page must be shared with its 'Zapier' integration: Agreement Pipeline templates are, through the database; the MSA and the Legal Template Changelog had to be shared by hand (2026-11-30). `gdrive` is the same Google Drive connection gmail-attachments-to-drive-by-type uses, which can write to the Finance and Legal shared drive.",
+  "notion": {
+    "api_version": "2026-03-11",
+    "agreement_pipeline_data_source": "42491b07-11ac-8198-b685-000bf23f6e17",
+    "fixed_pages": {
+      "Master Services Agreement (website)": "30d91b07-11ac-809f-aa8a-d2045e2a6d89",
+      "Data Processing Addendum (website)": "30d91b07-11ac-80dd-a814-ceae2ad65f95",
+      "Legal Template Changelog": "42891b07-11ac-81aa-8ab3-d56470df0c43"
+    }
+  },
+  "drive": {
+    "archive_folder": "1SeQPBW03KM9DTqTHR072p9bZPSUH31k3",
+    "archive_folder_path": "Finance and Legal / Legal Template Archive",
+    "note": "One subfolder per run, named YYYY-MM-DD (Singapore date). Never the Signed Agreements folder, which drive-signed-agreement-to-notion watches."
+  },
+  "zapier_durable_version": "0.17.0",
+  "dependencies": {
+    "@zapier/zapier-sdk": "0.126.0"
+  }
+}
