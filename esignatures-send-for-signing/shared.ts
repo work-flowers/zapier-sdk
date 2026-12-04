@@ -407,6 +407,11 @@ function normalizeNotionMarkdownV2(md: string): string {
       return lines.map((l) => (l.trim() === "" ? ">" : `> ${l}`)).join("\n");
     });
 
+    // A quote whose lines are joined by <br /> must repeat the marker on each
+    // line, or every line after the first relies on lazy continuation, which
+    // not every Markdown renderer (eSignatures included, untested) honours.
+    out = out.replace(/^>[^\n]*<br\s*\/?>[^\n]*$/gm, (line: string) => line.replace(/<br\s*\/?>[ \t]*/g, "  \n> "));
+
     // Toggles -> their title (as a heading for toggle headings) plus children.
     out = out.replace(/<toggle\b([^>]*)>\n?([\s\S]*?)\n?<\/toggle>/g, (_m: string, attrs: string, inner: string) => {
       const [title = "", ...rest] = inner.replace(/^\n+|\n+$/g, "").split("\n");

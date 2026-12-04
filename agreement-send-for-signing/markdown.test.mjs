@@ -123,6 +123,8 @@ const ADDENDUM = [
   "</quote>",
   "",
   "Client short name: <code>[Short name]</code> and filled <code>Acme</code>.",
+  "",
+  "> <b>Heads up</b><br />Line two.<br />Line three.",
 ].join("\n");
 
 const NEWSLETTER = [
@@ -194,6 +196,7 @@ const NEWSLETTER = [
   has("bold with trailing space", body, "**5 business days** of the Company");
   has("quote block -> blockquote", body, "> **Variation from standard terms**\n>\n> The platform fee for this engagement is 40%.");
   has("filled value printed plain", body, "filled Acme.");
+  has("br-joined quote keeps the marker on every line", body, "> **Heads up**  \n> Line two.  \n> Line three.");
   for (const tag of ["<b>", "</b>", "<code>", "<quote>", "<table", "<td>"]) lacks("no v2 tags left", body, tag);
 }
 
