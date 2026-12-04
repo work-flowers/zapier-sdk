@@ -446,10 +446,16 @@ async function syncRecord(ctx: DurableCtx, rec: SpotRecord, sc: SyncContext): Pr
       if (rec.kind === "Referral Lead" && rec.clientId) {
         or.push({ property: "Zapier Client Id", rich_text: { equals: rec.clientId } });
       }
-      const body = await notion(`/data_sources/${PARTNER_LEADS_DS}/query`, "POST", {
-        filter: { or },
-        page_size: 20,
-      });
+      // Both are re-checked below; from Notion-Version 2026-12-01 a query
+      // returns only the title unless properties are listed.
+      const body = await notion(
+        `/data_sources/${PARTNER_LEADS_DS}/query?filter_properties=${encodeURIComponent("SPOT Id")}&filter_properties=${encodeURIComponent("Zapier Client Id")}`,
+        "POST",
+        {
+          filter: { or },
+          page_size: 20,
+        },
+      );
       // Notion matched case-insensitively; keep only exact matches.
       const results = (Array.isArray(body?.results) ? body.results : []).filter(
         (p: any) =>
@@ -624,7 +630,8 @@ const workflow = defineDurable(
     // One task: the few companies still stamped with a Zapier Client Id from
     // before this database existed, so their leads link to them.
     const legacyCompanies = await ctx.step("legacy-companies", async () => {
-      const body = await notion(`/data_sources/${COMPANIES_DS}/query`, "POST", {
+      // Zapier Client Id is read below; list it (Notion-Version 2026-12-01).
+      const body = await notion(`/data_sources/${COMPANIES_DS}/query?filter_properties=${encodeURIComponent("Zapier Client Id")}`, "POST", {
         filter: { property: "Zapier Client Id", rich_text: { is_not_empty: true } },
         page_size: 100,
       });

@@ -329,7 +329,8 @@ interface UrlMatch {
 async function findPagesByContractUrl(contractId: string): Promise<UrlMatch[]> {
   const matches: UrlMatch[] = [];
   for (const [agreementType, cfg] of Object.entries(TYPES) as [AgreementType, TypeConfig][]) {
-    const res = await sdk.fetch(`${NOTION_API}/data_sources/${cfg.datasource}/query`, {
+    // Only the page id is used, so only the title comes back.
+    const res = await sdk.fetch(`${NOTION_API}/data_sources/${cfg.datasource}/query?filter_properties=title`, {
       connection: NOTION_CONNECTION,
       method: "POST",
       headers: { "Notion-Version": NOTION_VERSION, "Content-Type": "application/json" },

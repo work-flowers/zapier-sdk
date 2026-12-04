@@ -656,7 +656,8 @@ async function linkThread(
   let pageId = pageIdFromUrl;
   if (ticketNumber !== null) {
     pageId = await ctx.step("resolve-ticket", async () => {
-      const res = await sdk.fetch(`${NOTION_API}/data_sources/${TASKS_DS}/query`, {
+      // Only the page id is used, so only the title comes back.
+      const res = await sdk.fetch(`${NOTION_API}/data_sources/${TASKS_DS}/query?filter_properties=title`, {
         connection: NOTION_CONNECTION,
         method: "POST",
         headers: {

@@ -104,7 +104,9 @@ async function* allContacts(token) {
   let cursor;
   do {
     const res = await fetch(
-      `https://api.notion.com/v1/data_sources/${CONTACTS_DATA_SOURCE}/query`,
+      // Icon and title only; from Notion-Version 2026-12-01 that is what an
+      // unlisted query returns anyway, but say so explicitly.
+      `https://api.notion.com/v1/data_sources/${CONTACTS_DATA_SOURCE}/query?filter_properties=title`,
       {
         method: "POST",
         headers: {

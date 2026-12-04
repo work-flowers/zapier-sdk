@@ -110,7 +110,12 @@ type CompanyMatch = { pageId: string; name: string; linearCustomerId: string };
  *  filter has no host-aware operator, so the `contains` query is a coarse
  *  prefilter and the hostname comparison is redone here exactly. */
 async function findCompanyByDomain(domain: string): Promise<CompanyMatch | null> {
-  const res = await sdk.fetch(`${NOTION_API}/data_sources/${COMPANIES_DS}/query`, {
+  // Every property read below. From Notion-Version 2026-12-01 a query returns
+  // only the title unless properties are listed; an unlisted one reads as absent.
+  const fp = [WEBSITE_PROP, NAME_PROP, LINEAR_ID_PROP]
+    .map((p) => `filter_properties=${encodeURIComponent(p)}`)
+    .join("&");
+  const res = await sdk.fetch(`${NOTION_API}/data_sources/${COMPANIES_DS}/query?${fp}`, {
     connection: NOTION_CONNECTION,
     method: "POST",
     headers: { "Notion-Version": NOTION_VERSION, "Content-Type": "application/json" },
