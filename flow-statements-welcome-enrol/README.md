@@ -14,9 +14,9 @@ Enrols each newly confirmed Flow Statements subscriber in the five-email welcome
 flowchart TD
   A[Buttondown: subscriber confirmed] --> B{Empty payload?}
   B -- yes --> S0[skip: empty-payload]
-  B -- no --> C{Has email_address and id?}
+  B -- no --> C{"Has an email (email_address or email) and id?"}
   C -- no --> ERR[throw: unrecognized payload]
-  C -- yes --> D{type is regular?}
+  C -- yes --> D{"type (or subscriber_type) is regular?"}
   D -- no --> S1[skip: type-…]
   D -- yes --> E{Bot pattern?}
   E -- "+km&lt;hex&gt; plus-tag, or referrer /blog/page/2/ with no form id" --> S2[skip: bot-…]
@@ -35,6 +35,7 @@ flowchart TD
 - **`confirmed_at` is when this Zap saw the confirmation**, not Buttondown's own timestamp. The trigger has delivered a confirmation weeks late before (a 28 Aug confirmation reached the sibling Zap on 16 Sep). Anchoring on the real date would make the first three steps due at once.
 - **The welcome goes out at once (since 2026-10-31).** Until then the hourly sender sent it, within the hour. When the sender moved to daily to save tasks, sending step 1 here kept the welcome immediate. The send uses the same `buttondown_api` connection and the same `EMAIL_ALREADY_SENT`-as-success rule as the sender. If it fails, the run stays green and the row is left on step 1, due now, so the sender's next daily run retries it, with its usual pause and alert after three failures. `WELCOME_EMAIL_ID` and the 4-day step-2 offset are copies of the sender's `SEQUENCE`; change them together.
 - **Staleness guard (since 2026-11-23).** A confirmation more than 7 days old is skipped and logged as `stale-confirmation`, never welcomed. The age is taken from the latest `transitions[]` entry of type `regular`, or `creation_date` when there is none (API, import and Zapier signups have no transition). A payload with neither throws. The guard exists for the move from Buttondown app 2.0.4 to 2.0.9: per Buttondown support (2026-11-23), 2.0.4's `confirmedSubscriber` only polled the **oldest 100** subscribers, so newer ones could be missed for good, and 2.0.9 polls newest-first. The first 2.0.9 polls may therefore deliver confirmations the old version never saw. Without the guard, each would get the welcome straight away, weeks or months after they signed up. A real confirmation reaches this Zap within minutes, so 7 days only filters out the backlog. Anyone it skips can be enrolled by hand with a Table row.
+- **Payload field names differ between Buttondown app versions (fixed 2026-12-04).** App 2.0.4 delivered the address as `email_address` and the type as `type`; 2.0.9 delivers `email` and `subscriber_type`, and its subscriber `id` is a bare UUID rather than `sub_…`. The move to 2.0.9 on 2026-11-23 shipped still reading the old names, and nobody confirmed until 2026-12-04, when the first real confirmation threw `no usable email_address/id`. Zapier's auto-fix published `subscriberEmail()` / `subscriberType()`, which read either name, straight from the editor (version `01a23f76…`), and its test run enrolled that subscriber and sent the welcome. The repo was synced to that version afterwards.
 - **Bot filter.** The two known list-bombing patterns are skipped and logged: a `+km<hex>` plus-tag, and a `/blog/page/2/` referrer with a null `form_id`.
 
 ## Testing (2026-10-23, `run-durable`, live Table)
