@@ -79,7 +79,10 @@ The row's **Counterparty Legal Name** (title) is still used for the contract tit
   comment. So do an empty body and any unfilled placeholder. These are skips, not errors, because
   only a person can fix them.
 - **Partial export:** a markdown export Notion reports as `truncated`, or with blocks it could not
-  export, **throws**. A contract missing a clause is worse than no contract.
+  export (listed in `unknown_block_ids`, or an `<unknown>` tag in the text), **throws**. A contract missing a clause is worse than no contract.
+- **Markdown format:** the page is read as Notion-flavored Markdown (`markdown_version=v2`) and normalised to
+  plain Markdown first. The normaliser and converter are copies of the ones in
+  [`agreement-send-for-signing`](../agreement-send-for-signing/), whose `markdown.test.mjs` checks them.
 - **Wrong database:** a page whose parent is not the NDAs data source **throws**. It means the
   button, or a replay, is wired to the wrong place.
 - **Empty ping** (`{"querystring":{}}`, which a Notion button test sends) is skipped. Any other

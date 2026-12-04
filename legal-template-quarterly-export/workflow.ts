@@ -153,12 +153,17 @@ async function readBlockTree(pageId: string): Promise<PageRead> {
  *  agreement-send-for-signing turns into a contract. A truncated export or
  *  blocks Notion could not export count as a failed page, never a quiet gap. */
 async function readMarkdown(pageId: string): Promise<{ ok: true; markdown: string } | { ok: false; error: string }> {
-  const { status, body } = await notionGet(`/pages/${pageId}/markdown`);
+  const { status, body } = await notionGet(`/pages/${pageId}/markdown?markdown_version=v2`);
   if (status !== 200) return { ok: false, error: `Notion ${status}: ${String(body.message ?? "").slice(0, 300)}` };
   if (body.truncated === true) return { ok: false, error: "Notion's markdown export was truncated" };
   const unknown = Array.isArray(body.unknown_block_ids) ? body.unknown_block_ids : [];
   if (unknown.length) return { ok: false, error: `Notion could not export ${unknown.length} block(s): ${unknown.join(", ")}` };
-  return { ok: true, markdown: String(body.markdown ?? "") };
+  // v2 marks a block it can't export with an <unknown> tag and leaves it out of
+  // unknown_block_ids, so check the text as well.
+  const markdown = String(body.markdown ?? "");
+  const placeholders = markdown.match(/<unknown\b[^>]*>/g) ?? [];
+  if (placeholders.length) return { ok: false, error: `Notion could not export ${placeholders.length} block(s): ${placeholders.join(" ")}` };
+  return { ok: true, markdown };
 }
 
 function pageUrl(id: string): string {

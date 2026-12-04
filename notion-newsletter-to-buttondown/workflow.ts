@@ -126,6 +126,159 @@ function blockquoteLines(lines: string[]): string[] {
 }
 
 /**
+ * Notion-flavored Markdown (markdown_version "v2") -> the plain Markdown the
+ * converter below works on. Read with v2 because Notion is retiring v1 on
+ * every API version, and v2 is the only format on Notion-Version 2026-12-01.
+ *
+ * v2 differs from v1 in ways that matter here (checked against real
+ * GET /v1/pages/{id}/markdown output, 2026-12-04):
+ *   - inline formatting is tags: <b>, <i>, <s>, <u>, <code>, not ** / * / `.
+ *     Inline code has to come back as backticks, since template placeholders
+ *     are inline code and the unfilled-placeholder check looks for backticks.
+ *   - media is <image source="url">caption</image> (or self-closing), not
+ *     ![caption](url); embeds, bookmarks and files likewise use source=.
+ *   - container blocks carry their children inside the tag, unindented:
+ *     <p>…</p>, <quote>…</quote>, <toggle>…</toggle>, <column ratio="50">.
+ *   - <p /> is an empty paragraph; mentions are <mention url>Label</mention>;
+ *     dates are <date start="…" />.
+ *   - a block Notion can't export is <unknown url="…" alt="…" />, and is NOT
+ *     listed in unknown_block_ids.
+ * Fenced code is left untouched throughout.
+ *
+ * Copied verbatim in agreement-send-for-signing, esignatures-send-for-signing,
+ * notion-nda-to-esignatures-draft and notion-newsletter-to-buttondown. A fix to
+ * one copy belongs in all four; agreement-send-for-signing/markdown.test.mjs
+ * fails if they drift.
+ */
+function normalizeNotionMarkdownV2(md: string): string {
+  const attr = (attrs: string, name: string): string => {
+    const m = attrs.match(new RegExp(`(?:^|\\s)${name}="([^"]*)"`));
+    return m ? m[1] : "";
+  };
+  const oneLine = (s: string): string => s.replace(/\s*\n\s*/g, " ").trim();
+
+  const convert = (text: string): string => {
+    let out = text;
+
+    // Media and embeds -> image / link. Caption may span lines.
+    out = out.replace(
+      /<image\b([^>]*?)(?:\/>|>([\s\S]*?)<\/image>)/g,
+      (_m: string, attrs: string, caption = "") =>
+        `![${oneLine(caption)}](${attr(attrs, "source") || attr(attrs, "src")})`,
+    );
+    out = out.replace(
+      /<(embed|bookmark|video|audio|file|pdf)\b([^>]*?)(?:\/>|>([\s\S]*?)<\/\1>)/g,
+      (_m: string, _tag: string, attrs: string, caption = "") => {
+        const url = attr(attrs, "source") || attr(attrs, "src") || attr(attrs, "url");
+        if (!url) return oneLine(caption);
+        return `[${oneLine(caption) || url}](${url})`;
+      },
+    );
+    out = out.replace(/<link-preview\b([^>]*?)\/>/g, (_m: string, attrs: string) => {
+      const url = attr(attrs, "url");
+      return url ? `[${url}](${url})` : "";
+    });
+    // Blocks Notion can't export: nothing usable to show a reader.
+    out = out.replace(/<unknown\b[^>]*?\/>/g, "");
+    out = out.replace(/<table-of-contents\b[^>]*?\/>/g, "");
+
+    // Subpages and databases: keep the title as text.
+    out = out.replace(/<(page|database)\b[^>]*?>([\s\S]*?)<\/\1>/g, (_m: string, _t: string, title: string) => oneLine(title));
+
+    // Mentions and dates.
+    out = out.replace(/<mention\b([^>]*?)(?:\/>|>([\s\S]*?)<\/mention>)/g, (_m: string, attrs: string, label = "") => {
+      const url = attr(attrs, "url");
+      const text = label.trim();
+      if (/^https?:\/\//.test(url)) return `[${text || url}](${url})`;
+      return text;
+    });
+    out = out.replace(/<date\b([^>]*?)\/>/g, (_m: string, attrs: string) => {
+      const start = [attr(attrs, "start"), attr(attrs, "start-time")].filter(Boolean).join(" ");
+      const end = [attr(attrs, "end"), attr(attrs, "end-time")].filter(Boolean).join(" ");
+      return end ? `${start} – ${end}` : start;
+    });
+
+    // Empty paragraphs and paragraph wrappers.
+    out = out.replace(/<p\s*\/>/g, "");
+    out = out.replace(/<p\b[^>]*>\n?([\s\S]*?)\n?<\/p>/g, (_m: string, inner: string) => inner.trim());
+
+    // Quote blocks with children -> blockquote lines.
+    out = out.replace(/<quote\b[^>]*>\n?([\s\S]*?)\n?<\/quote>/g, (_m: string, inner: string) => {
+      const lines = inner.replace(/^\n+|\n+$/g, "").split("\n");
+      return lines.map((l) => (l.trim() === "" ? ">" : `> ${l}`)).join("\n");
+    });
+
+    // A quote whose lines are joined by <br /> must repeat the marker on each
+    // line, or every line after the first relies on lazy continuation, which
+    // not every Markdown renderer (eSignatures included, untested) honours.
+    out = out.replace(/^>[^\n]*<br\s*\/?>[^\n]*$/gm, (line: string) => line.replace(/<br\s*\/?>[ \t]*/g, "  \n> "));
+
+    // Toggles -> their title (as a heading for toggle headings) plus children.
+    out = out.replace(/<toggle\b([^>]*)>\n?([\s\S]*?)\n?<\/toggle>/g, (_m: string, attrs: string, inner: string) => {
+      const [title = "", ...rest] = inner.replace(/^\n+|\n+$/g, "").split("\n");
+      const level = attr(attrs, "heading").match(/^h([1-4])$/);
+      const head = level ? `${"#".repeat(Number(level[1]))} ${title.trim()}` : `**${title.trim()}**`;
+      return [head, ...rest].join("\n");
+    });
+
+    // Wrappers with nothing to say in plain Markdown.
+    out = out.replace(/<\/?(synced-block|synced-block-reference)\b[^>]*>/g, "");
+    out = out.replace(/<equation\b[^>]*>([\s\S]*?)<\/equation>/g, (_m: string, inner: string) => inner.trim());
+
+    // Plain tables come back as pipe tables whose header row is empty
+    // ("|  |  |"), since Notion tables without a header row have nothing to
+    // put there. Rendered, that is a blank header band, so promote the first
+    // body row into the header, matching what the HTML-table path did in v1.
+    out = out.replace(
+      /^(\|(?:[ \t]*\|)+)[ \t]*\n(\|(?:[ \t]*:?-{3,}:?[ \t]*\|)+)[ \t]*\n(\|.*\|)[ \t]*$/gm,
+      (_m: string, _empty: string, sep: string, first: string) => `${first}\n${sep}`,
+    );
+
+    // Inline formatting tags -> Markdown. Edge spaces move outside the markers,
+    // since "**word **" is not bold in Markdown.
+    const wrap = (tag: string, mark: string) => {
+      const re = new RegExp(`<${tag}>([\\s\\S]*?)<\\/${tag}>`, "g");
+      out = out.replace(re, (_m: string, inner: string) => {
+        const lead = inner.match(/^\s*/)?.[0] ?? "";
+        const trail = inner.match(/\s*$/)?.[0] ?? "";
+        const core = inner.slice(lead.length, inner.length - trail.length);
+        return core ? `${lead}${mark}${core}${mark}${trail}` : inner;
+      });
+    };
+    wrap("code", "`");
+    wrap("b", "**");
+    wrap("i", "*");
+    wrap("s", "~~");
+    out = out.replace(/<\/?u>/g, "");
+
+    return out;
+  };
+
+  // Transform only outside fenced code blocks.
+  const parts: string[] = [];
+  let buf: string[] = [];
+  let fence: string | null = null;
+  for (const line of (md || "").replace(/\r\n/g, "\n").split("\n")) {
+    const open = line.match(/^\s*(`{3,}|~{3,})/);
+    if (fence === null && open) {
+      parts.push(convert(buf.join("\n")));
+      buf = [];
+      fence = open[1];
+      parts.push(line);
+      continue;
+    }
+    if (fence !== null) {
+      parts.push(line);
+      if (line.trim().startsWith(fence) && line.trim().replace(/[`~]/g, "") === "") fence = null;
+      continue;
+    }
+    buf.push(line);
+  }
+  parts.push(convert(buf.join("\n")));
+  return parts.join("\n");
+}
+
+/**
  * Notion's native markdown export (GET /v1/pages/{id}/markdown) is structurally
  * faithful — unlike the lossy Zapier "block_children" converter — but it emits
  * a handful of Notion-specific pseudo-tags that are not valid email markdown/HTML.
@@ -133,7 +286,7 @@ function blockquoteLines(lines: string[]): string[] {
  * the Buttondown create_draft action re-hosts them so expiring URLs don't break.
  */
 function notionMarkdownToEmail(md: string): string {
-  let out = (md || "").replace(/\r\n/g, "\n");
+  let out = normalizeNotionMarkdownV2(md);
 
   // <callout icon="💡" color="blue_bg"> ... </callout>  ->  blockquote with icon
   out = out.replace(
@@ -189,7 +342,8 @@ function notionMarkdownToEmail(md: string): string {
   }
 
   // Column layouts -> flatten (stack content vertically; email is single-column).
-  out = out.replace(/<\/?columns>/g, "\n\n").replace(/<\/?column>/g, "\n\n");
+  // v2 gives <column> a ratio attribute.
+  out = out.replace(/<\/?columns?\b[^>]*>/g, "\n\n");
 
   // Spacer blocks -> blank line.
   out = out.replace(/<empty-block\s*\/?>/g, "\n\n");
@@ -355,7 +509,7 @@ const workflow = defineDurable({
     // 2. Export the page body as Notion-native markdown.
     const markdown = await ctx.step("fetch-notion-markdown", async () => {
       const res = await sdk.fetch(
-        `${NOTION_API}/pages/${pageId}/markdown`,
+        `${NOTION_API}/pages/${pageId}/markdown?markdown_version=v2`,
         {
           connection: NOTION_CONNECTION,
           headers: { "Notion-Version": NOTION_VERSION },
@@ -367,7 +521,14 @@ const workflow = defineDurable({
         );
       }
       const data: any = await res.json();
-      return String(data.markdown || "");
+      const md = String(data.markdown || "");
+      // v2 marks a block it can't export (a tweet embed, say) with an <unknown>
+      // tag; the conversion drops it, since the email has nothing to show.
+      const dropped = md.match(/<unknown\b[^>]*>/g) ?? [];
+      if (dropped.length) {
+        console.warn(`Dropped ${dropped.length} block(s) Notion could not export: ${dropped.join(" ")}`);
+      }
+      return md;
     });
 
     // 3. Convert Notion pseudo-tags (callouts, columns, ...) to email markdown.

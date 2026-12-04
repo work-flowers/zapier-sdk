@@ -20,13 +20,14 @@ here the text in Drive is exactly what the Notion API returned, with no AI step.
 - **Two files per page:**
   - `<name>.json`: the page's full block tree from `GET /v1/blocks/{id}/children`, read
     recursively. This is the exact record.
-  - `<name>.md`: Notion's own markdown export (`GET /v1/pages/{id}/markdown`), verbatim under a
+  - `<name>.md`: Notion's own markdown export (`GET /v1/pages/{id}/markdown`, Notion-flavored v2 since
+    2026-12-04, so the first export after that diffs against the older format throughout), verbatim under a
     one-line source comment. It is the same text
     [`agreement-send-for-signing`](../agreement-send-for-signing/) turns into a contract.
 - **A page it cannot read fails the run loudly**, after every readable page has been written. The
   error names each page and the Notion message. A 404 means the page is not shared with the
   Notion connection's *Zapier* integration: share it and run again with `{"force": true}`. A
-  truncated markdown export, or blocks Notion could not export, also count as a failure.
+  truncated markdown export, or blocks Notion could not export (listed, or an `<unknown>` tag in the text), also count as a failure.
 
 ```mermaid
 flowchart TD
