@@ -833,6 +833,12 @@ export interface NotionCandidate {
   whatsapp_channel: string | null;
 }
 
+/** Every Contacts property candidateFromPage reads. */
+const CANDIDATE_PROPS = [
+  "Name", "Preferred Name", "First Name", "Last Name", "Job Title", "City",
+  "Primary Email", N_PRIMARY_PHONE, N_WHATSAPP_CHANNEL,
+];
+
 export function candidateFromPage(page: any): NotionCandidate {
   const p = page?.properties ?? {};
   return {
@@ -884,7 +890,10 @@ export async function findNameCandidates(tokens: string[], channelUrl: string): 
     { property: "Name", title: { contains: t } },
     { property: "Preferred Name", rich_text: { contains: t } },
   ]);
-  const res = await sdk.fetch(`${NOTION_API}/data_sources/${NOTION_CONTACTS_DS}/query`, {
+  // From Notion-Version 2026-12-01 a query returns only the title unless the
+  // properties read are listed; an unlisted one reads back as absent.
+  const fp = CANDIDATE_PROPS.map((n) => `filter_properties=${encodeURIComponent(n)}`).join("&");
+  const res = await sdk.fetch(`${NOTION_API}/data_sources/${NOTION_CONTACTS_DS}/query?${fp}`, {
     method: "POST",
     connection: NOTION_CONNECTION,
     headers: { "Notion-Version": NOTION_VERSION, "Content-Type": "application/json" },

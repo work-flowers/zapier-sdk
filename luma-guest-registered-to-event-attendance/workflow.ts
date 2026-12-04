@@ -533,7 +533,9 @@ async function findNameMatchedContacts(fullName: string): Promise<string[]> {
   const needle = key.split(" ").reduce((a, b) => (b.length > a.length ? b : a));
   if (needle.length < 3) return [];
 
-  const res = await sdk.fetch(`${NOTION_API}/data_sources/${CONTACTS_DS}/query`, {
+  // Only Name (the title) is read. From Notion-Version 2026-12-01 a query
+  // returns just the listed properties, so list it explicitly.
+  const res = await sdk.fetch(`${NOTION_API}/data_sources/${CONTACTS_DS}/query?filter_properties=title`, {
     method: "POST",
     connection: NOTION_CONNECTION,
     headers: {

@@ -13,6 +13,15 @@ const NOTION_CONNECTION = "notion_wf";
 const NOTION_API = "https://api.notion.com/v1";
 const NOTION_VERSION = "2026-03-11";
 
+/**
+ * `filter_properties` query string for a data source query. From Notion-Version
+ * 2026-12-01 a query returns only the title unless the properties the caller
+ * reads are listed, and an unlisted one reads back as absent, not as an error.
+ */
+function filterProps(names: readonly string[]): string {
+  return names.map((n) => `filter_properties=${encodeURIComponent(n)}`).join("&");
+}
+
 // Where a cross-contact address collision is recorded — a REVIEW flag, never
 // `Duplicate of`, which the "Contact Merger" Notion Custom Agent treats as an
 // instruction to merge two records and delete one. See the long note in
@@ -670,7 +679,7 @@ async function findNameMatchedContacts(fullName: string): Promise<NameMatch[]> {
   const needle = key.split(" ").reduce((a, b) => (b.length > a.length ? b : a));
   if (needle.length < 3) return [];
 
-  const res = await sdk.fetch(`${NOTION_API}/data_sources/${CONTACTS_DS}/query`, {
+  const res = await sdk.fetch(`${NOTION_API}/data_sources/${CONTACTS_DS}/query?${filterProps(["Name", "Primary Email", "Secondary Email", DUPLICATE_OF_PROP])}`, {
     method: "POST",
     connection: NOTION_CONNECTION,
     headers: {
@@ -912,6 +921,12 @@ function plainText(prop: any): string {
 }
 
 /** A Contacts page from a data source query, as a PersonRecord. */
+/** Every Contacts property pageToRecord reads, plus the merged-away check. */
+const FLAG_CANDIDATE_PROPS = [
+  "Name", "First Name", "Last Name", "Primary Email", "Secondary Email", "Job Title",
+  "Company", "City", "Country", "Note", "Bio", "Linkedin", DUPLICATE_OF_PROP,
+];
+
 function pageToRecord(page: any): PersonRecord {
   const props = page?.properties ?? {};
   const emails = [
@@ -968,7 +983,7 @@ async function findFlagCandidates(subject: PersonRecord, selfId: string): Promis
   const pages: any[] = [];
   let cursor: string | null = null;
   for (let guard = 0; guard < 3; guard++) {
-    const res = await sdk.fetch(`${NOTION_API}/data_sources/${CONTACTS_DS}/query`, {
+    const res = await sdk.fetch(`${NOTION_API}/data_sources/${CONTACTS_DS}/query?${filterProps(FLAG_CANDIDATE_PROPS)}`, {
       method: "POST",
       connection: NOTION_CONNECTION,
       headers: { "Notion-Version": NOTION_VERSION, "Content-Type": "application/json" },
@@ -1348,7 +1363,7 @@ async function dedupeCreatedAttendance(
   ownCheckedIn: boolean,
 ): Promise<DedupeResult> {
   return ctx.step("dedupe-created-attendance", async () => {
-    const res = await sdk.fetch(`${NOTION_API}/data_sources/${ATTENDANCE_DS}/query`, {
+    const res = await sdk.fetch(`${NOTION_API}/data_sources/${ATTENDANCE_DS}/query?${filterProps(["ID", "Approval Status", "Checked In"])}`, {
       method: "POST",
       connection: NOTION_CONNECTION,
       headers: { "Notion-Version": NOTION_VERSION, "Content-Type": "application/json" },

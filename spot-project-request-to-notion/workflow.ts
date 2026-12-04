@@ -887,8 +887,10 @@ async function resolveCompany(
   if (domain) {
     const fromNotion = await ctx.step("company-via-notion-website", async () => {
       try {
+        // Website is re-checked below, so it must be listed: from
+        // Notion-Version 2026-12-01 a query returns only the title otherwise.
         const res = await sdk.fetch(
-          `${NOTION_API}/data_sources/${COMPANIES_DS}/query`,
+          `${NOTION_API}/data_sources/${COMPANIES_DS}/query?filter_properties=Website`,
           {
             connection: NOTION_CONNECTION,
             method: "POST",

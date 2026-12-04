@@ -404,8 +404,12 @@ async function notion(path: string, method: string, body?: unknown): Promise<any
   return text ? JSON.parse(text) : null;
 }
 
-async function queryOne(dataSource: string, filter: unknown): Promise<any | null> {
-  const json = await notion(`/data_sources/${dataSource}/query`, "POST", { filter, page_size: 2 });
+/** `properties` lists every property read from the row: from Notion-Version
+ *  2026-12-01 a query returns only the title unless properties are listed, and
+ *  an unlisted one reads back as absent, not as an error. */
+async function queryOne(dataSource: string, filter: unknown, properties: readonly string[]): Promise<any | null> {
+  const fp = properties.map((p) => `filter_properties=${encodeURIComponent(p)}`).join("&");
+  const json = await notion(`/data_sources/${dataSource}/query?${fp}`, "POST", { filter, page_size: 2 });
   const results: any[] = Array.isArray(json?.results) ? json.results : [];
   if (results.length > 1) {
     console.log(`warning: ${results.length}+ rows in ${dataSource} matched ${JSON.stringify(filter)}; using the first`);
@@ -555,9 +559,9 @@ const workflow = defineDurable("zapier-error-email-to-triage", async (ctx, rawIn
   const occurredAt = failure.at ?? seenAt;
 
   const links = await ctx.step("find-links", async () => {
-    const zapPage = await queryOne(ZAPS_DS, { property: "Workflow ID", rich_text: { equals: alert.workflowId } });
+    const zapPage = await queryOne(ZAPS_DS, { property: "Workflow ID", rich_text: { equals: alert.workflowId } }, ["title"]);
     const runPage = failure.runId
-      ? await queryOne(RUNS_DS, { property: "Run ID", rich_text: { equals: failure.runId } })
+      ? await queryOne(RUNS_DS, { property: "Run ID", rich_text: { equals: failure.runId } }, ["title"])
       : null;
     return { zapId: zapPage ? String(zapPage.id) : null, runRowId: runPage ? String(runPage.id) : null };
   });
@@ -566,7 +570,7 @@ const workflow = defineDurable("zapier-error-email-to-triage", async (ctx, rawIn
     const page = await queryOne(TRIAGE_DS, {
       property: "Signature",
       rich_text: { equals: signature },
-    });
+    }, ["Occurrences", "Status", "Zap", "Zap Runs", "Last Seen"]);
     if (!page) return null;
     return {
       id: String(page.id),
