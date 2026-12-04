@@ -20,7 +20,11 @@ the TKT-1092 cutover on 2026-12-04. Adding a document type is one entry in `DOC_
 - **eSignatures app:** the public `EsignaturesioCLIAPI` app for every call. Its `create_contract`
   takes the body as `placeholder_fields_markdown_map.contract-body` plus two signers.
 - **Signer 2** is always Dennis (`dennis@work.flowers`, Company Flow Pte. Ltd.), after the
-  counterparty.
+  counterparty, **with auto-sign on** (`zapier_signer_auto_sign_2: "yes"`, the API's per-signer
+  `auto_sign`). That is the UI's "Add myself as signer" + *Auto sign*: Dennis gets no signature
+  request, and eSignatures adds his saved signature once signer 1 has signed. It only applies to
+  drafts created after this change: `update_signer` has no auto-sign input, so a resend leaves an
+  older draft's Dennis signer as it was.
 
 ## Config by Document type
 

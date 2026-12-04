@@ -43,7 +43,7 @@
       "Mutual NDA": "6325d51d-cd18-47fe-8925-0a0ccff24f3a — NDA"
     },
     "template_note": "Read back 2026-11-27 with query_template / query_template_content: Scope of Work and Consultant Project Addendum are exactly `{{contract-body}}`; Mutual NDA is `{{ contract-body }}`, a page break, and a Signatory Details section with the required every-signer `signatory_title` field. No template was changed.",
-    "action_note": "`save_as_draft: \"yes\"`, `test: \"no\"`, `metadata` = the Notion page id, `assigned_user_email` = Dennis. create_contract runs with maxAttempts 1: it is not idempotent."
+    "action_note": "`save_as_draft: \"yes\"`, `test: \"no\"`, `metadata` = the Notion page id, `assigned_user_email` = Dennis, `zapier_signer_auto_sign_2: \"yes\"` so Dennis (signer 2) is auto-signed after the counterparty instead of being sent a signing request. create_contract runs with maxAttempts 1: it is not idempotent."
   },
   "tables": {
     "01KHZEP4FA560E9GMTGTBR1E2N": "eSignatures Mapping — read by Page ID before the eSignatures check (covers a link cleared by hand), then written after the Notion write-back: find by Page ID, update or create, with Page ID, Contract ID and Agreement Type = \"Agreement\" (exact string, the TKT-1089 contract). Read by esignatures-status-to-notion. Table ops cost no tasks."
