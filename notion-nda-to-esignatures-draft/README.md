@@ -1,5 +1,10 @@
 # notion-nda-to-esignatures-draft
 
+**Status:** ⏸️ **Retired — disabled 2026-12-04** (TKT-1092 cutover). NDAs are now drafted in
+**Agreement Pipeline** and sent with [`agreement-send-for-signing`](../agreement-send-for-signing/);
+the NDAs database this read was retired the same day. **Delete the workflow and this directory after
+2027-01-03** if nothing needed it. The rest of this README describes the Zap as it ran.
+
 Press **Send for signature** on a row in the Notion **NDAs** database, and this Zap turns the
 row's page body into an eSignatures.com **draft** contract. The draft link is written back to the
 row. Nothing goes to a signer: you review the draft in eSignatures and send it from there.

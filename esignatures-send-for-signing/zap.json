@@ -8,7 +8,7 @@
       "workflow_id": "019fcc6b-7cd4-7ad7-a75a-f1deee3d3669",
       "current_version_id": "01a23efd-e8ca-7495-8f62-fc1a75cd2079",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AUy6Fmun9xI3-Y7udady-g",
-      "enabled": true,
+      "enabled": false,
       "is_private": false,
       "trigger": {
         "selected_api": "WebHookCLIAPI@1.2.2",
@@ -30,7 +30,7 @@
       "workflow_id": "019fcc6b-8b6e-7908-aad6-35e2965037a2",
       "current_version_id": "01a23efe-131f-77f8-89c3-7eeade5b209f",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AePG0VTqs8lhyKd8bKmtHg",
-      "enabled": true,
+      "enabled": false,
       "is_private": false,
       "trigger": {
         "selected_api": "WebHookCLIAPI@1.2.2",
@@ -161,5 +161,9 @@
     ],
     "no_duplicate_risk_note": "Leaving the classic Zaps enabled does NOT double-draft: each button posts to one URL, so their catch URLs no longer fire. The failure mode to watch for is a button configured to POST to both the old and new URL, which would create two contracts per click."
   },
-  "determinism_note": "No `new Date`, `Date.now`, `Math.random`, `setTimeout` or bare `fetch` anywhere — every external call goes through `sdk.fetch` or `sdk.runAction` inside a `ctx.step`."
+  "determinism_note": "No `new Date`, `Date.now`, `Math.random`, `setTimeout` or bare `fetch` anywhere — every external call goes through `sdk.fetch` or `sdk.runAction` inside a `ctx.step`.",
+  "retired": {
+    "disabled": "2026-12-04 (TKT-1092 cutover): both deployments disabled. Replaced by agreement-send-for-signing on Agreement Pipeline; the SOWs and Project Addendums databases they read were retired the same day.",
+    "delete_after": "2027-01-03 — delete both workflows and this directory if nothing needed them in the 30 days."
+  }
 }
