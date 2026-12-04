@@ -10,7 +10,8 @@ const CONTACTS_DATASOURCE = "21991b07-11ac-81a6-a894-000be4a09a67";
 const NOTION_CONNECTION = "notioncliapi_connection";
 
 const InputSchema = z.object({
-  email_address: z.string(),
+  email_address: z.string().optional(),
+  email: z.string().optional(),
 });
 
 type Input = z.infer<typeof InputSchema>;
@@ -18,9 +19,15 @@ type Input = z.infer<typeof InputSchema>;
 export default defineDurable<Input>(
   "new-buttondown-subscriber-update-in-notion",
   async (ctx, input) => {
+    // Buttondown 2.0.9 sends `email`; older payloads used `email_address`.
+    const emailAddress = input.email_address ?? input.email;
+    if (typeof emailAddress !== "string" || !emailAddress.trim()) {
+      throw new Error("Buttondown payload is missing a usable email address");
+    }
+
     // Table rows are indexed lowercase by the sibling contact-emails-to-zapier-table
     // workflow; the lookup must match that casing or every row misses.
-    const lookupEmail = input.email_address.trim().toLowerCase();
+    const lookupEmail = emailAddress.trim().toLowerCase();
 
     const seeIfContactExists = await ctx.step(
       "Look Up Contact in Email->Page-ID Table",
@@ -71,7 +78,7 @@ export default defineDurable<Input>(
       const createContact = await ctx.step("Create Contact", async () => {
         const inputs = {
           datasource: CONTACTS_DATASOURCE,
-          "properties|||Primary Email|||email": input.email_address,
+          "properties|||Primary Email|||email": emailAddress,
           use_zapier_datetime_fields: false,
           "properties|||Mailing List|||checkbox": true,
           "properties|||Note|||rich_text": "Newsletter sign-up",
