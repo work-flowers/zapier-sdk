@@ -1,7 +1,7 @@
 {
   "name": "notion-newsletter-to-buttondown",
   "workflow_id": "019f0cba-8f96-76a4-8aff-3ec87e9178e4",
-  "current_version_id": "01a2102f-c95b-7041-b4ec-61e47d5fa8be",
+  "current_version_id": "01a23efe-7fec-7091-b5f5-1fda5a88d79e",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/ARcz_XgM1aTd9G3qiaKOlg",
   "enabled": true,
   "is_private": false,
@@ -20,7 +20,7 @@
     "@zapier/zapier-sdk": "0.115.1"
   },
   "created_at": "2026-06-28T05:36:21.123Z",
-  "version_created_at": "2026-11-25T00:51:37.615Z",
+  "version_created_at": "2026-12-04T02:59:56.496Z",
   "description": "Notion Newsletter Issues page -> Buttondown draft/scheduled email. Native markdown export fixes callouts/columns; create-or-update keyed on the page's Buttondown ID.",
   "connections": {
     "notion_wf": "02b73654-15c8-85c3-b16a-07304d2beb17",

@@ -1,7 +1,7 @@
 {
   "name": "legal-template-quarterly-export",
   "workflow_id": "01a22c6f-fdcd-7939-ae3d-177edd8c94e4",
-  "current_version_id": "01a22c70-2f77-7ff4-997c-326dbcf2fb30",
+  "current_version_id": "01a23efe-368b-7036-879e-a38babf4d8b3",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AgYUEIHZjiUmNm_J19t7D9k",
   "enabled": true,
   "is_private": false,
