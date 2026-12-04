@@ -1,0 +1,62 @@
+{
+  "name": "notion-project-to-harvest-client-project",
+  "workflow_id": "019fda46-500a-7ccb-b553-14ed9b95e438",
+  "current_version_id": "01a2102f-cd7b-7063-ad85-585cd8bb80c0",
+  "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AVIFfaXwwvCRrFhuH4RzBA",
+  "enabled": true,
+  "is_private": false,
+  "deploy": {
+    "state": "published",
+    "workflow_name": "notion-project-to-harvest-client-project",
+    "description": "Notion Projects 'Create Harvest Project' button -> ensure the linked Company has a Harvest client (create + write the id back to Notion if not), then create the Harvest project against it and record the mapping in Zapier Table 01K8A2KV9X1W95GAB6Y69D7G4C. Comments 'No Company linked. Please link and resubmit.' on the page when the Companies relation is empty. Migration of the classic Zap 'Create Harvest Client / Project', whose Company/Companies property mismatch meant it never got past that comment.",
+    "note": "Created and published directly on 2026-08-07, outside this repo; the source was only added here on 2026-12-04, pulled verbatim from the deployed version 01a2102f. The deploy block is recorded for completeness: the container already exists, so the publisher takes the republish path."
+  },
+  "trigger": {
+    "selected_api": "WebHookCLIAPI@1.2.2",
+    "action": "hook_v2",
+    "authentication_id": null,
+    "params": {},
+    "status": "active",
+    "webhook_url": "https://hooks.zapier.com/hooks/catch/20495893/1TpRZoVI55HiS2yZ/",
+    "trigger_note": "Catch hook. The URL external callers POST to is webhook_url, NOT trigger_url above (Zapier-internal, 401 without a JWT). Notion automation 26d91b07-11ac-80b9-a3fc-004ddefbe8c2 (action 26d91b07-11ac-8006-9a71-005a926e7be8) posts to it from the DEALS data source, not Projects, so every delivery so far (Sakana AI 2026-11-02, TKT-1089 test deal 2026-11-27, CarTimes 2026-12-04) has ended in skipped: not-a-projects-page. Version 01a2102f is Zapier's own 2026-11-25 republish moving WebHookCLIAPI 1.1.1 -> 1.2.2 (same source)."
+  },
+  "connections": {
+    "notion_wf": "02b73654-15c8-85c3-b16a-07304d2beb17",
+    "harvest_wf": "02df9d5d-89ea-8dab-bb40-8ee0c2ac4362"
+  },
+  "connections_note": "notion_wf is the work.flowers Notion connection; harvest_wf is the same Harvest connection the start-a-timer Zaps bind.",
+  "connectionless_apps": {
+    "TableCLIAPI": "find_record / create_record / update_record — Zapier Tables auth is automatic, no connection and no task cost"
+  },
+  "notion": {
+    "projects_data_source": "407ac9c1-7045-4529-acde-6d71f3b288d5",
+    "companies_data_source": "21991b07-11ac-80b0-b787-000b3d3995f6",
+    "api_version": "2026-03-11",
+    "note": "Reads 'Project name' (title), 'Project ID' (unique_id, used as the Harvest project code) and 'Companies' (relation) off the Projects page; reads 'Company Name' and writes 'Harvest Client ID' (rich_text) on the Company page."
+  },
+  "tables": {
+    "01K8A2KV9X1W95GAB6Y69D7G4C": "Harvest Projects (New) — f1 project_id, f2 client_id, f3 is_active, f4 Name, f5 Project Page ID. Keyed on f5; start-a-timer-from-notion-task reads (f5, f3=true)."
+  },
+  "zapier_durable_version": "0.14.1",
+  "dependencies": {
+    "zod": "4.4.3",
+    "@zapier/zapier-sdk": "0.115.1"
+  },
+  "dependencies_note": "Deployed version 01a2102f runs durable 0.12.4 / SDK 0.95.0. Zapier now refuses any publish below SDK 0.107.0, so these are set to the versions the rest of the repo moved to (#345/#346); the first republish from the repo ships them. workflow.ts type-checks against both sets.",
+  "created_at": "2026-08-07T03:31:08.939Z",
+  "version_created_at": "2026-11-25T00:51:38.795Z",
+  "version_history": [
+    {
+      "id": "019fda46-c44e-77ef-aa32-3fc601d8c0d5",
+      "created_at": "2026-08-07T03:31:38.832Z",
+      "note": "v1, direct publish. WebHookCLIAPI@1.1.1."
+    },
+    {
+      "id": "01a2102f-cd7b-7063-ad85-585cd8bb80c0",
+      "created_at": "2026-11-25T00:51:38.795Z",
+      "note": "Zapier's app-deprecation republish (creation_client null): same source, trigger moved to WebHookCLIAPI@1.2.2."
+    }
+  ],
+  "replaces_classic_zap": "Create Harvest Client / Project",
+  "description": "Notion Projects 'Create Harvest Project' button -> find or create the linked Company's Harvest client (writing Harvest Client ID back to Notion), create the Harvest project with the Notion Project ID as its code, and record the mapping in the Harvest Projects (New) Table."
+}
