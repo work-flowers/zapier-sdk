@@ -1,7 +1,7 @@
 {
   "name": "stripe-payment-to-xero-invoice-paid",
   "workflow_id": "019fca55-0aeb-7898-b5f1-298e4de3b657",
-  "current_version_id": "01a21070-acb0-73ed-8d84-23106dd092d5",
+  "current_version_id": "01a23e67-6d5b-70e8-9f69-49fa3188d369",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/Ach0L6lLYmG_BwUYqn3tDQ",
   "enabled": true,
   "is_private": false,
@@ -100,5 +100,5 @@
     ]
   },
   "created_at": "2026-08-04T01:13:18.829Z",
-  "version_created_at": "2026-11-25T02:02:29.945Z"
+  "version_created_at": "2026-12-04T00:14:55.722Z"
 }

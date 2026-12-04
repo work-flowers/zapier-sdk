@@ -1,7 +1,7 @@
 {
   "name": "workflowers-events-to-scw-busy",
   "workflow_id": "01a04796-d75d-7990-a85c-8e9d420b3655",
-  "current_version_id": "01a18f8e-f410-7c0c-8648-b448cf824586",
+  "current_version_id": "01a23e67-ba90-7f36-b85d-8a083f39b136",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/Afq9-MgjDT1gCP_-ZPK66Q",
   "enabled": true,
   "is_private": false,
