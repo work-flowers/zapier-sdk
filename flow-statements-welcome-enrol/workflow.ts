@@ -79,6 +79,22 @@ function str(v: unknown): string {
 }
 
 /**
+ * The subscriber's email address. Buttondown trigger 2.0.4 delivered it as
+ * `email_address`; 2.0.9 delivers it as `email`. Read either.
+ */
+export function subscriberEmail(sub: Record<string, unknown>): string {
+  return str(sub.email_address) || str(sub.email);
+}
+
+/**
+ * The subscriber type. Buttondown trigger 2.0.4 delivered it as `type`;
+ * 2.0.9 delivers it as `subscriber_type`. Read either.
+ */
+export function subscriberType(sub: Record<string, unknown>): string {
+  return str(sub.type) || str(sub.subscriber_type);
+}
+
+/**
  * Buttondown refuses a second send of one email to one subscriber with
  * `400 {"code":"invalid_input","detail":"EMAIL_ALREADY_SENT"}`. The subscriber
  * already has the email, so this one error reads as success. Same predicate
@@ -94,7 +110,7 @@ function errorText(err: unknown): string {
 
 /** Why this confirmed subscriber is a bot signup, or null when it isn't. */
 export function botReason(sub: Record<string, unknown>): string | null {
-  const email = str(sub.email_address);
+  const email = subscriberEmail(sub);
   if (BOT_PLUS_TAG.test(email)) return "bot-plus-tag";
   const referrer = str(sub.referrer_url).split(/[?#]/)[0];
   if (referrer.endsWith(BOT_REFERRER_SUFFIX) && (sub.form_id === null || sub.form_id === undefined)) {
@@ -130,7 +146,7 @@ export default defineDurable("flow-statements-welcome-enrol", async (ctx, rawInp
   }
 
   const sub = (payload ?? {}) as Record<string, unknown>;
-  const email = str(sub.email_address).toLowerCase();
+  const email = subscriberEmail(sub).toLowerCase();
   const subscriberId = str(sub.id);
   if (!email || !subscriberId) {
     // Content we can't read is a real event whose shape we failed to
@@ -139,7 +155,7 @@ export default defineDurable("flow-statements-welcome-enrol", async (ctx, rawInp
     throw new Error(`Confirmed-subscriber payload has no usable email_address/id (got: ${keys})`);
   }
 
-  const type = str(sub.type);
+  const type = subscriberType(sub);
   if (type && type !== "regular") {
     console.log(`skip ${email}: subscriber type is ${type}, not regular`);
     return { skipped: `type-${type}`, email } satisfies Outcome;
