@@ -3,7 +3,9 @@
 // Notion Agreement Pipeline "Send to eSignatures" button -> eSignatures.com
 // DRAFT contract. The contract text is the row's own page body; the row's
 // Document type picks the eSignatures shell template and where signer 1 comes
-// from. Dennis (Company Flow Pte. Ltd.) is always signer 2.
+// from. Dennis (Company Flow Pte. Ltd.) is always signer 2, with eSignatures'
+// auto-sign on: his saved signature is added once the counterparty has signed,
+// so he gets no signature request of his own.
 //
 // One deployment for every agreement type. It replaces sow-send-for-signing,
 // project-addendum-send-for-signing and notion-nda-to-esignatures-draft
@@ -41,7 +43,13 @@ const ESIGN_CONNECTION = "esign";
 /** Placeholder every shell template holds, and the body goes into. */
 const BODY_PLACEHOLDER = "contract-body";
 
-/** workFlowers' signatory — always signer 2, after the counterparty. */
+/**
+ * workFlowers' signatory — always signer 2, after the counterparty. Created
+ * with `zapier_signer_auto_sign_2: "yes"` (the API's per-signer `auto_sign`,
+ * the same as "Add myself as signer" + Auto sign in the eSignatures UI): his
+ * signature is applied automatically after signer 1 signs, instead of a
+ * signing email. Name and email still identify him on the contract.
+ */
 const WF_SIGNER = {
   name: "Dennis Chiuten",
   email: "dennis@work.flowers",
@@ -1148,6 +1156,7 @@ export default defineDurable("agreement-send-for-signing", async (ctx, rawInput)
             zapier_signer_email_2: WF_SIGNER.email,
             zapier_signer_company_name_2: WF_SIGNER.company,
             zapier_signer_signing_order_2: 2,
+            zapier_signer_auto_sign_2: "yes",
             save_as_draft: "yes",
             test: "no",
           },
