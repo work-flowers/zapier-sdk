@@ -186,7 +186,8 @@ const NEWSLETTER = [
   check("unfilled placeholder found in <code>", mod.unfilledPlaceholders(raw), ["[Short name]"]);
   const body = mod.unwrapInlineCode(raw);
   has("bold header", body, "**Company Flow Pte. Ltd. (t/a workFlowers) · UEN 202442050M**");
-  has("pipe table row kept, bold cell", body, "| **Addendum Reference** | AGR-26 |");
+  has("empty pipe header replaced by first row", body, "| **Addendum Reference** | AGR-26 |\n| --- | --- |\n| **Client fee (per SOW)** |");
+  lacks("no empty pipe header", body, "|  |  |");
   has("escaped dollar kept", body, "S\\$10,000");
   has("HTML table -> pipe table", body, "| **Client introduced by** | Company |");
   has("nested list keeps nesting", body, "- take part in the D1 kick-off;\n  - nested sub-clause\n- build and test D2.");

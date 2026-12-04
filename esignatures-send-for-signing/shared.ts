@@ -419,6 +419,15 @@ function normalizeNotionMarkdownV2(md: string): string {
     out = out.replace(/<\/?(synced-block|synced-block-reference)\b[^>]*>/g, "");
     out = out.replace(/<equation\b[^>]*>([\s\S]*?)<\/equation>/g, (_m: string, inner: string) => inner.trim());
 
+    // Plain tables come back as pipe tables whose header row is empty
+    // ("|  |  |"), since Notion tables without a header row have nothing to
+    // put there. Rendered, that is a blank header band, so promote the first
+    // body row into the header, matching what the HTML-table path did in v1.
+    out = out.replace(
+      /^(\|(?:[ \t]*\|)+)[ \t]*\n(\|(?:[ \t]*:?-{3,}:?[ \t]*\|)+)[ \t]*\n(\|.*\|)[ \t]*$/gm,
+      (_m: string, _empty: string, sep: string, first: string) => `${first}\n${sep}`,
+    );
+
     // Inline formatting tags -> Markdown. Edge spaces move outside the markers,
     // since "**word **" is not bold in Markdown.
     const wrap = (tag: string, mark: string) => {
