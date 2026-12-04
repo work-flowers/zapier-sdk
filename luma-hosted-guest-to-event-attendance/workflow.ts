@@ -924,7 +924,7 @@ function plainText(prop: any): string {
 /** Every Contacts property pageToRecord reads, plus the merged-away check. */
 const FLAG_CANDIDATE_PROPS = [
   "Name", "First Name", "Last Name", "Primary Email", "Secondary Email", "Job Title",
-  "Company", "City", "Country", "Note", "Bio", "Linkedin", DUPLICATE_OF_PROP,
+  "Company Name", "City", "Country", "Note", "Bio", "Linkedin", DUPLICATE_OF_PROP,
 ];
 
 function pageToRecord(page: any): PersonRecord {
@@ -936,7 +936,7 @@ function pageToRecord(page: any): PersonRecord {
   const extra: Record<string, string | string[]> = {};
   const title = plainText(props["Job Title"]);
   if (title) extra["Job Title"] = title;
-  const company = (props.Company?.rollup?.array ?? []).map((v: any) => plainText(v)).filter(Boolean);
+  const company = (props["Company Name"]?.rollup?.array ?? []).map((v: any) => plainText(v)).filter(Boolean);
   if (company.length) extra.Company = company;
   for (const key of ["City", "Country"]) {
     const v = firstString(props[key]?.select?.name);
