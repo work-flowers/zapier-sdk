@@ -711,6 +711,7 @@ export default defineDurable("notion-nda-to-esignatures-draft", async (ctx, rawI
   let unfilled: string[] = [];
   if (!refused) {
     const markdown = await ctx.step("fetch-nda-markdown", async () => {
+      // v2 since 2026-12-04 (PR #345); v1 is being retired on every API version.
       const res = await sdk.fetch(`${NOTION_API}/pages/${pageId}/markdown?markdown_version=v2`, {
         connection: NOTION_CONNECTION,
         headers: { "Notion-Version": NOTION_VERSION },

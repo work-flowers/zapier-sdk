@@ -119,9 +119,10 @@
       "access_note": "Read and written with `keyMode: \"names\"` via sdk.listTableRecords / createTableRecords / updateTableRecords, so the f-numbers never appear in code. Table calls consume no Zapier tasks."
     }
   },
-  "zapier_durable_version": "0.12.3",
+  "zapier_durable_version": "0.14.1",
+  "dependencies_note": "Bumped 2026-12-04 to durable 0.14.1 / SDK 0.115.1 (Zapier refuses publishes below SDK 0.107.0). PR #345's publish run stopped at this Zap on below-minimum-sdk-version.",
   "dependencies": {
-    "@zapier/zapier-sdk": "0.93.0",
+    "@zapier/zapier-sdk": "0.115.1",
     "zod": "4.4.3"
   },
   "live_runs": {

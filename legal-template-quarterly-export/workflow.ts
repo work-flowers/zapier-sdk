@@ -153,6 +153,7 @@ async function readBlockTree(pageId: string): Promise<PageRead> {
  *  agreement-send-for-signing turns into a contract. A truncated export or
  *  blocks Notion could not export count as a failed page, never a quiet gap. */
 async function readMarkdown(pageId: string): Promise<{ ok: true; markdown: string } | { ok: false; error: string }> {
+  // v2 since 2026-12-04 (PR #345); v1 is being retired on every API version.
   const { status, body } = await notionGet(`/pages/${pageId}/markdown?markdown_version=v2`);
   if (status !== 200) return { ok: false, error: `Notion ${status}: ${String(body.message ?? "").slice(0, 300)}` };
   if (body.truncated === true) return { ok: false, error: "Notion's markdown export was truncated" };
