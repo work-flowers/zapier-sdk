@@ -103,6 +103,11 @@ delivers `{"querystring":{}}`.
 replacement is Notion's own `GET /v1/pages/{id}/markdown`, which is also more faithful than the
 Zapier `block_children` converter that extension wrapped.
 
+**The page is read as Notion-flavored Markdown (`markdown_version=v2`)** since 2026-12-04, normalised to plain
+Markdown first. A truncated export, or a block Notion could not export (listed, or an `<unknown>` tag in the
+text), now throws rather than drafting a contract with a gap. The normaliser and converter are copies of the
+ones in [`agreement-send-for-signing`](../agreement-send-for-signing/), whose `markdown.test.mjs` checks them.
+
 **The markdown normaliser earns its keep on tables and nested lists.** It is adapted from
 [`notion-newsletter-to-buttondown`](../notion-newsletter-to-buttondown/)'s `notionMarkdownToEmail`,
 but agreements are table-heavy in a way newsletters are not, and two bugs surfaced in testing that

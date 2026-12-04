@@ -91,7 +91,7 @@ flowchart TD
 | Existing contract `signed`, sent, or any status other than draft/withdrawn | Page comment, nothing changed |
 | Existing contract still a `draft` | Updated in place: body, and signer 1 if name, email or company changed. Never a second draft |
 | Existing contract `withdrawn` or deleted | A new draft replaces it |
-| Markdown export truncated, or blocks Notion could not export | Throws: a contract missing a clause is worse than none |
+| Markdown export truncated, or blocks Notion could not export (listed, or an `<unknown>` tag in the text) | Throws: a contract missing a clause is worse than none |
 | Empty body, or a bracketed inline-code placeholder left (`` `[Short name]` ``) | Page comment listing them, skip |
 
 A user mistake never throws; it gets a comment on the page and a clean skip. The comment call
@@ -104,6 +104,13 @@ never throws either.
   the eSignatures contract id. `eSignatures contract` on the row holds the draft URL, which
   contains the contract id; the status sync's fallback search depends on that. This Zap sets
   Status to `Ready to send` only. Change none of these without changing that Zap too.
+- **Reads the page as Notion-flavored Markdown (`markdown_version=v2`)** since 2026-12-04, because Notion is
+  retiring the older format on every API version. `normalizeNotionMarkdownV2` turns its tags (`<b>`,
+  `<code>`, `<image>`, `<quote>`, `<column ratio>` …) back into plain Markdown before the conversion below;
+  inline code has to come back as backticks for the placeholder check to work. A block Notion can't export
+  arrives as an `<unknown>` tag that is *not* listed in `unknown_block_ids`, so the text is checked too.
+  `npm test` here runs `markdown.test.mjs`, which covers the conversion on v2 fixtures and fails if the
+  four copies of the normaliser drift apart.
 - **The markdown normaliser is copied verbatim** from
   [`esignatures-send-for-signing/shared.ts`](../esignatures-send-for-signing/shared.ts) (checked
   byte-identical 2026-11-27). A fix belongs in every copy until the old Zaps are retired.
