@@ -3,10 +3,12 @@
 A Notion **Send for signing** button turns a SOW or Project Addendum page into an eSignatures
 draft contract, using the page's own body as the contract text.
 
-**Status:** ✅ Enabled and live — both Notion buttons were repointed to these durables on
-2026-08-04, so this is the code that runs when someone clicks **Send for signing**. Replaces the
-classic **Send SOW for Signing** and **Send Project Addendum for Signing** Zaps. Two follow-ups
-remain, neither affecting behaviour — see [Cutover](#cutover).
+**Status:** ⏸️ **Retired — both deployments disabled 2026-12-04** (TKT-1092 cutover). Agreements are
+now drafted in **Agreement Pipeline** and sent with [`agreement-send-for-signing`](../agreement-send-for-signing/);
+the SOWs and Project Addendums databases these read were retired the same day. **Delete both
+workflows and this directory after 2027-01-03** if nothing needed them. The rest of this README
+describes the Zap as it ran from 2026-08-04, when it replaced the classic **Send SOW for Signing**
+and **Send Project Addendum for Signing** Zaps.
 
 **Durable ×2.** One shared [`shared.ts`](shared.ts) deployed twice:
 

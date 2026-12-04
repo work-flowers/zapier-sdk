@@ -5,15 +5,16 @@
 //   - `esignatures-contract-signed-to-notion` (workflow.signed.ts)
 //
 // Both replace a classic Zap of the same shape: eSignatures fires, we look the
-// contract id up in the mapping Table to find which Notion record it belongs to,
-// and move that record's status on. The two differ only in which trigger they
-// listen to and which status they set — plus the signed one also files the
-// executed PDF on the old SOW / Project Addendum / NDA records, which the classic
-// Zap never actually did (it passed an empty array to the files property, a
-// silent no-op). Agreement Pipeline rows (TKT-1089) never get the PDF: the Gmail
-// Zap -> Drive intake Zap -> Agreement File Analyzer chain files it on the
-// Signed Agreement Register, and a second copy would create a second register row.
+// contract id up in the mapping Table to find which Agreement Pipeline row it
+// belongs to, and move that row's status on. The two differ only in which
+// trigger they listen to and which status they set.
 //
+// Agreement Pipeline is the only agreement database since the TKT-1092 cutover
+// (2026-12-04): the SOW, Project Addendum and NDA branches, and with them the
+// executed-PDF filing those databases needed, were removed. Nothing downloads
+// the PDF here: the Gmail Zap -> Drive intake Zap -> Agreement File Analyzer
+// chain files it on the Signed Agreement Register, and a second copy would
+// create a second register row.
 // Each entry file calls defineDurable itself, with a string-literal name, and
 // hands its body to runStatusSync here. The publish-time analyzer only looks
 // for defineDurable in /workflow.ts: a factory in this file publishes as
@@ -41,90 +42,36 @@ export const T_PAGE_ID = "Page ID";
 export const T_CONTRACT_ID = "Contract ID";
 export const T_AGREEMENT_TYPE = "Agreement Type";
 
-// --- Per-agreement-type configuration --------------------------------------
-type AgreementType = "SOW" | "Project Addendum" | "NDA" | "Agreement";
-
-interface TypeConfig {
-  datasource: string;
-  /**
-   * URL property holding the eSignatures contract link. Names differ. Searched
-   * for the contract id when the mapping Table has no row (see
-   * findPagesByContractUrl).
-   */
-  urlProp: string;
-  /** Status when the contract goes out for signature. Names differ. */
-  sentStatus: string;
-  /** Status when every signer has signed. */
-  signedStatus: string;
-  /**
-   * Files property that receives the executed PDF. Absent means the PDF is
-   * never downloaded or attached (Agreement Pipeline: see the header).
-   */
-  fileProp?: string;
-  /** Date property stamped with today (SGT) on send, if the record has one. */
-  sentDateProp?: string;
-  /** Date property stamped with today (SGT) on signature, if the record has one. */
-  signedDateProp?: string;
-  /**
-   * On SEND, move the record's linked Deal to "In signing". `requireCategory`
-   * limits it to records whose `Counterparty type` select has that value.
-   */
-  dealOnSent?: { relationProp: string; requireCategory?: string };
-}
-
-const TYPES: Record<AgreementType, TypeConfig> = {
-  SOW: {
-    datasource: "07e4d8c1-24f2-44a8-ae9b-24628ee4a21b", // "SOWs"
-    urlProp: "eSignature contract", // singular, lowercase c
-    sentStatus: "Sent for signature", // lowercase s
-    signedStatus: "Signed",
-    fileProp: "Signed PDF",
-    dealOnSent: { relationProp: "Deal" },
-  },
-  "Project Addendum": {
-    datasource: "46234707-641a-4aa4-96f6-295554e6543f", // "Project Addendums"
-    urlProp: "eSignatures Contract", // plural, capital C
-    sentStatus: "Sent for signing",
-    signedStatus: "Executed",
-    fileProp: "Executed Agreement",
-  },
-  NDA: {
-    datasource: "354e3731-d2e4-497d-8df0-8ac9738df959", // "NDAs"
-    urlProp: "Contract URL",
-    sentStatus: "Sent",
-    signedStatus: "Signed",
-    fileProp: "Signed PDF",
-    sentDateProp: "Sent Date",
-    signedDateProp: "Signed Date",
-  },
-  // Agreement Pipeline (TKT-1085/TKT-1089): every agreement we draft, AGR ids.
-  // The SOW, Project Addendum and NDA entries above stay until the cutover task
-  // moves their in-flight rows (CarTimes) across.
-  Agreement: {
-    datasource: "42491b07-11ac-8198-b685-000bf23f6e17", // "Agreement Pipeline"
-    urlProp: "eSignatures contract",
-    sentStatus: "Sent for signature",
-    signedStatus: "Signed",
-    sentDateProp: "Sent date",
-    signedDateProp: "Signed date",
-    dealOnSent: { relationProp: "Deals", requireCategory: "Client" },
-  },
-};
-
-const AGREEMENT_TYPES = new Set<string>(Object.keys(TYPES));
-
-/** The agreement type whose data source this is, or null. */
-export function typeForDataSource(dataSourceId: string): AgreementType | null {
-  const id = dashUuid(dataSourceId);
-  for (const [t, cfg] of Object.entries(TYPES) as [AgreementType, TypeConfig][]) {
-    if (cfg.datasource === id) return t;
-  }
-  return null;
-}
+// --- Agreement Pipeline configuration --------------------------------------
 
 /**
- * On SEND, the record's linked Deal moves to "In signing" (types with
- * `dealOnSent`). This used to happen in esignatures-send-for-signing when the
+ * Labels the mapping Table's "Agreement Type" may hold. Only "Agreement" is
+ * written now (by `agreement-send-for-signing`); the other three come from the
+ * retired send Zaps. Page ids survive a move between databases, so those rows'
+ * records were moved into Agreement Pipeline at migration and are handled as
+ * pipeline rows. The label is kept only for the run output.
+ */
+type MappedType = "SOW" | "Project Addendum" | "NDA" | "Agreement";
+const MAPPED_TYPES = new Set<string>(["SOW", "Project Addendum", "NDA", "Agreement"]);
+
+/** Agreement Pipeline (TKT-1085/TKT-1089): every agreement we draft, AGR ids. */
+const PIPELINE = {
+  datasource: "42491b07-11ac-8198-b685-000bf23f6e17", // "Agreement Pipeline"
+  /** URL property holding the eSignatures contract link (see findPagesByContractUrl). */
+  urlProp: "eSignatures contract",
+  sentStatus: "Sent for signature",
+  signedStatus: "Signed",
+  sentDateProp: "Sent date",
+  signedDateProp: "Signed date",
+  /**
+   * On SEND, the row's linked Deal moves to "In signing", for Client
+   * agreements only (Counterparty type = Client).
+   */
+  dealOnSent: { relationProp: "Deals", requireCategory: "Client" },
+};
+
+/**
+ * On SEND, a Client pipeline row's linked Deal moves to "In signing". This used to happen in esignatures-send-for-signing when the
  * draft was created, which was too early: a draft is often exported as a PDF
  * for client review long before it is sent. Moved here 2026-11-25.
  */
@@ -232,90 +179,17 @@ export function extractContractId(raw: unknown): string {
   return id;
 }
 
-/**
- * URL of the executed PDF in an eSignatures payload.
- *
- * eSignatures hands over a **presigned S3 link that expires in 72 hours**
- * (`X-Amz-Expires=259200`), and the app exposes no Get-Contract action, so the
- * webhook is the only chance to fetch it — see attachSignedPdf.
- *
- * The exact field is read from an ordered candidate list, then falls back to
- * scanning the payload for any https URL whose path ends in .pdf. The fallback
- * exists because no CLI command exposes a trigger's output shape, so the field
- * name could not be pinned from a schema; it is deliberately a scan rather than a
- * guess, and returns "" rather than something wrong.
- */
-export function extractSignedPdfUrl(raw: unknown): string {
-  const o = (raw ?? {}) as Record<string, any>;
-  const named = firstString(
-    o.contract_pdf_url,
-    o.signed_contract_pdf_url,
-    o.final_contract_pdf_url,
-    o.pdf_url,
-    o.contract?.contract_pdf_url,
-    o.contract?.pdf_url,
-    o.data?.contract?.contract_pdf_url,
-  );
-  if (named) return named;
-
-  // Fallback: first https URL in the payload that points at a .pdf.
-  const seen = new Set<unknown>();
-  const isPdf = (s: string) => {
-    if (!/^https:\/\//i.test(s)) return false;
-    const path = s.split("?")[0] ?? "";
-    return /\.pdf$/i.test(path);
-  };
-  const walk = (v: unknown, depth: number): string => {
-    if (depth > 6 || v === null || v === undefined) return "";
-    if (typeof v === "string") return isPdf(v) ? v : "";
-    if (typeof v !== "object" || seen.has(v)) return "";
-    seen.add(v);
-    for (const child of Array.isArray(v) ? v : Object.values(v as Record<string, unknown>)) {
-      const hit = walk(child, depth + 1);
-      if (hit) return hit;
-    }
-    return "";
-  };
-  return walk(o, 0);
-}
-
-/**
- * A tidy filename for the executed PDF, taken from the URL when it carries one.
- *
- * Notion caps a files-entry name at **100 characters** and rejects the whole
- * PATCH otherwise (`files[0].name.length should be ≤ 100`). eSignatures names its
- * PDFs after the full agreement title plus both signers, which runs well past
- * that, so the stem is truncated while ".pdf" is preserved — a name ending in
- * ".pd" would be both ugly and misleading about the file type.
- */
-export const NOTION_FILENAME_MAX = 100;
-
-export function pdfFilename(url: string, title: string): string {
-  const fromUrl = decodeURIComponent((url.split("?")[0] ?? "").split("/").pop() ?? "");
-  const base = fromUrl && /\.pdf$/i.test(fromUrl) ? fromUrl : `${title || "signed-agreement"}.pdf`;
-  const safe = base.replace(/[\\/:*?"<>|]+/g, "-").trim();
-  if (safe.length <= NOTION_FILENAME_MAX) return safe;
-  const ext = ".pdf";
-  return safe.slice(0, NOTION_FILENAME_MAX - ext.length).trimEnd() + ext;
-}
-
-function readAgreementType(row: any): AgreementType | null {
+function readMappedType(row: any): MappedType | null {
   const cell = (row?.data ?? {})[T_AGREEMENT_TYPE];
   // labeled_string cells arrive as { value, label }; tolerate a bare string too.
   const raw = firstString(typeof cell === "string" ? cell : cell?.value, cell?.label);
-  return AGREEMENT_TYPES.has(raw) ? (raw as AgreementType) : null;
+  return MAPPED_TYPES.has(raw) ? (raw as MappedType) : null;
 }
 
 // --- Fallback lookup -------------------------------------------------------
 
-interface UrlMatch {
-  agreementType: AgreementType;
-  pageId: string;
-}
-
 /**
- * Records whose contract URL property contains this contract id, across every
- * agreement type's data source.
+ * Agreement Pipeline rows whose contract URL property contains this contract id.
  *
  * The fallback for a Table miss. A contract created outside the send-for-signing
  * flows (in the eSignatures UI, or by the Zapier "Create Contract" action) has
@@ -326,174 +200,24 @@ interface UrlMatch {
  *
  * Throws on a failed query: a broken lookup must not read as "not ours".
  */
-async function findPagesByContractUrl(contractId: string): Promise<UrlMatch[]> {
-  const matches: UrlMatch[] = [];
-  for (const [agreementType, cfg] of Object.entries(TYPES) as [AgreementType, TypeConfig][]) {
-    // Only the page id is used, so only the title comes back.
-    const res = await sdk.fetch(`${NOTION_API}/data_sources/${cfg.datasource}/query?filter_properties=title`, {
-      connection: NOTION_CONNECTION,
-      method: "POST",
-      headers: { "Notion-Version": NOTION_VERSION, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        page_size: 10,
-        filter: { property: cfg.urlProp, url: { contains: contractId } },
-      }),
-    });
-    const body: any = await res.json();
-    if (!res.ok) {
-      throw new Error(
-        `Notion query of ${agreementType} data source failed (${res.status}): ${JSON.stringify(body).slice(0, 300)}`,
-      );
-    }
-    for (const page of body?.results ?? []) {
-      matches.push({ agreementType, pageId: dashUuid(String(page.id)) });
-    }
-  }
-  return matches;
-}
-
-// --- Signed-PDF attachment -------------------------------------------------
-
-/**
- * File the executed PDF into the record's files property.
- *
- * Notion's `files` property will NOT re-host an external URL — handing it the
- * eSignatures link stores `{type:"external"}`, which looks populated and then
- * dies with the presigned URL 72 hours later. And Notion's `external_url` upload
- * mode probes the URL with HEAD, which an S3 GET-scoped presigned URL answers
- * with 403. So the bytes have to come through us:
- *
- *   1. GET the PDF (plain fetch — the signature is GET-scoped).
- *   2. Create a single_part file upload.
- *   3. POST the bytes, with the file part declaring the SAME content type the
- *      upload was created with — Notion 400s on application/octet-stream.
- *   4. PATCH the property with { type: "file_upload", file_upload: { id } }.
- *
- * All four in ONE step: a retry must not re-download against a URL that has since
- * expired, and must not attach a second copy.
- *
- * Never throws. The status write has already happened by this point and must not
- * be undone by a filing problem — a missing PDF is re-attachable by hand, a
- * rolled-back status is worse.
- *
- * Failures come back as `{ ok: false, stage, detail }` and are surfaced in the
- * workflow's own output rather than only logged, because a durable run's console
- * output is NOT retrievable from `get-durable-run` — the run object exposes step
- * status but no logs. A silent `null` here would be undiagnosable in production.
- */
-type AttachResult =
-  | { ok: true; uploadId: string; bytes: number }
-  | { ok: false; stage: string; detail: string };
-
-async function attachSignedPdf(
-  ctx: any,
-  args: { pageId: string; fileProp: string; url: string; filename: string },
-): Promise<AttachResult> {
-  return ctx.step("attach-signed-pdf", async (): Promise<AttachResult> => {
-    try {
-      // `sdk.fetch` with NO connection, not a plain `fetch`. The durable sandbox
-      // has no DNS for arbitrary hosts — a bare fetch dies with
-      // `getaddrinfo ENOTFOUND`, so all egress has to go through Zapier's proxy.
-      // No connection is passed deliberately: the URL is already presigned, and
-      // binding one would hand a Zapier-held credential to AWS.
-      const dl = await sdk.fetch(args.url, { method: "GET" });
-      if (!dl.ok) {
-        return { ok: false, stage: "download", detail: `HTTP ${dl.status}` };
-      }
-      const bytes = new Uint8Array(await dl.arrayBuffer());
-      if (!bytes.length) {
-        return { ok: false, stage: "download", detail: "empty body" };
-      }
-      const contentType = firstString(dl.headers.get("content-type")) || "application/pdf";
-
-      const createRes = await sdk.fetch(`${NOTION_API}/file_uploads`, {
-        connection: NOTION_CONNECTION,
-        method: "POST",
-        headers: { "Notion-Version": NOTION_VERSION, "Content-Type": "application/json" },
-        body: JSON.stringify({ filename: args.filename, content_type: contentType }),
-      });
-      const upload: any = await createRes.json();
-      if (!createRes.ok || !upload?.id) {
-        return {
-          ok: false,
-          stage: "create-upload",
-          detail: `HTTP ${createRes.status}: ${JSON.stringify(upload).slice(0, 300)}`,
-        };
-      }
-
-      // Send the bytes as multipart/form-data, hand-built.
-      //
-      // The file part MUST declare the same content type the upload was created
-      // with, or Notion rejects the send with "Current file content type of
-      // `application/octet-stream` does not match the original content type".
-      //
-      // Built by hand rather than with FormData because this exact byte layout is
-      // the one verified to work against Notion, whereas relying on a fetch
-      // wrapper to pass a FormData object through untouched (and let the runtime
-      // set the boundary header) is not something this repo has ever tested. The
-      // boundary is derived from the upload id, so it stays deterministic across
-      // retries of this step.
-      const boundary = `----wfEsignBoundary${String(upload.id).replace(/-/g, "")}`;
-      const enc = new TextEncoder();
-      const head = enc.encode(
-        `--${boundary}\r\n` +
-          `Content-Disposition: form-data; name="file"; filename="${args.filename}"\r\n` +
-          `Content-Type: ${contentType}\r\n\r\n`,
-      );
-      const tail = enc.encode(`\r\n--${boundary}--\r\n`);
-      const multipart = new Uint8Array(head.length + bytes.length + tail.length);
-      multipart.set(head, 0);
-      multipart.set(bytes, head.length);
-      multipart.set(tail, head.length + bytes.length);
-
-      const sendRes = await sdk.fetch(`${NOTION_API}/file_uploads/${upload.id}/send`, {
-        connection: NOTION_CONNECTION,
-        method: "POST",
-        headers: {
-          "Notion-Version": NOTION_VERSION,
-          "Content-Type": `multipart/form-data; boundary=${boundary}`,
-        },
-        body: multipart,
-      });
-      const sent: any = await sendRes.json();
-      if (!sendRes.ok || sent?.status !== "uploaded") {
-        return {
-          ok: false,
-          stage: "send-bytes",
-          detail: `HTTP ${sendRes.status}: ${JSON.stringify(sent).slice(0, 300)}`,
-        };
-      }
-
-      const patchRes = await sdk.fetch(`${NOTION_API}/pages/${args.pageId}`, {
-        connection: NOTION_CONNECTION,
-        method: "PATCH",
-        headers: { "Notion-Version": NOTION_VERSION, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          properties: {
-            [args.fileProp]: {
-              files: [
-                { type: "file_upload", file_upload: { id: upload.id }, name: args.filename },
-              ],
-            },
-          },
-        }),
-      });
-      if (!patchRes.ok) {
-        return {
-          ok: false,
-          stage: "attach",
-          detail: `HTTP ${patchRes.status}: ${(await patchRes.text()).slice(0, 300)}`,
-        };
-      }
-      return { ok: true, uploadId: String(upload.id), bytes: bytes.length };
-    } catch (err) {
-      return {
-        ok: false,
-        stage: "exception",
-        detail: String((err as Error)?.message ?? err).slice(0, 300),
-      };
-    }
+async function findPagesByContractUrl(contractId: string): Promise<string[]> {
+  // Only the page id is used, so only the title comes back.
+  const res = await sdk.fetch(`${NOTION_API}/data_sources/${PIPELINE.datasource}/query?filter_properties=title`, {
+    connection: NOTION_CONNECTION,
+    method: "POST",
+    headers: { "Notion-Version": NOTION_VERSION, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      page_size: 10,
+      filter: { property: PIPELINE.urlProp, url: { contains: contractId } },
+    }),
   });
+  const body: any = await res.json();
+  if (!res.ok) {
+    throw new Error(
+      `Notion query of Agreement Pipeline failed (${res.status}): ${JSON.stringify(body).slice(0, 300)}`,
+    );
+  }
+  return (body?.results ?? []).map((page: any) => dashUuid(String(page.id)));
 }
 
 // --- Workflow body ---------------------------------------------------------
@@ -528,7 +252,7 @@ export async function runStatusSync(ctx: any, phase: Phase, rawInput: unknown) {
   });
 
   let pageId: string;
-  let agreementType: AgreementType;
+  let mappedType: MappedType;
   let tableRowId: string;
   let resolvedVia: "table" | "notion-url";
 
@@ -539,20 +263,20 @@ export async function runStatusSync(ctx: any, phase: Phase, rawInput: unknown) {
       return { skipped: "row-has-no-page-id", contractId, tableRowId: row.id };
     }
 
-    const fromRow = readAgreementType(row);
+    const fromRow = readMappedType(row);
     if (!fromRow) {
       const raw = JSON.stringify((row.data ?? {})[T_AGREEMENT_TYPE]);
       console.log(`mapping row ${row.id} has an unrecognised Agreement Type: ${raw}`);
       return { skipped: "unknown-agreement-type", contractId, agreementTypeRaw: raw };
     }
-    agreementType = fromRow;
+    mappedType = fromRow;
     tableRowId = String(row.id);
     resolvedVia = "table";
   } else {
     // 1b. No row: the contract was created outside the send-for-signing flows.
-    //     Look for a record whose contract URL property carries its id. Still
-    //     nothing means it is genuinely not ours, which stays a skip.
-    const matches: UrlMatch[] = await ctx.step("notion-find-by-contract-url", async () =>
+    //     Look for a pipeline row whose contract URL property carries its id.
+    //     Still nothing means it is genuinely not ours, which stays a skip.
+    const matches: string[] = await ctx.step("notion-find-by-contract-url", async () =>
       findPagesByContractUrl(contractId),
     );
     if (!matches.length) {
@@ -564,12 +288,11 @@ export async function runStatusSync(ctx: any, phase: Phase, rawInput: unknown) {
       // move the wrong record's status. Fail loudly instead.
       throw new Error(
         `Contract ${contractId} has no mapping row and its URL is on ${matches.length} records: ` +
-          matches.map((m) => `${m.agreementType} ${m.pageId}`).join(", "),
+          matches.join(", "),
       );
     }
-    const match = matches[0]!;
-    pageId = match.pageId;
-    agreementType = match.agreementType;
+    pageId = matches[0]!;
+    mappedType = "Agreement";
 
     // Backfill the mapping row so later events for this contract (and any
     // replay) resolve from the Table. Find-then-create inside the step, so a
@@ -592,7 +315,7 @@ export async function runStatusSync(ctx: any, phase: Phase, rawInput: unknown) {
               [T_PAGE_ID]: pageId,
               [T_CONTRACT_ID]: contractId,
               // labeled_string cells take { value, label }.
-              [T_AGREEMENT_TYPE]: { value: agreementType, label: agreementType },
+              [T_AGREEMENT_TYPE]: { value: mappedType, label: mappedType },
             },
           },
         ],
@@ -602,13 +325,14 @@ export async function runStatusSync(ctx: any, phase: Phase, rawInput: unknown) {
       return newId;
     });
     resolvedVia = "notion-url";
-    console.log(`contract ${contractId} resolved from ${agreementType} contract URL; mapping row ${tableRowId} backfilled`);
+    console.log(`contract ${contractId} resolved from its Agreement Pipeline contract URL; mapping row ${tableRowId} backfilled`);
   }
-  // 1c. Read the record itself. Its parent data source decides which property
-  //     names apply, not the mapping row: page ids survive a move between
-  //     databases, so a row moved from SOWs/NDAs into Agreement Pipeline at
-  //     cutover keeps a mapping row that still says "SOW"/"NDA". The same read
-  //     supplies the Deal relation and Counterparty type for 2b.
+  // 1c. Read the record itself. It must live in Agreement Pipeline: page ids
+  //     survive a move between databases, so a mapping row labelled SOW, NDA
+  //     or Project Addendum points at a row that was moved into the pipeline at
+  //     migration. A record anywhere else (a retired database, the trash) is a
+  //     real event we can no longer place, so it throws rather than skipping.
+  //     The same read supplies the Deal relation and Counterparty type for 2b.
   const page = await ctx.step("read-page", async () => {
     const res = await sdk.fetch(`${NOTION_API}/pages/${pageId}`, {
       connection: NOTION_CONNECTION,
@@ -627,37 +351,31 @@ export async function runStatusSync(ctx: any, phase: Phase, rawInput: unknown) {
     }
     return {
       dataSourceId: dashUuid(firstString(p?.parent?.data_source_id)),
+      inTrash: p?.in_trash === true,
       category: firstString(props?.["Counterparty type"]?.select?.name),
       relations,
     };
   });
-  const mappedType = agreementType;
-  const actualType = typeForDataSource(page.dataSourceId);
-  if (actualType && actualType !== agreementType) {
-    console.log(
-      `page ${pageId} is mapped as ${agreementType} but lives in ${actualType}'s data source — using ${actualType}`,
-    );
-    agreementType = actualType;
-  } else if (!actualType) {
-    console.log(
-      `page ${pageId} is in data source ${page.dataSourceId || "(unknown)"}, not a known agreement type — using the mapped ${agreementType}`,
+  if (page.dataSourceId !== PIPELINE.datasource || page.inTrash) {
+    throw new Error(
+      `Contract ${contractId} maps to page ${pageId} (${mappedType}), which is ` +
+        (page.inTrash ? "in the trash" : `in data source ${page.dataSourceId || "(unknown)"}`) +
+        ", not Agreement Pipeline. Move the row into the pipeline or fix the mapping row, then replay.",
     );
   }
 
-  const cfg = TYPES[agreementType];
-  const status = phase === "sent" ? cfg.sentStatus : cfg.signedStatus;
+  const status = phase === "sent" ? PIPELINE.sentStatus : PIPELINE.signedStatus;
 
-  // 2. Move the status on, and stamp the date where the record has one.
-  //    Raw REST rather than update_database_item: the action's schema cache
-  //    lags schema changes (NDAs' Status became a status-type property on
-  //    2026-09-28), and a replayed PATCH of properties lands in the same state.
-  const dateProp = phase === "sent" ? cfg.sentDateProp : cfg.signedDateProp;
-  const today = dateProp
-    ? await ctx.step("today-sgt", async () => isoDateFromEpochMs(Date.now() + SGT_OFFSET_MS))
-    : "";
+  // 2. Move the status on and stamp the date. Raw REST rather than
+  //    update_database_item: the action's schema cache lags schema changes,
+  //    and a replayed PATCH of properties lands in the same state.
+  const dateProp = phase === "sent" ? PIPELINE.sentDateProp : PIPELINE.signedDateProp;
+  const today = await ctx.step("today-sgt", async () => isoDateFromEpochMs(Date.now() + SGT_OFFSET_MS));
   await ctx.step("update-status", async () => {
-    const properties: Record<string, unknown> = { Status: { status: { name: status } } };
-    if (dateProp) properties[dateProp] = { date: { start: today } };
+    const properties: Record<string, unknown> = {
+      Status: { status: { name: status } },
+      [dateProp]: { date: { start: today } },
+    };
     const res = await sdk.fetch(`${NOTION_API}/pages/${pageId}`, {
       connection: NOTION_CONNECTION,
       method: "PATCH",
@@ -670,15 +388,15 @@ export async function runStatusSync(ctx: any, phase: Phase, rawInput: unknown) {
     return { ok: true };
   });
 
-  // 2b. Sent: advance the linked Deal for types with `dealOnSent` (SOW, and a
-  //     Client pipeline row). No Deal, or another Counterparty type, is a normal
-  //     skip. A replayed PATCH of a property lands in the same state.
+  // 2b. Sent: advance the linked Deal of a Client row. No Deal, or another
+  //     Counterparty type, is a normal skip. A replayed PATCH of a property
+  //     lands in the same state.
   let dealUpdated: string | null = null;
   let dealSkipped: string | null = null;
-  if (phase === "sent" && cfg.dealOnSent) {
-    const rule = cfg.dealOnSent;
+  if (phase === "sent") {
+    const rule = PIPELINE.dealOnSent;
     const dealId = (page.relations[rule.relationProp] ?? [])[0] ?? "";
-    if (rule.requireCategory && page.category !== rule.requireCategory) {
+    if (page.category !== rule.requireCategory) {
       dealSkipped = `category-${page.category || "empty"}`;
     } else if (!dealId) {
       dealSkipped = "no-deal";
@@ -699,60 +417,21 @@ export async function runStatusSync(ctx: any, phase: Phase, rawInput: unknown) {
     }
   }
 
-  // 3. On signature, file the executed PDF on types that have a files property.
-  //    Agreement Pipeline has none: its PDF reaches the register through the
-  //    Gmail chain, so nothing is downloaded here.
-  let attach: AttachResult | null = null;
-  let pdfUrl = "";
-  if (phase === "signed" && cfg.fileProp) {
-    pdfUrl = extractSignedPdfUrl(payload);
-    if (!pdfUrl) {
-      attach = {
-        ok: false,
-        stage: "extract-url",
-        detail: `no https .pdf URL in payload; keys: ${Object.keys(
-          (payload ?? {}) as Record<string, unknown>,
-        ).join(",")}`,
-      };
-    } else {
-      attach = await attachSignedPdf(ctx, {
-        pageId,
-        fileProp: cfg.fileProp,
-        url: pdfUrl,
-        filename: pdfFilename(pdfUrl, `${agreementType} ${contractId}`),
-      });
-    }
-  }
-
-  console.log(
-    `${name}: contract ${contractId} -> ${agreementType} ${pageId} status "${status}"` +
-      (attach
-        ? ` (pdf: ${attach.ok ? `${attach.bytes} bytes` : `NOT FILED at ${attach.stage} — ${attach.detail}`})`
-        : ""),
-  );
+  // 3. No PDF step: the executed copy reaches the register through the Gmail
+  //    chain (see the header).
+  console.log(`${name}: contract ${contractId} -> Agreement Pipeline ${pageId} status "${status}"`);
 
   return {
     contractId,
-    agreementType,
+    agreementType: "Agreement",
     pageId,
     status,
     tableRowId,
     resolvedVia,
-    ...(mappedType !== agreementType ? { mappedType } : {}),
-    ...(phase === "sent" && cfg.dealOnSent ? { dealUpdated, dealSkipped } : {}),
-    ...(dateProp ? { dateProperty: dateProp, date: today } : {}),
-    ...(phase === "signed" && !cfg.fileProp
-      ? { pdfFiled: false, pdfSkipped: "pdf-filed-by-gmail-chain" }
-      : {}),
-    ...(phase === "signed" && cfg.fileProp
-      ? {
-          fileProperty: cfg.fileProp,
-          pdfFound: Boolean(pdfUrl),
-          pdfFiled: attach?.ok === true,
-          pdfBytes: attach?.ok ? attach.bytes : null,
-          // Surfaced in the output because run logs are not retrievable.
-          pdfError: attach && !attach.ok ? `${attach.stage}: ${attach.detail}` : null,
-        }
-      : {}),
+    ...(mappedType !== "Agreement" ? { mappedType } : {}),
+    ...(phase === "sent" ? { dealUpdated, dealSkipped } : {}),
+    dateProperty: dateProp,
+    date: today,
+    ...(phase === "signed" ? { pdfFiled: false, pdfSkipped: "pdf-filed-by-gmail-chain" } : {}),
   };
 }

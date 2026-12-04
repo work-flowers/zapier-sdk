@@ -1,18 +1,18 @@
 # sow-signed-to-deal-won
 
-When an SOW, or a Client agreement in **Agreement Pipeline** (since TKT-1089), reaches **Signed** in
-Notion, mark its related Deal **Closed Won**.
+When a Client agreement in **Agreement Pipeline** reaches **Signed** in Notion, mark its related Deal
+**Closed Won**.
 
-**Status:** enabled on Zapier, and the Notion SOWs automation posts to it. Turning the classic Zap
-off is still unconfirmed; see below.
+**Status:** enabled on Zapier. Since the TKT-1092 cutover (2026-12-04) Agreement Pipeline is the only
+source: the legacy SOWs data source was removed (the last SOW, CarTimes, closed its Deal through it on
+2026-12-04). The Agreement Pipeline automation and the classic Zap's shutdown are tracked under
+[Cutover](#cutover).
 
 Migration of the classic Zap **"SOW Signed -> Mark Deal as Won"**. The last hop
 of the deal lifecycle these Zaps drive:
 [`esignatures-status-to-notion`](../esignatures-status-to-notion/) sets the Deal
-to *In signing* when the SOW goes out (since 2026-11-25; before that
-[`esignatures-send-for-signing`](../esignatures-send-for-signing/) did it at
-draft time) and advances the SOW's own status, and — once a human or that Zap lands the SOW on **Signed** —
-this one closes the Deal.
+to *In signing* when the agreement goes out and advances the row's own status, and — once a
+human, that Zap or the Agreement File Analyzer lands the row on **Signed** — this one closes the Deal.
 
 ## What it does
 
@@ -20,12 +20,8 @@ this one closes the Deal.
    test clicks must not raise error alerts).
 2. Re-reads the page from Notion — never trusts the webhook snapshot; the
    payload may not carry the Deal relation at all, and it may be stale.
-3. Picks the rule by the page's parent data source:
-
-   | Source | Deal relation | Also requires |
-   |---|---|---|
-   | SOWs `07e4d8c1…` (legacy, until the cutover task) | `Deal` | nothing (unchanged) |
-   | Agreement Pipeline `42491b07-11ac-8198…` | `Deals` | `Status` = Signed and `Counterparty type` = Client |
+3. Checks the page's parent data source is Agreement Pipeline `42491b07-11ac-8198…`, then reads its
+   `Deals` relation. It also requires `Status` = Signed and `Counterparty type` = Client.
 
    The pipeline holds every kind of agreement, so the Counterparty type gate keeps consultant, vendor and
    other agreements away from Deals, and the Status re-check means a broadly configured automation
@@ -40,19 +36,17 @@ this one closes the Deal.
 
 ```mermaid
 flowchart TD
-    A["Webhook: Notion DB automation<br/>(SOWs or Agreement Pipeline, Status → Signed)"] --> B{"Empty ping?"}
+    A["Webhook: Notion DB automation<br/>(Agreement Pipeline, Status → Signed)"] --> B{"Empty ping?"}
     B -- yes --> S(["Skip"])
     B -- no --> C["Re-read the page<br/>(never trust the payload)"]
     C --> D{"Archived?"}
     D -- yes --> S
     D -- no --> SRC{"Parent data source?"}
     SRC -- "other" --> S
-    SRC -- "SOWs" --> R1["Deal relation: Deal"]
     SRC -- "Agreement Pipeline" --> G{"Status = Signed<br/>and Counterparty type = Client?"}
     G -- no --> S
     G -- yes --> R2["Deal relation: Deals"]
-    R1 --> H{"Deal linked?"}
-    R2 --> H
+    R2 --> H{"Deal linked?"}
     H -- no --> S
     H -- yes --> E["Set the Deal's Status<br/>to 'Closed Won'"]
     E --> F(["Return page/deal ids + source"])
@@ -61,14 +55,17 @@ flowchart TD
 ## Trigger
 
 Webhooks by Zapier Catch Hook (`WebHookCLIAPI@1.2.2` / `hook_v2`, no auth), fed
-by a **Notion DB automation on the SOWs data source** that fires when `Status`
-becomes `Signed`. The matching automation on **Agreement Pipeline** is created in
-the legal-workflow cutover task, posting to the same catch URL; until then no
-pipeline row reaches this Zap. A payload with content but no page id throws loudly.
+by a **Notion DB automation on Agreement Pipeline** that fires when `Status`
+becomes `Signed` and posts to the catch URL below. Until 2026-12-04 a matching
+automation on the SOWs data source (`32891b07-11ac-80a2-82c6-004def8c7cb8`) fed
+it; it went with that database. A payload with content but no page id throws loudly.
 
 ## Cutover
 
-1. ✅ The Notion SOWs automation posts to this workflow's catch URL,
+0. ⏳ **Agreement Pipeline automation** (TKT-1092 step 1): Status becomes Signed → send webhook to the
+   catch URL below. Done in the Notion UI. As of 2026-12-04 no pipeline automation had posted here
+   (only the TKT-1089 manual test), so confirm with the first real pipeline signature.
+1. ✅ (retired 2026-12-04 with the SOWs database) The Notion SOWs automation posts to this workflow's catch URL,
    `https://hooks.zapier.com/hooks/catch/20495893/8DfHFErXShjCLRNn/`. Confirmed 2026-11-02: the Sakana
    AI SOW reaching Signed produced a run here 10 s later with `source.type: "automation"`
    (automation `32891b07-11ac-80a2-82c6-004def8c7cb8`), which closed DEAL-85.
@@ -90,11 +87,10 @@ About 2 real runs a month (5 runs between 2026-11-02 and 2026-11-27, from
 | Path | Tasks |
 | --- | --- |
 | Empty ping | 0 |
-| Skip after the page read (other source, not Signed, not Client, no Deal) | 1 (the `sdk.fetch` read) |
+| Skip after the page read (not the pipeline, not Signed, not Client, no Deal) | 1 (the `sdk.fetch` read) |
 | Deal closed | 2 (read + the `update_database_item` write) |
 
-So 2–4 tasks a month. Accepting pipeline rows adds no call: the gate uses the page read that was
-already there.
+So 2–4 tasks a month.
 
 ## Maintainer notes
 
@@ -119,8 +115,8 @@ zapier-sdk --experimental run-durable "$SOURCE_FILES" \
   --dependencies '{"@zapier/zapier-sdk":"0.115.1","zod":"4.4.3"}' \
   --zapier-durable-version '0.14.1' \
   --connections '{"notion_wf":{"connectionId":"02b73654-15c8-85c3-b16a-07304d2beb17"}}' \
-  --input '{"data":{"id":"<sow-page-id>"}}' \
+  --input '{"data":{"id":"<pipeline-page-id>"}}' \
   --private
 ```
 
-Use an SOW or pipeline row whose deal is **already Closed Won** so the live write is idempotent.
+Use a Client pipeline row whose deal is **already Closed Won** so the live write is idempotent.

@@ -7,8 +7,8 @@ signer: you review the draft in eSignatures and send it from there.
 
 One Zap for every agreement type. It replaces three per-type deployments
 ([`sow-send-for-signing` and `project-addendum-send-for-signing`](../esignatures-send-for-signing/),
-and [`notion-nda-to-esignatures-draft`](../notion-nda-to-esignatures-draft/)), which stay live
-until the cutover task retires them. Adding a document type is one entry in `DOC_TYPES` in
+and [`notion-nda-to-esignatures-draft`](../notion-nda-to-esignatures-draft/)), all disabled at
+the TKT-1092 cutover on 2026-12-04. Adding a document type is one entry in `DOC_TYPES` in
 [`workflow.ts`](workflow.ts). Built in TKT-1088.
 
 - **Trigger:** Webhooks by Zapier catch hook (`WebHookCLIAPI@1.2.2` / `hook_v2`). The sender is

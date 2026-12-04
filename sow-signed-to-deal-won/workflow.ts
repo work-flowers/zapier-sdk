@@ -12,11 +12,11 @@ const NOTION_API = "https://api.notion.com/v1";
 const NOTION_VERSION = "2026-03-11";
 
 /**
- * The two data sources whose signed rows close a Deal, each with its own Deal
- * relation name and gate. "SOWs" (legacy, kept until the cutover task moves its
- * in-flight rows) closes on any posted row with a Deal; "Agreement Pipeline"
- * (TKT-1089) also needs Status = Signed and Counterparty type = Client, since it holds
- * every kind of agreement. Each source's Notion automation posts here.
+ * The data source whose signed rows close a Deal, with its Deal relation name
+ * and gate. "Agreement Pipeline" (TKT-1089) needs Status = Signed and
+ * Counterparty type = Client, since it holds every kind of agreement. Its Notion
+ * automation posts here. The legacy SOWs data source was removed at the TKT-1092
+ * cutover (2026-12-04); a row posted from anywhere else skips as not-an-agreement.
  */
 interface SourceRule {
   label: string;
@@ -25,7 +25,6 @@ interface SourceRule {
   requireCategory?: string;
 }
 const SOURCES: Record<string, SourceRule> = {
-  "07e4d8c1-24f2-44a8-ae9b-24628ee4a21b": { label: "SOW", dealProp: "Deal" },
   "42491b07-11ac-8198-b685-000bf23f6e17": {
     label: "Agreement",
     dealProp: "Deals",
@@ -159,7 +158,7 @@ const workflow = defineDurable<Input, unknown>(
     const rule = SOURCES[sow.dataSourceId];
     if (!rule) {
       console.log(
-        `page ${sowPageId} belongs to data source ${sow.dataSourceId || "(unknown)"}, not SOWs or Agreement Pipeline — skipping`,
+        `page ${sowPageId} belongs to data source ${sow.dataSourceId || "(unknown)"}, not Agreement Pipeline — skipping`,
       );
       return { skipped: "not-an-agreement", sowPageId, dataSourceId: sow.dataSourceId };
     }

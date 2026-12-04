@@ -67,65 +67,31 @@
       "deal_on_sent": "Deals relation, first id -> Status \"In signing\", only when Counterparty type = Client",
       "added": "2026-11-27 (TKT-1089)"
     },
-    "sows": {
-      "datasource_id": "07e4d8c1-24f2-44a8-ae9b-24628ee4a21b",
-      "datasource_name": "SOWs",
-      "properties_written": [
-        "Status (status) = \"Sent for signature\" (sent) / \"Signed\" (signed)",
-        "Signed PDF (files) — the executed PDF, signed phase only",
-        "Deal (relation) -> the Deal's Status = \"In signing\" (sent phase)"
-      ]
-    },
-    "project_addendums": {
-      "datasource_id": "46234707-641a-4aa4-96f6-295554e6543f",
-      "datasource_name": "Project Addendums",
-      "properties_written": [
-        "Status (status) = \"Sent for signing\" (sent) / \"Executed\" (signed)",
-        "Executed Agreement (files) — the executed PDF, signed phase only"
-      ]
-    },
-    "status_note": "All four `Status` properties are type `status`. Since 2026-09-28 they are written with a raw PATCH /v1/pages ({Status: {status: {name}}}) rather than update_database_item, whose schema cache lags schema changes (NDAs' Status had just been converted from select). Option names differ per data source — see TYPES in shared.ts.",
+    "status_note": "The pipeline Status is type `status`, written with a raw PATCH /v1/pages ({Status: {status: {name}}}) rather than update_database_item, whose schema cache lags schema changes. Property names live in PIPELINE in shared.ts.",
     "template_mode_note": "Repo rule 5 does not apply — this workflow only updates existing pages.",
-    "ndas": {
-      "datasource_id": "354e3731-d2e4-497d-8df0-8ac9738df959",
-      "datasource_name": "NDAs",
-      "properties_written": [
-        "Status (status) = \"Sent\" + Sent Date (sent) / \"Signed\" + Signed Date (signed), dates = today SGT",
-        "Signed PDF (files) — the executed PDF, signed phase only"
-      ],
-      "added": "2026-09-28"
-    },
-    "resolution_note": "Every run reads the page; its parent data source picks the type over the mapping row's Agreement Type, so a row moved between databases at cutover keeps resolving (TKT-1089)."
+    "resolution_note": "Every run reads the page; it must be in Agreement Pipeline (and not trashed) or the run throws. Mapping rows labelled SOW / Project Addendum / NDA from the retired send Zaps resolve because their pages were moved into the pipeline (page ids survive a move).",
+    "retired_data_sources": {
+      "removed": "2026-12-04 (TKT-1092 cutover)",
+      "SOWs": "07e4d8c1-24f2-44a8-ae9b-24628ee4a21b",
+      "Project Addendums": "46234707-641a-4aa4-96f6-295554e6543f",
+      "NDAs": "354e3731-d2e4-497d-8df0-8ac9738df959"
+    }
   },
   "signed_pdf": {
-    "behaviour_change": "NEW. The classic Zap passed `properties|||Signed PDF|||files: []` — an empty array, a silent no-op — so the executed PDF was never actually filed on any record. This workflow files it: `Signed PDF` on SOWs, `Executed Agreement` on Project Addendums.",
-    "url_expiry": "eSignatures supplies a PRESIGNED S3 URL with `X-Amz-Expires=259200` — 72 hours. The app exposes no Get/Find-Contract action and no raw-request action, so the webhook payload is the only chance to fetch it; there is no way to re-fetch a fresh URL later.",
-    "why_not_simpler": [
-      "Handing the URL to `properties|||…|||files` on update_database_item DOES store it, but as `{type:\"external\"}` — Notion does not re-host external property URLs, so the property would look populated and the link would die after 72h. Verified live on 2026-08-04.",
-      "Notion's `POST /v1/file_uploads` with `mode:\"external_url\"` fails on this URL: Notion probes it with HEAD to read Content-Type, and an S3 presigned URL signed for GET answers HEAD with 403 (`Failed to fetch the headers of the external URL`)."
-    ],
-    "route_used": "Download the bytes, then a `single_part` Notion file upload: GET the PDF -> POST /v1/file_uploads {filename, content_type} -> POST /v1/file_uploads/{id}/send with the bytes -> PATCH the page property with {type:\"file_upload\", file_upload:{id}}. Result is a Notion-hosted `{type:\"file\"}` on prod-files-secure, i.e. permanent.",
-    "gotchas": [
-      "The multipart file part MUST declare the same Content-Type the upload was created with, or Notion rejects the send: `Current file content type of 'application/octet-stream' does not match the original content type`. The body is hand-built (rather than via FormData) because that exact byte layout is the one verified against Notion.",
-      "A files-entry `name` is capped at 100 characters — Notion 400s the whole PATCH otherwise (`files[0].name.length should be ≤ 100`). eSignatures names its PDFs after the full agreement title plus both signers, which runs past that, so the stem is truncated and \".pdf\" preserved.",
-      "The durable sandbox has NO DNS for arbitrary hosts — a bare `fetch()` dies with `getaddrinfo ENOTFOUND`. The download goes through `sdk.fetch` with NO connection: the URL is already presigned, and binding one would hand a Zapier-held credential to AWS."
-    ],
-    "failure_handling": "All four steps sit in ONE `ctx.step`, so a retry cannot re-download against an expired URL or attach a second copy. Filing never throws — the status write has already happened and must not be undone by a filing problem. Failures come back as `{ok:false, stage, detail}` and are surfaced in the run OUTPUT as `pdfError`, because a durable run's console output is not retrievable from `get-durable-run` (the run object exposes step status but no logs), so a silently-swallowed failure would be undiagnosable.",
-    "url_field_unverified": "No CLI command exposes a trigger's output shape, so the exact payload field holding the PDF URL could not be pinned from a schema. `extractSignedPdfUrl` tries an ordered candidate list and then falls back to scanning the payload for any https URL whose path ends in .pdf. The fallback is verified: a run with the URL buried at `some_unexpected_wrapper.documents[0].totally_unknown_key` still found and filed it. Tighten the candidate list once a real payload has been seen.",
-    "url_field_confirmed": "2026-11-02: the first real contract_signed payload (Sakana AI) carries the URL at top-level `contract_pdf_url`, already the first candidate in `extractSignedPdfUrl`."
+    "status": "REMOVED 2026-12-04 (TKT-1092). Only the retired SOWs, Project Addendums and NDAs databases had a files property; Agreement Pipeline has none, and the Gmail -> Drive -> register chain files the executed PDF. The download + single_part upload code and its notes (72h presigned URL, HEAD 403 on external_url, 100-char filename cap) are in git history and in the README section Legacy branches."
   },
   "tables": {
     "esignatures_mapping": {
       "id": "01KHZEP4FA560E9GMTGTBR1E2N",
       "name": "eSignatures Mapping",
-      "role": "Read here, and written only to backfill a row the URL fallback resolved (see miss_note). Otherwise written by `esignatures-send-for-signing` (SOW, Project Addendum) and `notion-nda-to-esignatures-draft` (NDA).",
+      "role": "Read here, and written only to backfill a row the URL fallback resolved (see miss_note). Otherwise written by `agreement-send-for-signing` (Agreement). Older SOW / Project Addendum / NDA rows came from the retired send Zaps.",
       "key_field": "Contract ID",
       "fields": {
-        "Page ID": "f1, string — the Notion SOW / Project Addendum page id",
+        "Page ID": "f1, string — the Notion Agreement Pipeline page id",
         "Contract ID": "f2, string — the eSignatures contract id, looked up here",
-        "Agreement Type": "f3, labeled_string — \"SOW\", \"Project Addendum\" or \"NDA\"; selects the data source, status values, date properties and file property. \"NDA\" is not among the field's static choices (the SDK cannot edit a field's choices) but the Table accepts it."
+        "Agreement Type": "f3, labeled_string — \"Agreement\" for every new row; legacy \"SOW\", \"Project Addendum\" or \"NDA\" rows resolve as pipeline rows. Only used for the run output now."
       },
-      "miss_note": "Since 2026-11-02 a miss falls back to querying each data source for a record whose contract URL property contains the contract id (`eSignature contract` on SOWs, `eSignatures Contract` on Project Addendums, `Contract URL` on NDAs). One match is used and its mapping row backfilled; more than one throws; none is a SKIP, not an error. The classic Zap search failed on a miss (`_zap_search_success_on_miss: false`), which turned every contract created outside these flows into an error alert. The fallback exists because a contract made straight from the Zapier eSignatures Create Contract action (the Sakana AI Vanta amendment, 2026-11-02) skipped with no-mapping-row and needed a hand replay."
+      "miss_note": "Since 2026-11-02 a miss falls back to querying Agreement Pipeline for a row whose `eSignatures contract` contains the contract id (all four agreement databases until TKT-1092). One match is used and its mapping row backfilled; more than one throws; none skips with no-mapping-row."
     }
   },
   "zapier_durable_version": "0.14.1",
@@ -162,7 +128,8 @@
     "steps": [
       "Turn off the classic 'Update SOW / Project Addendum Status When Sent for Signature' and 'Signed SOWs / Project Addenda' Zaps once a real signature has gone through the durables.",
       "After the first real `contract_signed`, read `pdfError` / `pdfFound` on the run output and tighten `extractSignedPdfUrl`'s candidate list to the actual field name."
-    ]
+    ],
+    "tkt_1092": "2026-12-04: legacy SOW / Project Addendum / NDA branches and PDF filing removed; Agreement Pipeline is the only target."
   },
   "determinism_note": "No `new Date`, `Date.now`, `Math.random`, `setTimeout` or bare `fetch` anywhere — the PDF download uses `sdk.fetch` inside a `ctx.step`.",
   "analyzer_note": "2026-09-28: the entry files now call defineDurable with a string-literal name and delegate to shared.ts runStatusSync. The previous defineStatusSync factory in shared.ts fails the publish-time analyzer with `missing-define-durable` (probed with validate-workflow) — it published in August, before the analyzer existed."

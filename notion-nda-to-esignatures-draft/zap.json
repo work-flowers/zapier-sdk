@@ -3,7 +3,7 @@
   "workflow_id": "01a0e77a-792a-7c20-8b45-e35aee5b20e4",
   "current_version_id": "01a23efe-58ef-75e9-98a6-4c85a4d931f6",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/Af_GrfUiPAquoA_jdGXoeQ",
-  "enabled": true,
+  "enabled": false,
   "is_private": false,
   "deploy": {
     "state": "published",
@@ -67,5 +67,9 @@
   },
   "tables": {
     "01KHZEP4FA560E9GMTGTBR1E2N": "eSignatures Mapping — this Zap WRITES one row per draft (Page ID, Contract ID, Agreement Type = NDA), find-by-Contract-ID-then-create in one step. Read by esignatures-status-to-notion. The Palmera draft 6adb7c81… (created before this step existed) was backfilled by hand as row 01M3KR37DQC4DX1QDZB6FVGW1H on 2026-09-28."
+  },
+  "retired": {
+    "disabled": "2026-12-04 (TKT-1092 cutover). Replaced by agreement-send-for-signing on Agreement Pipeline; the NDAs database it read was retired the same day.",
+    "delete_after": "2027-01-03 — delete the workflow and this directory if nothing needed it in the 30 days."
   }
 }
