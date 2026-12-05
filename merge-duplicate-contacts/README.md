@@ -196,8 +196,8 @@ Both paths write to real Notion — use throwaway contacts and archive them afte
 ```bash
 SOURCE_FILES="$(jq -n --rawfile workflow workflow.ts '{"workflow.ts": $workflow}')"
 zapier-sdk --experimental run-durable "$SOURCE_FILES" \
-  --dependencies '{"@zapier/zapier-sdk":"0.86.0","zod":"4.4.3"}' \
-  --zapier-durable-version '0.9.1' \
+  --dependencies '{"@zapier/zapier-sdk":"0.115.1","zod":"4.4.3"}' \
+  --zapier-durable-version '0.14.1' \
   --connections '{"notion_wf":{"connectionId":"02b73654-15c8-85c3-b16a-07304d2beb17"}}' \
   --input '{"data":{"id":"<source-contact-page-id>"}}' \
   --private
@@ -225,8 +225,8 @@ Verified earlier the same day with `run-durable`, before publishing:
 ```bash
 SOURCE_FILES="$(jq -n --rawfile workflow workflow.ts '{"workflow.ts": $workflow}')"
 zapier-sdk --experimental publish-workflow-version <workflow-id> "$SOURCE_FILES" \
-  --dependencies '{"@zapier/zapier-sdk":"0.86.0","zod":"4.4.3"}' \
-  --zapier-durable-version '0.9.1' \
+  --dependencies '{"@zapier/zapier-sdk":"0.115.1","zod":"4.4.3"}' \
+  --zapier-durable-version '0.14.1' \
   --connections '{"notion_wf":{"connection_id":"02b73654-15c8-85c3-b16a-07304d2beb17"}}' \
   --trigger '{"selected_api":"WebHookCLIAPI@1.1.1","action":"hook_v2","params":{}}' \
   --json
