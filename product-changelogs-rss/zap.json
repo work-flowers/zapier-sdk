@@ -1,0 +1,45 @@
+{
+  "name": "product-changelogs-rss",
+  "workflow_id": null,
+  "current_version_id": null,
+  "trigger_url": null,
+  "enabled": false,
+  "is_private": false,
+  "deploy": {
+    "state": "pending-create",
+    "workflow_name": "product-changelogs-rss",
+    "description": "Watches the Notion API, Lovable and Notion releases RSS feeds and writes one page per entry into the Product Changelogs Notion database, with the product's logo.dev logo as the icon. Run with {\"backfill_feed_url\": \"<feed>\"} to replay a whole feed. Source: work-flowers/zapier-sdk product-changelogs-rss.",
+    "enable_on_publish": true
+  },
+  "trigger": {
+    "selected_api": "RSSCLIAPI@1.1.0",
+    "action": "multi_feed",
+    "authentication_id": null,
+    "params": {
+      "urls": [
+        "https://developers.notion.com/page/changelog/rss.xml",
+        "https://docs.lovable.dev/changelog/rss.xml",
+        "https://www.notion.com/releases/rss.xml"
+      ],
+      "trigger_style": "smart"
+    },
+    "trigger_note": "RSS by Zapier 'New Items in Multiple Feeds' (up to 10 URLs), smart polling. Each feed URL must also have an entry in FEEDS in workflow.ts. A new subscription does not replay items already in the feeds, so every new feed needs an explicit backfill (see README)."
+  },
+  "connections": {
+    "notion_workflowers": "02b73654-15c8-85c3-b16a-07304d2beb17",
+    "logo_dev": "0275391e-224b-8f76-a809-f38843d3bf2e"
+  },
+  "connections_note": "notion_workflowers is the standard work.flowers Notion connection (the Product Changelogs database had to be shared with the Zapier integration by hand). logo_dev is an API by Zapier connection holding the logo.dev secret key, scoped to api.logo.dev, shared with deal-to-client-drive-folder.",
+  "notion": {
+    "product_changelogs_datasource": "6d311e8f-6533-4dbe-8c86-6c7581b58942"
+  },
+  "dependencies": {
+    "zod": "4.3.6",
+    "@zapier/zapier-sdk": "0.119.6"
+  },
+  "zapier_durable_version": "0.15.0",
+  "replaces": {
+    "workflow_id": "01a1aea0-1d78-7532-84b4-7418bfce4c87",
+    "note": "The original product-changelogs-rss, created private on 2026-11-06 through Zapier MCP drafts with its source in work-flowers/notion-workers scripts/changelog-zap. Visibility can't be changed after creation, so it is recreated here account-visible (repo rule 7). Disable and delete the old one right after this first publish; while both run, a new feed item can be written twice (both find no page for its Key and both create)."
+  }
+}
