@@ -283,6 +283,13 @@ async function resolveMentions(
  * &amp; &lt; &gt; entities are decoded; channel/special mentions keep their label.
  * Slack *bold* / ~strike~ become **bold** / ~~strike~~ and • bullets become "- " lists;
  * code spans and blocks are passed through untouched.
+ *
+ * The output is Notion-flavored Markdown v2 (sent with markdown_version "v2").
+ * v2 parses inline tags, so a literal "<b>" typed in Slack would render bold and
+ * an unknown one such as "<mention url=…>" fails the whole request with a 400
+ * ("Markdown errors blocked parsing"); "$x$" becomes an inline equation. So
+ * every literal \, < and $ outside code is backslash-escaped (verified live
+ * 2026-12-05). Code is left alone: inside a code span v2 consumes the backslash.
  */
 function sanitizeForNotionMarkdown(text: string): string {
   // Park anything that must survive the passes below untouched (code, and Slack
@@ -293,18 +300,19 @@ function sanitizeForNotionMarkdown(text: string): string {
     parked.push(s);
     return `\u0000${parked.length - 1}\u0000`;
   };
+  const parkCode = (s: string): string => park(decodeSlackEntities(s));
   const codeParked = text
-    .replace(/```[\s\S]*?```/g, park)
-    .replace(/`[^`\n]+`/g, park);
+    .replace(/```[\s\S]*?```/g, parkCode)
+    .replace(/`[^`\n]+`/g, parkCode);
   // Slack mrkdwn wraps links and mentions in <...>; convert to Markdown.
   const linked = codeParked.replace(/<([^<>\n]+)>/g, (whole, inner: string) => {
     const bar = inner.indexOf("|");
     const target = bar === -1 ? inner : inner.slice(0, bar);
     const label = bar === -1 ? "" : inner.slice(bar + 1);
     if (/^(https?:|mailto:|tel:)/i.test(target)) {
-      const url = target.replace(/\)/g, "%29");
+      const url = decodeSlackEntities(target).replace(/\)/g, "%29");
       if (!label || label === target) return park(url);
-      return park(`[${label.replace(/[\[\]]/g, "\\$&")}](${url})`);
+      return park(`[${escapeNotionText(label).replace(/[\[\]]/g, "\\$&")}](${url})`);
     }
     if (target.startsWith("#") || target.startsWith("@")) {
       // <#C123|channel>, <@U123|name>: show the human label when there is one.
@@ -334,11 +342,28 @@ function sanitizeForNotionMarkdown(text: string): string {
       "$1~~$2~~",
     )
     .replace(/^([ \t]*)[•◦▪]\s+/gm, "$1- ");
-  return formatted
-    .replace(/\u0000(\d+)\u0000/g, (_m, i: string) => parked[Number(i)])
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&amp;/g, "&");
+  // Escape the free text before restoring the parked spans, which are final.
+  return escapeNotionText(formatted).replace(
+    /\u0000(\d+)\u0000/g,
+    (_m, i: string) => parked[Number(i)],
+  );
+}
+
+/** Slack escapes only these three in message text. &amp; last, so "&amp;lt;" stays "&lt;". */
+function decodeSlackEntities(s: string): string {
+  return s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+}
+
+/**
+ * Slack text -> literal Notion-flavored Markdown v2 text: decode the entities,
+ * then escape \ (first, so the escapes added next stay single), < (v2 escapes
+ * only <, never >) and $ (inline math).
+ */
+function escapeNotionText(s: string): string {
+  return decodeSlackEntities(s)
+    .replace(/\\/g, "\\\\")
+    .replace(/</g, "\\<")
+    .replace(/\$/g, () => "\\$");
 }
 
 /**
@@ -356,6 +381,8 @@ async function postNotionComment(
 ): Promise<NotionComment> {
   const body: Record<string, unknown> = {
     markdown: sanitizeForNotionMarkdown(markdown),
+    // Opt in to Notion-flavored Markdown now; it is the default from 2026-12-01.
+    markdown_version: "v2",
     display_name: { type: "custom", custom: { name: displayName } },
   };
   Object.assign(body, parent);
