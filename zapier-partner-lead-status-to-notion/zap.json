@@ -5,7 +5,7 @@
     {
       "name": "status-trigger",
       "workflow_id": "019fa7a7-8553-722c-b176-049b03cc5227",
-      "current_version_id": "01a23f0f-85ea-7f95-8a44-b582d0f80a2b",
+      "current_version_id": "01a24502-ab1a-724e-ac7f-bb768a281dc6",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/Af8rM_j5kB_jN-LgYBDLaw",
       "enabled": true,
       "trigger": {
@@ -17,14 +17,14 @@
         "trigger_note": "Polling trigger, one run per lead status change. Re-pinned 1.5.0 -> 1.5.3 on 2026-11-24: on 1.5.0 the deployed trigger reported status active with no error but had ZERO runs, while SPOT showed status changes since September (7 of the 9 companies then tracked in Notion were stale). Most likely the same dedupe-on-a-stable-id defect Zapier fixed for project requests in 1.5.2 (ticket 9NPEKP-739EJ). UNVERIFIED until a real status change fires a run; the daily-sweep deployment keeps Notion correct within a day either way."
       },
       "created_at": "2026-07-28T07:36:41.043Z",
-      "version_created_at": "2026-12-04T03:18:32.096Z",
+      "version_created_at": "2026-12-05T07:02:12.894Z",
       "description": "SPOT referral lead status change -> upsert that lead's Partner Leads row (near-real-time path)."
     },
     {
       "name": "daily-sweep",
       "workflow_id": "01a20cf1-4f69-7f23-9c7b-5dec40831032",
-      "current_version_id": "01a23f0f-a536-7d2f-88b1-6b010f4edb49",
-      "version_created_at": "2026-12-04T03:18:40.019Z",
+      "current_version_id": "01a24502-d38a-7eb0-8fe5-540fc8582a24",
+      "version_created_at": "2026-12-05T07:02:23.560Z",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AhiF5q5V7bcNCODMlgvJu7Q",
       "enabled": true,
       "trigger": {

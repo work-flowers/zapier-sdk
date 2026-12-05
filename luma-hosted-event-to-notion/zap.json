@@ -1,7 +1,7 @@
 {
   "name": "luma-hosted-event-to-notion",
   "workflow_id": "01a13f9f-77c7-7cdc-b36d-657f94ab312b",
-  "current_version_id": "01a13f9f-ab8c-7a36-b576-854db30f9beb",
+  "current_version_id": "01a244fd-a411-7981-bd71-95348f03aa93",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AVoeShEzPTxOUa4HwAg-NA",
   "enabled": true,
   "is_private": false,

@@ -1,7 +1,7 @@
 {
   "name": "spot-accepted-sweep-to-notion",
   "workflow_id": "01a03cc8-85db-7ab5-9045-d8c2d2ed1707",
-  "current_version_id": "01a23f0e-c9aa-7a21-af9b-b97f7d1f5aaf",
+  "current_version_id": "01a24500-5cae-76fb-9f16-0750361c0542",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AZhyJXo70Ii7YfdzHJ5eqw",
   "enabled": true,
   "is_private": false,

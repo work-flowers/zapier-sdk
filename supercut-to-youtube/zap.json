@@ -1,7 +1,7 @@
 {
   "name": "supercut-to-youtube",
   "workflow_id": "01a1f6dd-198a-722f-96e6-e11cecdaea47",
-  "current_version_id": "01a21047-3bac-7494-84aa-1cabd682632c",
+  "current_version_id": "01a24500-afc3-7398-baec-f81c9eaa7f3f",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AmndzWRNVvieWsLHdkhzkOI",
   "enabled": true,
   "is_private": false,
