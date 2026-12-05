@@ -22,7 +22,7 @@ src = src
     "const createZapierSdk = () => ({ fetch: async (..._: unknown[]): Promise<any> => { throw new Error('no network in tests'); } });",
   );
 if (src.includes("@zapier/")) throw new Error("unstubbed @zapier import left in source");
-src += "\nexport const __test = { corroborate, archiveBlocker, isAlreadyTrashed, secondaryWithSourcePrimary, planMerge };\n";
+src += "\nexport const __test = { corroborate, archiveBlocker, isAlreadyTrashed, secondaryWithSourcePrimary, planMerge, isEntryLimitError };\n";
 
 const tmpTs = join(dir, ".corroborate-under-test.ts");
 const outDir = join(dir, ".corroborate-under-test-out");
@@ -40,7 +40,7 @@ try {
   unlinkSync(tmpTs);
   rmSync(outDir, { recursive: true, force: true });
 }
-const { corroborate, archiveBlocker, isAlreadyTrashed, secondaryWithSourcePrimary, planMerge } = mod.__test;
+const { corroborate, archiveBlocker, isAlreadyTrashed, secondaryWithSourcePrimary, planMerge, isEntryLimitError } = mod.__test;
 
 let failures = 0;
 let count = 0;
@@ -135,6 +135,41 @@ check("no change when the source has no Primary",
     { multi_select: [{ name: "t@x.com" }, { name: "old@x.com" }, { name: "annagibaeva05@gmail.com" }] });
   check("planMerge never overwrites the target's Primary Email",
     plan.patch["Primary Email"], undefined);
+}
+
+// --- one-person properties (Notion API 2026-12-01) -----------------------------
+{
+  const people = (...ids) => ({ type: "people", people: ids.map((id) => ({ object: "user", id })) });
+  const ALICE = "00000000-0000-4000-8000-00000000000a";
+  const BOB = "00000000-0000-4000-8000-00000000000b";
+  const withPeople = (c, props) => ({ ...c, properties: { ...c.properties, ...props } });
+
+  let plan = await planMerge(
+    withPeople(contact({ name: "A" }), { Owner: people(BOB), "Comment Access": people(BOB) }),
+    withPeople(contact({ name: "A" }), { Owner: people(ALICE), "Comment Access": people(ALICE) }));
+  check("a one-person Owner on the target is kept, never unioned past one",
+    plan.patch.Owner, undefined);
+  check("...and says why it was skipped",
+    plan.skipped.some((s) => s.property === "Owner" && /one-person/.test(s.why)), true);
+  check("an unlimited people property is still a union",
+    plan.patch["Comment Access"], { people: [{ id: ALICE }, { id: BOB }] });
+
+  plan = await planMerge(
+    withPeople(contact({ name: "A" }), { Owner: people(BOB, ALICE) }),
+    withPeople(contact({ name: "A" }), { Owner: people() }));
+  check("an empty one-person Owner takes only the source's first person",
+    plan.patch.Owner, { people: [{ id: BOB }] });
+
+  check("every people array in a patch has at most one entry for a one-person property",
+    Object.entries(plan.patch).every(([k, v]) => k !== "Owner" || v.people.length <= 1), true);
+
+  check("a 400 validation_error with a multi-person patch points at ONE_ENTRY_PROPERTIES; others don't",
+    [
+      isEntryLimitError('Notion 400 patching x: {"code":"validation_error"}', { X: { people: [{ id: "a" }, { id: "b" }] } }),
+      isEntryLimitError('Notion 400 patching x: {"code":"validation_error"}', { X: { people: [{ id: "a" }] } }),
+      isEntryLimitError('Notion 404 patching x: {"code":"object_not_found"}', { X: { people: [{ id: "a" }, { id: "b" }] } }),
+    ],
+    [true, false, false]);
 }
 
 // --- archiving the merged source -----------------------------------------------

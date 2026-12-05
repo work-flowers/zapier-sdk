@@ -104,6 +104,7 @@ Source → target, and only ever additively:
 | `checkbox` | OR — true if either record is true |
 | `Primary Email` when the target already has a different one | **Added to the target's `Secondary Email`** (since 2026-10-21), unless it is already there in any case. Before that the fill rule skipped it, and the address left with the trashed source: Anna Gibaeva's merge dropped `annagibaeva05@gmail.com` |
 | `multi_select`, `people`, `relation` | **Union** of the target's current value and the source's |
+| `people` or `files` limited to one entry (`ONE_ENTRY_PROPERTIES` in `workflow.ts`; today only `Owner`) | **Fill** an empty target with the source's **first** entry; a set target keeps its own. Since 2026-12-05: Notion already refused a second person here, and from API version `2026-12-01` any page write sending two entries is a `400 validation_error`. The REST API doesn't expose the limit, so the list is kept by hand |
 | `formula`, `rollup`, `created_*`, `last_edited_*`, `unique_id`, `button`, `verification` | Skipped — Notion computes them and rejects the write |
 | `Duplicate of`, `Duplicated by`, `Possible duplicate of`, `Possible duplicates` | **Never copied** |
 
@@ -178,6 +179,10 @@ listing, one comment write. Merges are rare, so this is not a hot path.
   therefore left in place, for its content to be moved by hand before archiving.
 - `files` properties are filled only when the target is empty, rather than unioned —
   appending externally-hosted files reliably is fiddly and no Contact currently needs it.
+- A patch Notion **refuses** (any `4xx` other than `429`) fails the run with Notion's own
+  message instead of being retried, since a retry would send the same patch. If the message
+  is about a people or files property sent more than one entry, that property has been
+  limited to one in Notion: add it to `ONE_ENTRY_PROPERTIES`.
 - A **third** record pointing at either half is not considered. Each run looks at one
   pair.
 - The merge does not touch the email → page-id Zapier Table. That stays
