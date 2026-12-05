@@ -11,6 +11,13 @@ const SLACK_CONNECTION = "slack_wf";
 const NOTION_CONNECTION = "notion_wf";
 const NOTION_API = "https://api.notion.com/v1";
 const NOTION_VERSION = "2026-03-11";
+// Bot user of the notion_wf connection's integration — the author of every
+// comment this sync writes. Hardcoded rather than read from GET /v1/users/me on
+// each run: that sdk.fetch cost 1 task on every run, skips included (~1,100 a
+// month). Value is what the old `whoami` step returned on 2026-12-05. If the
+// connection is ever swapped for another integration, update it; until then
+// echo suppression layer 2 (message_map) still catches the sync's own comments.
+const NOTION_BOT_USER_ID = "142d872b-594c-81a3-971a-00274ec71b63";
 
 // --- Zapier Tables ------------------------------------------------------------
 const THREAD_MAP_TABLE = "01M1DXXXH3E7K7JWDJYA1R50CF";
@@ -106,21 +113,11 @@ const workflow = defineDurable<Input, unknown>(
 
     // Echo suppression layer 1: comments this sync created (via the same
     // notion_wf connection) are authored by the connection's own bot user.
+    // Plain code, no app call, so this skip is free.
     const createdBy = firstString(
       (comment.created_by as Record<string, unknown> | undefined)?.id,
     );
-    const me = await ctx.step("whoami", async () => {
-      const res = await sdk.fetch(`${NOTION_API}/users/me`, {
-        connection: NOTION_CONNECTION,
-        headers: { "Notion-Version": NOTION_VERSION },
-      });
-      if (!res.ok) {
-        throw new Error(`Notion users/me failed (${res.status}): ${await res.text()}`);
-      }
-      const json = (await res.json()) as Record<string, unknown>;
-      return firstString(json.id);
-    });
-    if (createdBy && createdBy === me) {
+    if (createdBy && createdBy === NOTION_BOT_USER_ID) {
       console.log(`comment ${commentId} was created by this integration — skipping`);
       return { skipped: "own-comment", commentId };
     }
