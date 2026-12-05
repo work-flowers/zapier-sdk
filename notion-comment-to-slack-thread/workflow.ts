@@ -236,9 +236,11 @@ const workflow = defineDurable<Input, unknown>(
             headers: { "Notion-Version": NOTION_VERSION },
           });
           if (!res.ok) return { name: "", avatarUrl: "" };
-          const json = (await res.json()) as Record<string, unknown>;
+          const json = (await res.json()) as Record<string, any>;
           return {
-            name: firstString(json.name),
+            // From Notion API 2026-12-01 `name` is null for a person with no
+            // name (it used to be their email), so fall back to the email.
+            name: firstString(json.name) || firstString(json.person?.email),
             avatarUrl: firstString(json.avatar_url),
           };
         });
