@@ -1,12 +1,12 @@
 {
   "name": "product-changelogs-rss",
-  "workflow_id": null,
-  "current_version_id": null,
-  "trigger_url": null,
-  "enabled": false,
+  "workflow_id": "01a24503-4b90-7b63-a7bf-3cb75faeb13d",
+  "current_version_id": "01a24503-7b75-70a4-a9fe-354665f68fa3",
+  "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/Aiw_89XXOwVm5T_w_4kYG3M",
+  "enabled": true,
   "is_private": false,
   "deploy": {
-    "state": "pending-create",
+    "state": "published",
     "workflow_name": "product-changelogs-rss",
     "description": "Watches the Notion API, Lovable and Notion releases RSS feeds and writes one page per entry into the Product Changelogs Notion database, with the product's logo.dev logo as the icon. Run with {\"backfill_feed_url\": \"<feed>\"} to replay a whole feed. Source: work-flowers/zapier-sdk product-changelogs-rss.",
     "enable_on_publish": true
