@@ -12,7 +12,7 @@ Companions: [`slack-thread-to-notion-discussion`](../slack-thread-to-notion-disc
 
 ```mermaid
 flowchart TD
-    T[Notion comment created on a Tasks page] --> E{created_by == integration bot?}
+    T[Notion comment created on a Tasks page] --> E{created_by == hardcoded integration bot id?}
     E -- yes --> S1[skip - own comment, echo layer 1]
     E -- no --> L{thread_map has discussion_id?}
     L -- no --> S2[skip - unlinked discussion]
@@ -32,6 +32,13 @@ flowchart TD
 - The `message_map` row is written right after the post returns (the Slack `ts` isn't known before); the `is_bot` guard covers the seconds-wide gap.
 - Comment `rich_text` is flattened to plain text v1; mentions render as names, block-level formatting is dropped.
 - **Notion's nested replies don't sync back as nesting (2026-11-12).** A reply typed in the Notion UI under a specific comment is still one comment in the linked discussion, so it posts to Slack like any other. In the other direction, the API can't nest, so mirrored Slack messages appear as top-level items. See [`slack-thread-to-notion-discussion`](../slack-thread-to-notion-discussion/README.md#notion-now-nests-replies-and-the-api-cant-2026-11-12).
+
+## Task cost
+
+- **Runs:** ~1,100 a month (the trigger is unscoped, so it fires on every comment the integration can see; nearly all are unlinked-discussion skips).
+- **Skip paths: 0 tasks.** Own-comment is plain code; unlinked, closed-thread and already-mirrored are Zapier Table reads (free).
+- **Main path: usually 2 tasks** (Slack `users.info` avatar `sdk.fetch` + the Slack post). 1 when the author has no Slack mapping; 3 if the author isn't in the Internal User IDs Table and so needs `GET /v1/users/{id}` as well. The `message_map` write is a Table write, free.
+- **Until 2026-12-05 every run, skips included, cost 1 task more:** echo layer 1 read the bot's own id from `GET /v1/users/me` (an `sdk.fetch`) before any guard. The id is now hardcoded as `NOTION_BOT_USER_ID` (`142d872b-594c-81a3-971a-00274ec71b63`, the value that call returned on 2026-12-05). If the `notion_wf` connection is ever swapped for a different integration, update the constant; until then echo layer 2 (`message_map`) still stops the sync's own comments mirroring back.
 
 ## Data
 
