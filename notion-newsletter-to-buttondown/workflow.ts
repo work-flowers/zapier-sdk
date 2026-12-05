@@ -12,7 +12,7 @@ const BUTTONDOWN_CONNECTION = "buttondown";
 const BUTTONDOWN_APP_KEY = "App240106CLIAPI";
 
 const NOTION_API = "https://api.notion.com/v1";
-const NOTION_VERSION = "2026-03-11";
+const NOTION_VERSION = "2026-12-01";
 const BUTTONDOWN_EMAIL_URL = "https://buttondown.com/emails/";
 
 // Opening words of the confirmation comment this Zap posts on the page when a

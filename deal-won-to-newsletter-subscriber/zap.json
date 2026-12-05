@@ -37,7 +37,7 @@
   "notion": {
     "deals_data_source": "21a91b07-11ac-808d-9657-000b1390d20b",
     "property_read": "Contact Email (rollup over the linked Contact's email)",
-    "api_version": "2026-03-11",
+    "api_version": "2026-12-01",
     "note": "The deal page is re-read with sdk.fetch against the Notion REST API rather than trusted from the webhook payload. A rollup in particular is computed downstream of the relation that triggered the automation, so the payload snapshot can be stale. Nothing is written to Notion."
   },
   "buttondown": {

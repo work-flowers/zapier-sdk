@@ -11,7 +11,7 @@ const SLACK_APP_KEY = "SlackCLIAPI";
 const SLACK_CONNECTION = "slack_wf";
 const NOTION_CONNECTION = "notion_wf";
 const NOTION_API = "https://api.notion.com/v1";
-const NOTION_VERSION = "2026-03-11";
+const NOTION_VERSION = "2026-12-01";
 
 // --- Zapier Tables ------------------------------------------------------------
 const THREAD_MAP_TABLE = "01M1DXXXH3E7K7JWDJYA1R50CF";

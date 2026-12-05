@@ -31,7 +31,7 @@
   "notion": {
     "blog_data_source": "1d791b07-11ac-8146-9124-000b0d6dbcc8",
     "cover_file_property": "Cover Image File",
-    "api_version": "2026-03-11",
+    "api_version": "2026-12-01",
     "note": "Only when notion_page_id is passed. The page is checked to be in the Blog data source BEFORE the image is generated. The property is replaced with one external file pointing at the Cloudinary URL. No create_database_item call, so repo rule 5 does not apply."
   },
   "zapier_durable_version": "0.14.1",

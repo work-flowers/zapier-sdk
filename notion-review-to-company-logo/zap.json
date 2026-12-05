@@ -26,7 +26,7 @@
     "customer_reviews_data_source": "ff49c51a-79b1-4254-872a-d1934b8696f6",
     "companies_data_source": "21991b07-11ac-80b0-b787-000b3d3995f6",
     "contacts_data_source": "21991b07-11ac-81a6-a894-000be4a09a67",
-    "api_version": "2026-03-11",
+    "api_version": "2026-12-01",
     "note": "Pages are read with sdk.fetch and the icon is written with a PATCH to /v1/pages/{id}, matching the rest of this repo. The Notion actions cannot write an icon at all: `update_page` takes only page + content, and the classic Zap reached for a per-account Custom Action instead."
   },
   "logo_dev": {

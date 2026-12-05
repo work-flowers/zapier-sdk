@@ -31,7 +31,7 @@
   "notion": {
     "projects_data_source": "407ac9c1-7045-4529-acde-6d71f3b288d5",
     "companies_data_source": "21991b07-11ac-80b0-b787-000b3d3995f6",
-    "api_version": "2026-03-11",
+    "api_version": "2026-12-01",
     "note": "Reads 'Project name' (title), 'Project ID' (unique_id, used as the Harvest project code) and 'Companies' (relation) off the Projects page; reads 'Company Name' and writes 'Harvest Client ID' (rich_text) on the Company page."
   },
   "tables": {

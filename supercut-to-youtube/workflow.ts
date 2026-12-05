@@ -12,7 +12,7 @@ const sdk = createZapierSdk();
 // --- Bindings ------------------------------------------------------------------
 const NOTION_CONNECTION = "notion_wf"; // work.flowers workspace connection
 const NOTION_API = "https://api.notion.com/v1";
-const NOTION_VERSION = "2026-03-11";
+const NOTION_VERSION = "2026-12-01";
 
 /** API by Zapier connection holding Dennis's personal Supercut token (sk_u_…):
  *  /download needs a personal token, a workspace token sees nothing. */

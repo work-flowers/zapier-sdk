@@ -8,7 +8,7 @@ const sdk = createZapierSdk();
 // --- Bindings ----------------------------------------------------------------
 const NOTION_CONNECTION = "notion_wf"; // work.flowers workspace connection
 const NOTION_API = "https://api.notion.com/v1";
-const NOTION_VERSION = "2026-03-11";
+const NOTION_VERSION = "2026-12-01";
 
 // Zapier Table mirroring the Notion Companies data source
 // (21991b07-11ac-80b0-b787-000b3d3995f6). One row per company, keyed on

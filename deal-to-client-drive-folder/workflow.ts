@@ -8,7 +8,7 @@ const sdk = createZapierSdk();
 // --- Bindings ----------------------------------------------------------------
 const NOTION_CONNECTION = "notion_wf"; // work.flowers workspace connection
 const NOTION_API = "https://api.notion.com/v1";
-const NOTION_VERSION = "2026-03-11";
+const NOTION_VERSION = "2026-12-01";
 
 const DRIVE_APP_KEY = "GoogleDriveCLIAPI";
 const DRIVE_CONNECTION = "gdrive_wf";

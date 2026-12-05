@@ -19,7 +19,7 @@
   },
   "notion": {
     "deals_data_source": "21a91b07-11ac-808d-9657-000b1390d20b",
-    "api_version": "2026-03-11",
+    "api_version": "2026-12-01",
     "note": "The page is re-read with sdk.fetch (webhook is a ping); it must be in Agreement Pipeline (relation Deals) with Status Signed and Counterparty type Client. The Deal write uses the Notion update_database_item action. Deal lifecycle: esignatures-status-to-notion sets In signing when the agreement is sent, this workflow sets Closed Won when it is signed.",
     "agreement_pipeline_data_source": "42491b07-11ac-8198-b685-000bf23f6e17",
     "retired_sows_data_source": "07e4d8c1-24f2-44a8-ae9b-24628ee4a21b (removed from the rules 2026-12-04, TKT-1092)"

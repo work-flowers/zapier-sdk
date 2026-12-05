@@ -96,7 +96,7 @@ const KEY_FIELD = "xero_invoice_id";
 const CLAIM_BILLS_TABLE = "01M4BBZ4ET36BQ29EAXJ5833JZ";
 const NOTION_CONNECTION = "notion_wf"; // work.flowers workspace connection
 const NOTION_API = "https://api.notion.com/v1";
-const NOTION_VERSION = "2026-03-11";
+const NOTION_VERSION = "2026-12-01";
 const CLAIM_STATUS_PROP = "Status";
 const CLAIM_STATUS_PAID = "Paid";
 

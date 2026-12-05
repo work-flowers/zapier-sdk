@@ -737,7 +737,7 @@ export async function publicUrlForSlackFile(
 export const NOTION_CONNECTION = "notion_wf";
 export const JEV_CONNECTION = "typesafe";
 const NOTION_API = "https://api.notion.com/v1";
-const NOTION_VERSION = "2026-03-11";
+const NOTION_VERSION = "2026-12-01";
 const NOTION_CONTACTS_DS = "21991b07-11ac-81a6-a894-000be4a09a67";
 const N_WHATSAPP_CHANNEL = "WhatsApp Channel";
 const N_PRIMARY_PHONE = "Primary Phone";

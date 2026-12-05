@@ -39,7 +39,7 @@ const APOLLO_WRITABLE_EMAIL_STATUSES = new Set(["verified"]);
 const ECHO_WINDOW_MINUTES = 5;
 
 const NOTION_API = "https://api.notion.com/v1";
-const NOTION_VERSION = "2026-03-11";
+const NOTION_VERSION = "2026-12-01";
 
 // Contacts data source (same as the original Zap).
 const CONTACTS_DS = "21991b07-11ac-81a6-a894-000be4a09a67";

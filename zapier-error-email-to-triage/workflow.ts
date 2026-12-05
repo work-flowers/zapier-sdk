@@ -21,7 +21,7 @@ const zapierApi = createZapierApi({ baseUrl: ZAPIER_BASE_URL } as any) as any;
 // the workflow code never calls Gmail.
 const NOTION_CONNECTION = "notion_wf";
 const NOTION_API = "https://api.notion.com/v1";
-const NOTION_VERSION = "2026-03-11";
+const NOTION_VERSION = "2026-12-01";
 
 /** "Zapier Error Triage". Formerly the zapier-durables-docs worker's managed
  *  `errors` database; detached from the worker 2026-10-03, so every column is

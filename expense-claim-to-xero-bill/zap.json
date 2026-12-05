@@ -30,7 +30,7 @@
   },
   "notion": {
     "expense_claims_data_source": "4c0a9038-54fc-4643-a63b-df4e52139219",
-    "api_version": "2026-03-11",
+    "api_version": "2026-12-01",
     "note": "Write-back + guard property: 'Xero bill' (url), added 2026-10-07 with this Zap. Category options 'Training & courses', 'Events & sponsorship' and 'Memberships & publications' were added the same day. The data source is shared with the Zapier Notion integration (verified 2026-10-07). No page is created here, so repo rule 5 (default template) does not apply.",
     "automation": "Configured by hand in Notion, not machine-verifiable: Expense Claims -> 'When Status is set to Approved' -> Send webhook to trigger.webhook_url.",
     "status_flow": "Approved (human; fires the webhook) -> Payment Pending (this Zap, with the bill link) -> Paid (xero-invoice-alerts, when the bill is PAID). The Zapier integration must be allowed to edit the Status property."

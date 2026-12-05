@@ -10,7 +10,7 @@ const sdk = createZapierSdk();
 // Zapier Tables needs no connection and costs no tasks.
 const NOTION_CONNECTION = "notion_wf"; // work.flowers workspace connection
 const NOTION_API = "https://api.notion.com/v1";
-const NOTION_VERSION = "2026-03-11";
+const NOTION_VERSION = "2026-12-01";
 const NOTION_APP_KEY = "NotionCLIAPI";
 
 const HARVEST_APP_KEY = "HarvestCLIAPI";

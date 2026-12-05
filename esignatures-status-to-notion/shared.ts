@@ -27,7 +27,7 @@ export const sdk = createZapierSdk();
 export const NOTION_CONNECTION = "notion_wf";
 
 export const NOTION_API = "https://api.notion.com/v1";
-export const NOTION_VERSION = "2026-03-11";
+export const NOTION_VERSION = "2026-12-01";
 
 /**
  * "eSignatures Mapping" Zapier Table — written by the send-for-signing Zaps

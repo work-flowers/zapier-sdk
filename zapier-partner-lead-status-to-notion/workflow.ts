@@ -28,7 +28,7 @@ const NOTION_CONNECTION = "notion_wf";
 const SPOT_CONNECTION = "spot";
 const SPOT_APP_KEY = "App227952CLIAPI";
 const NOTION_API = "https://api.notion.com/v1";
-const NOTION_VERSION = "2026-03-11";
+const NOTION_VERSION = "2026-12-01";
 
 // Notion data sources.
 const PARTNER_LEADS_DS = "42291b07-11ac-8142-af6a-000bf3227cd9";

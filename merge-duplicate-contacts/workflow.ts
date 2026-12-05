@@ -8,7 +8,7 @@ const sdk = createZapierSdk();
 // --- Bindings --------------------------------------------------------------
 const NOTION_CONNECTION = "notion_wf";
 const NOTION_API = "https://api.notion.com/v1";
-const NOTION_VERSION = "2026-03-11";
+const NOTION_VERSION = "2026-12-01";
 
 const CONTACTS_DS = "21991b07-11ac-81a6-a894-000be4a09a67";
 

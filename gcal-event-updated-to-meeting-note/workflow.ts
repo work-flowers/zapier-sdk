@@ -13,7 +13,7 @@ const sdk = createZapierSdk();
 // re-fire for an event it had already delivered; Zapier has since fixed that.
 const NOTION_CONNECTION = "notion_wf";
 const NOTION_API = "https://api.notion.com/v1";
-const NOTION_VERSION = "2026-03-11";
+const NOTION_VERSION = "2026-12-01";
 
 /** The meeting note's date property. The title property is found by type. */
 const DATE_PROP = "Date";

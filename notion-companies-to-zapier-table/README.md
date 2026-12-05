@@ -58,7 +58,7 @@ to re-create the row.
 
 ## Maintainer notes
 
-- Connection alias `notion_wf` (Notion, work.flowers workspace); Notion API version `2026-03-11` via `sdk.fetch`.
+- Connection alias `notion_wf` (Notion, work.flowers workspace); Notion API version `2026-12-01` via `sdk.fetch`.
 - **History:** originally managed in the personal `denchiuten/notion-companies-hub` repo by mistake; adopted into this repo 2026-07-23. ~~The *deployed* version's header comment and workflow description still point at the old repo~~ — both fixed at the 2026-08-14 republish (version `019fffbb`); deployed source now round-trips byte-identical with this repo.
 - Domain is a link field in the table: Zapier Tables normalizes bare domains to `https://`, so comparisons are scheme-insensitive; empty Website leaves the stored Domain untouched.
 - The reconcile pass gives the same end-state guarantee as a Delay-queue serialized on page_id, without the queue.

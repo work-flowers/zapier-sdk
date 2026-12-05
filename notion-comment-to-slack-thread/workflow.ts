@@ -10,7 +10,7 @@ const SLACK_APP_KEY = "SlackCLIAPI";
 const SLACK_CONNECTION = "slack_wf";
 const NOTION_CONNECTION = "notion_wf";
 const NOTION_API = "https://api.notion.com/v1";
-const NOTION_VERSION = "2026-03-11";
+const NOTION_VERSION = "2026-12-01";
 // Bot user of the notion_wf connection's integration — the author of every
 // comment this sync writes. Hardcoded rather than read from GET /v1/users/me on
 // each run: that sdk.fetch cost 1 task on every run, skips included (~1,100 a

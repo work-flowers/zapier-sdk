@@ -10,7 +10,7 @@ const sdk = createZapierSdk();
 const NOTION_APP_KEY = "NotionCLIAPI";
 const NOTION_CONNECTION = "notion_wf"; // work.flowers workspace connection
 const NOTION_API = "https://api.notion.com/v1";
-const NOTION_VERSION = "2026-03-11";
+const NOTION_VERSION = "2026-12-01";
 
 // Mail blocks are not exposed by the public Notion API (they come back as
 // `unsupported`), so the page is fetched through Notion MCP via the

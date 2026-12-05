@@ -11,7 +11,7 @@ const sdk = createZapierSdk();
 // and write the bill link back.
 const NOTION_CONNECTION = "notion_wf"; // work.flowers workspace connection
 const NOTION_API = "https://api.notion.com/v1";
-const NOTION_VERSION = "2026-03-11";
+const NOTION_VERSION = "2026-12-01";
 
 /** 🧾 Expense Claims DB. A page from anywhere else is refused. */
 const EXPENSE_CLAIMS_DATA_SOURCE = "4c0a9038-54fc-4643-a63b-df4e52139219";
