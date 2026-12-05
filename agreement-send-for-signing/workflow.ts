@@ -805,12 +805,15 @@ function readRow(page: any): Snapshot {
   } else if (cfg?.signer === "consultant") {
     // A Notion person (limit 1); the email comes from their Notion account.
     const person = (props[P.consultant]?.people ?? [])[0] ?? null;
-    signer.name = firstString(person?.name);
-    signer.email = override || firstString(person?.person?.email);
+    const accountEmail = firstString(person?.person?.email);
+    signer.email = override || accountEmail;
+    // From Notion API 2026-12-01 a person with no name on their account comes
+    // back as `name: null` (earlier versions sent their email instead), so a
+    // nameless consultant signs under their email rather than being refused.
+    signer.name = firstString(person?.name) || accountEmail || signer.email;
     if (!person) missing.push(P.consultant);
-    else {
-      if (!signer.name) missing.push(`${P.consultant} (that person has no name)`);
-      if (!signer.email) missing.push(`${P.consultant} email (that person has no email, and ${P.overrideEmail} is empty)`);
+    else if (!signer.email) {
+      missing.push(`${P.consultant} email (that person has no email, and ${P.overrideEmail} is empty)`);
     }
   }
   if (cfg?.needsParent && relationIds(props[P.parent]).length === 0) missing.push(P.parent);

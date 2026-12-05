@@ -39,6 +39,9 @@ the TKT-1092 cutover on 2026-12-04. Adding a document type is one entry in `DOC_
 
 - **Override email** wins over the Signatory's `Signer email` rollup, and over the Consultant's
   Notion email, on every type.
+- **A Consultant with no name** on their Notion account signs under their Notion email (or the
+  Override email when they have none) rather than being refused. Notion API 2026-12-01 returns such a
+  person's `name` as `null`; earlier versions returned their email.
 - **Counterparty** is the registered legal name, typed by hand. It is signer 1's company and goes
   in the title. It is not derived from `Companies`, which often holds a trading name and has no
   entry for an individual consultant. With no Counterparty, the title uses `Agreement Name`.
