@@ -30,6 +30,7 @@ flowchart TD
 
 - The sequential per-thread iteration naturally serializes Notion writes under the ~3 req/s limit.
 - Backstop mirrors at most 25 messages per thread per run (logged when hit — never silent); the remainder drains on subsequent sweeps.
+- Backstop comments use the same Slack → Notion Markdown converter as [`slack-thread-to-notion-discussion`](../slack-thread-to-notion-discussion/README.md) (change both together) and are sent as Notion-flavored Markdown v2 (`markdown_version: "v2"`, since 2026-12-05), with literal `\`, `<` and `$` escaped outside code.
 - A `thread_map` row missing required fields **throws** — a corrupt mapping must surface as a red run, not rot quietly.
 - Cost scales with *active* threads (~2 task-consuming actions per quiet thread per day). If that grows, add a `dormant` state for idle threads.
 - v2 candidates: Slack-side edit reconciliation via text diff; real-time resolve via Notion webhooks.
