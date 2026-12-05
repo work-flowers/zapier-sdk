@@ -28,7 +28,7 @@ const sdk = createZapierSdk();
 // --- Bindings --------------------------------------------------------------
 const NOTION_CONNECTION = "notion_wf";
 const NOTION_API = "https://api.notion.com/v1";
-const NOTION_VERSION = "2026-03-11";
+const NOTION_VERSION = "2026-12-01";
 
 /** "Agreement Pipeline" data source. A page from anywhere else throws. */
 const PIPELINE_DS = "42491b07-11ac-8198-b685-000bf23f6e17";

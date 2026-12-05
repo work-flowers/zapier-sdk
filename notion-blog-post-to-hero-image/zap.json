@@ -22,7 +22,7 @@
     "blog_data_source": "1d791b07-11ac-8146-9124-000b0d6dbcc8",
     "prompt_property": "Prompt (Optional)",
     "cover_file_property": "Cover Image File",
-    "api_version": "2026-03-11",
+    "api_version": "2026-12-01",
     "note": "The page cover is set as a NOTION-HOSTED file (download bytes -> file_uploads single_part -> PATCH cover), per Dennis's request — the classic Zap's custom action ae:345724 stored an external URL that rots when the Gemini link expires. The Cover Image File property is filled by the Notion upload_file_to_data_source_item action (its own hosted upload; a file_upload id can only be attached once, so the cover's upload cannot be reused). No create_database_item call in this Zap, so repo rule 5's template helper does not apply."
   },
   "gemini": {

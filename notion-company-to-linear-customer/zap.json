@@ -22,7 +22,7 @@
   },
   "notion": {
     "companies_data_source": "21991b07-11ac-80b0-b787-000b3d3995f6",
-    "api_version": "2026-03-11",
+    "api_version": "2026-12-01",
     "note": "Guard + write-back property: Companies 'Linear Customer ID' (rich_text). NOTE: the classic Zap's mapping left DOMAINS in this property on existing records (e.g. tanninroad.com.au) instead of Linear customer UUIDs — the guard treats any non-empty value as 'already in Linear', so those records are unaffected; the durable writes real UUIDs going forward."
   },
   "linear": {

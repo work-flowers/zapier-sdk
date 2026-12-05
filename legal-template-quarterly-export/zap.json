@@ -29,7 +29,7 @@
   },
   "connections_note": "`notion_wf` is the work.flowers Notion connection (sdk.fetch for the template list, block trees and markdown exports). Every exported page must be shared with its 'Zapier' integration: Agreement Pipeline templates are, through the database; the MSA and the Legal Template Changelog had to be shared by hand (2026-11-30). `gdrive` is the same Google Drive connection gmail-attachments-to-drive-by-type uses, which can write to the Finance and Legal shared drive.",
   "notion": {
-    "api_version": "2026-03-11",
+    "api_version": "2026-12-01",
     "agreement_pipeline_data_source": "42491b07-11ac-8198-b685-000bf23f6e17",
     "fixed_pages": {
       "Master Services Agreement (website)": "30d91b07-11ac-809f-aa8a-d2045e2a6d89",

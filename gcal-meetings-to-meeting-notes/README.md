@@ -86,7 +86,7 @@ A recurring invite with no end date is the obvious way to burn tasks, so three f
 
 ## How a note is created
 
-`POST https://api.notion.com/v1/meeting_notes` with `Notion-Version: 2026-03-11` and
+`POST https://api.notion.com/v1/meeting_notes` with `Notion-Version: 2026-12-01` and
 
 ```json
 { "calendar_event": { "calendar": { "account_id": "<Notion Calendar account id>", "calendar_id": "<Google calendar id>" }, "event_id": "<Google occurrence id>" } }

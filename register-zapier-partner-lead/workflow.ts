@@ -12,7 +12,7 @@ const PARTNER_CONNECTION = "zapier_partner";
 
 const NOTION_CONNECTION = "notion_wf";
 const NOTION_API = "https://api.notion.com/v1";
-const NOTION_VERSION = "2026-03-11";
+const NOTION_VERSION = "2026-12-01";
 
 // The Register Lead button lives on Partner Leads rows (data source
 // 42291b07-11ac-8142-af6a-000bf3227cd9) since 2026-11-24; it used to be a

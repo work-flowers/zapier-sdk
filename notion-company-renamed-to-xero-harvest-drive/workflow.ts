@@ -8,7 +8,7 @@ const sdk = createZapierSdk();
 // --- Bindings ----------------------------------------------------------------
 const NOTION_CONNECTION = "notion_wf"; // work.flowers workspace connection
 const NOTION_API = "https://api.notion.com/v1";
-const NOTION_VERSION = "2026-03-11";
+const NOTION_VERSION = "2026-12-01";
 
 const XERO_APP_KEY = "XeroCLIAPI";
 const XERO_CONNECTION = "xero_wf";

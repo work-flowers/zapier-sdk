@@ -9,7 +9,7 @@ const sdk = createZapierSdk();
 const NOTION_APP_KEY = "NotionCLIAPI";
 const NOTION_CONNECTION = "notion_wf"; // work.flowers workspace connection
 const NOTION_API = "https://api.notion.com/v1";
-const NOTION_VERSION = "2026-03-11";
+const NOTION_VERSION = "2026-12-01";
 
 /** Notion Companies. The data source id is what the query endpoint takes; the
  *  database id (21991b07-11ac-806d-99e8-f151552c7d3c) is what the classic Zap's

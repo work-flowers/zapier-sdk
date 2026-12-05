@@ -83,7 +83,7 @@ do not remove it.
   is bound to the *trigger*; the workflow reads the customer off the payload and
   never calls back into Linear.
 - Notion is queried through the **data sources** endpoint
-  (`POST /v1/data_sources/{id}/query`, `Notion-Version: 2026-03-11`), not
+  (`POST /v1/data_sources/{id}/query`, `Notion-Version: 2026-12-01`), not
   `databases/{id}/query`. The classic Zap's find-or-create step used the
   *database* id `21991b07-11ac-806d-99e8-f151552c7d3c`; both are recorded in
   `zap.json`.

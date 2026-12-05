@@ -22,7 +22,7 @@
   "notion": {
     "companies_data_source": "21991b07-11ac-80b0-b787-000b3d3995f6",
     "deals_data_source": "21a91b07-11ac-808d-9657-000b1390d20b",
-    "api_version": "2026-03-11",
+    "api_version": "2026-12-01",
     "note": "Guard + write-back property: Companies 'Google Drive Folder ID' (rich_text); the 'Google Drive Folder' property is a FORMULA rendering the URL from it."
   },
   "google_drive": {

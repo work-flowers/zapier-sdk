@@ -32,7 +32,7 @@
   },
   "notion": {
     "companies_data_source": "21991b07-11ac-80b0-b787-000b3d3995f6",
-    "api_version": "2026-03-11",
+    "api_version": "2026-12-01",
     "note": "Read (never written) off the Company page: 'Company Name' (title) plus the three id properties that decide which systems get the rename — 'Xero Contact ID', 'Harvest Client ID', 'Google Drive Folder ID' (all rich_text). The page is re-fetched rather than trusted from the trigger payload, because every downstream write is a rename."
   },
   "xero": {
@@ -48,10 +48,11 @@
   "tables": {
     "01JM8PH8YM93A482M8BFZ6WKW6": "[Table] Company IDs — f5 Company Name updated here, keyed on f14 Notion Page ID. Owned by notion-companies-to-zapier-table, which mirrors the same value from Notion on its own webhook; this write just makes the rename land immediately, and is free (Tables API). 'Notion Last Edited' is deliberately NOT touched, so the mirror's staleness guard still works."
   },
-  "zapier_durable_version": "0.12.5",
+  "zapier_durable_version": "0.14.1",
+  "dependencies_note": "Bumped 2026-12-05 from durable 0.12.5 / SDK 0.97.1 to durable 0.14.1 / SDK 0.115.1 (Zapier refuses publishes below SDK 0.107.0), so the Notion API 2026-12-01 bump can publish.",
   "dependencies": {
     "zod": "4.4.3",
-    "@zapier/zapier-sdk": "0.97.1"
+    "@zapier/zapier-sdk": "0.115.1"
   },
   "created_at": "2026-08-22",
   "version_created_at": "2026-10-29T01:58:37.220Z",

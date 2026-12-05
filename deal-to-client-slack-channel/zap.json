@@ -21,7 +21,7 @@
   "notion": {
     "companies_data_source": "21991b07-11ac-80b0-b787-000b3d3995f6",
     "deals_data_source": "21a91b07-11ac-808d-9657-000b1390d20b",
-    "api_version": "2026-03-11",
+    "api_version": "2026-12-01",
     "note": "Pages are read and written with sdk.fetch against the Notion REST API, matching the rest of this repo. Guard + write-back property: Companies 'Slack Channel ID' (rich_text); the 'Slack Channel' property is now a FORMULA rendering the URL from it, so the id is the only write."
   },
   "tables": {

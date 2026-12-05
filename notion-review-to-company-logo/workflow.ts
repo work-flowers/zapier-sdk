@@ -9,7 +9,7 @@ const sdk = createZapierSdk();
 // Connection aliases are resolved at run/publish time via --connections.
 const NOTION_CONNECTION = "notion_wf"; // work.flowers workspace connection
 const NOTION_API = "https://api.notion.com/v1";
-const NOTION_VERSION = "2026-03-11";
+const NOTION_VERSION = "2026-12-01";
 
 // --- Notion data sources ------------------------------------------------------
 const REVIEWS_DS = "ff49c51a-79b1-4254-872a-d1934b8696f6";

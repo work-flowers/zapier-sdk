@@ -58,7 +58,7 @@ const XERO_API = "https://api.xero.com/api.xro/2.0";
  *  see work.flowers databases. */
 const NOTION_CONNECTION = "notion_wf";
 const NOTION_API = "https://api.notion.com/v1";
-const NOTION_VERSION = "2026-03-11";
+const NOTION_VERSION = "2026-12-01";
 
 /**
  * `[Table] Company IDs` — the free lookup that makes this cheap.

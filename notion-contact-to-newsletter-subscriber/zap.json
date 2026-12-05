@@ -38,7 +38,7 @@
   "notion": {
     "contacts_data_source": "21991b07-11ac-81a6-a894-000be4a09a67",
     "property_read": "Primary Email (email)",
-    "api_version": "2026-03-11",
+    "api_version": "2026-12-01",
     "note": "The contact page is re-read with sdk.fetch against the Notion REST API rather than trusted from the webhook payload — the address may have been edited in the same breath as the click. Nothing is written to Notion; the `Mailing List` tick comes back round via new-buttondown-subscriber-update-in-notion once Buttondown confirms."
   },
   "buttondown": {

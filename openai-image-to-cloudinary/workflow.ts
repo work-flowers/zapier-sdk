@@ -24,7 +24,7 @@ const MAX_B64_CHARS = 950_000;
 
 const NOTION_CONNECTION = "notion_wf"; // work.flowers workspace connection
 const NOTION_API = "https://api.notion.com/v1";
-const NOTION_VERSION = "2026-03-11";
+const NOTION_VERSION = "2026-12-01";
 const BLOG_DS = "1d791b07-11ac-8146-9124-000b0d6dbcc8";
 const COVER_FILE_PROP = "Cover Image File";
 

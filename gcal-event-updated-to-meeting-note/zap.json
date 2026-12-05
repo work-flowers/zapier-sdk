@@ -32,10 +32,11 @@
   "connections": {
     "notion_wf": "02b73654-15c8-85c3-b16a-07304d2beb17"
   },
-  "zapier_durable_version": "0.11.1",
+  "zapier_durable_version": "0.14.1",
+  "dependencies_note": "Bumped 2026-12-05 from durable 0.11.1 / SDK 0.92.0 to durable 0.14.1 / SDK 0.115.1 (Zapier refuses publishes below SDK 0.107.0), so the Notion API 2026-12-01 bump can publish.",
   "dependencies": {
     "zod": "4.4.3",
-    "@zapier/zapier-sdk": "0.92.0"
+    "@zapier/zapier-sdk": "0.115.1"
   },
   "tables": {
     "01JZCVG73MBWWB0357CEPS4903": "[Table] Meeting Note IDs — read for the page lookup, written back to keep Start/End/iCal UID current. Owned by the meeting-note-db-updates Notion Worker."

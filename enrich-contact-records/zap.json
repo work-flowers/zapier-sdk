@@ -9,10 +9,11 @@
     "action": "hook_v2",
     "webhook_url": "https://hooks.zapier.com/hooks/catch/20495893/nhoSna8Vs7pOWJ1X/"
   },
-  "zapier_durable_version": "0.6.1",
+  "zapier_durable_version": "0.14.1",
+  "dependencies_note": "Bumped 2026-12-05 from durable 0.6.1 / SDK 0.79.0 to durable 0.14.1 / SDK 0.115.1 (Zapier refuses publishes below SDK 0.107.0), so the Notion API 2026-12-01 bump can publish.",
   "dependencies": {
     "zod": "4.4.3",
-    "@zapier/zapier-sdk": "0.79.0"
+    "@zapier/zapier-sdk": "0.115.1"
   },
   "connections": {
     "notion_wf": "02b73654-15c8-85c3-b16a-07304d2beb17",

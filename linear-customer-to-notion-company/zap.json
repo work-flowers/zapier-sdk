@@ -27,7 +27,7 @@
   "notion": {
     "companies_data_source": "21991b07-11ac-80b0-b787-000b3d3995f6",
     "companies_database_id": "21991b07-11ac-806d-99e8-f151552c7d3c",
-    "api_version": "2026-03-11",
+    "api_version": "2026-12-01",
     "note": "Match property: 'Website' (url). Write-back property: 'Linear Customer ID' (rich_text). Notion's url filter has no host-aware operator, so the `contains` query is a coarse prefilter and the hostname comparison is redone exactly in code — 'acme.com' must not match 'notacme.com'. Creation goes through NotionCLIAPI write create_database_item with template_mode 'default' (repo rule 5), falling back to a plain create when the data source has no default template."
   },
   "tables": {

@@ -31,7 +31,7 @@
   "notion": {
     "pipeline_datasource": "42491b07-11ac-8198-b685-000bf23f6e17",
     "pipeline_database": "42491b07-11ac-8186-98f1-c4aea2e84e7c",
-    "api_version": "2026-03-11",
+    "api_version": "2026-12-01",
     "properties_read": "Agreement Name (title), Document type (select), Status (status), Signatory (relation to Contacts), Signer name / Signer email (rollups via Signatory), Override email (email), Consultant (people), Parent agreement (relation), Counterparty (rich_text, registered legal name), eSignatures contract (url) — plus the page BODY via GET /v1/pages/{id}/markdown, which is the contract text. Names checked against the live schema 2026-11-27.",
     "properties_written": "eSignatures contract (url) = the draft link, which contains the contract id; Status = \"Ready to send\". Nothing else: \"Sent for signature\" and \"Signed\" belong to esignatures-status-to-notion.",
     "template_mode_note": "Repo rule 5 does not apply — this workflow only updates an existing page."

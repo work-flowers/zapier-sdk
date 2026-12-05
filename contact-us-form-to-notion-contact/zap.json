@@ -23,7 +23,7 @@
   },
   "notion": {
     "contacts_data_source": "21991b07-11ac-81a6-a894-000be4a09a67",
-    "api_version": "2026-03-11",
+    "api_version": "2026-12-01",
     "owner_person_id": "121d872b-594c-810b-ba5a-000206eeef1e",
     "note": "New contacts are created with the Contacts default template (repo rule 5) via the createItemWithTemplate two-call pattern; existing contacts are patched with raw sdk.fetch fill-only writes."
   },

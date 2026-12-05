@@ -17,10 +17,11 @@
     "notion_wf": "02b73654-15c8-85c3-b16a-07304d2beb17",
     "zapier_partner": "02a5085e-1d27-853d-89b7-115a57fc4d32"
   },
-  "zapier_durable_version": "0.10.1",
+  "zapier_durable_version": "0.14.1",
+  "dependencies_note": "Bumped 2026-12-05 from durable 0.10.1 / SDK 0.91.0 to durable 0.14.1 / SDK 0.115.1 (Zapier refuses publishes below SDK 0.107.0), so the Notion API 2026-12-01 bump can publish.",
   "dependencies": {
     "zod": "4.4.3",
-    "@zapier/zapier-sdk": "0.91.0"
+    "@zapier/zapier-sdk": "0.115.1"
   },
   "tables": {
     "01KPZFHX4RP6SER3AEK4YJ62BF": "Register Zapier Lead Table — client id -> Notion Company page id, plus the submission log. Read by zapier-partner-lead-status-to-notion.",

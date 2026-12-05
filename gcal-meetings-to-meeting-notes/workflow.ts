@@ -77,7 +77,7 @@ const DATE_PROP = "Date";
 const PAGE_GONE_PATTERN =
   /object_not_found|could not find (page|block|item)|is archived|has been (deleted|trashed)|in the trash/i;
 const NOTION_MEETING_NOTES_URL = "https://api.notion.com/v1/meeting_notes";
-const NOTION_VERSION = "2026-03-11";
+const NOTION_VERSION = "2026-12-01";
 /**
  * Notion Calendar's id for the connected work Google account. It is Notion's
  * own id, not Google's: read it from `calendar.accountId` on any event that
