@@ -10,8 +10,9 @@ its product's logo.dev logo as the page icon. Replaced the
 (`scripts/changelog-zap/` and `scripts/changelog-backfill.ts`), where its copy
 had been hand-published and drifted from what was deployed. The original Zap
 (`01a1aea0-1d78-7532-84b4-7418bfce4c87`) was created **private**, which can't
-be changed, so this directory recreates it account-visible (repo rule 7); see
-`replaces` in [`zap.json`](zap.json).
+be changed, so this directory recreated it account-visible (repo rule 7) as
+`01a24503-4b90-7b63-a7bf-3cb75faeb13d`, live 2026-12-05. The old one was
+deleted the same day; see `replaces` in [`zap.json`](zap.json).
 
 | File | What it is |
 | :-- | :-- |

@@ -40,6 +40,7 @@
   "zapier_durable_version": "0.15.0",
   "replaces": {
     "workflow_id": "01a1aea0-1d78-7532-84b4-7418bfce4c87",
-    "note": "The original product-changelogs-rss, created private on 2026-11-06 through Zapier MCP drafts with its source in work-flowers/notion-workers scripts/changelog-zap. Visibility can't be changed after creation, so it is recreated here account-visible (repo rule 7). Disable and delete the old one right after this first publish; while both run, a new feed item can be written twice (both find no page for its Key and both create)."
+    "note": "The original product-changelogs-rss, created private on 2026-11-06 through Zapier MCP drafts with its source in work-flowers/notion-workers scripts/changelog-zap. Visibility can't be changed after creation, so it is recreated here account-visible (repo rule 7). The new one went live 2026-12-05 07:03Z; the old one was disabled and deleted minutes later, with no run on either in between, so no item was written twice.",
+    "deleted": "2026-12-05"
   }
 }
