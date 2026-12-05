@@ -49,6 +49,23 @@ const NEVER_COPY = new Set([
   "Possible duplicates",
 ]);
 
+// People and files properties that Notion limits to ONE entry ("Limit to 1
+// person" in the property settings). A union cannot apply to them: Update page
+// properties rejects a write that adds a second entry on 2026-03-11 already,
+// and from API version 2026-12-01 every page write sending more than one entry
+// to such a property is a 400 `validation_error`. They are treated like a
+// scalar instead: fill an empty target with the source's FIRST entry, never
+// replace the target's own.
+//
+// Hand-maintained because the REST API does not expose the limit: GET
+// /v1/data_sources/{id} returns `people: {}` for `Owner` on both 2026-03-11 and
+// 2026-12-01 (checked 2026-12-05). Only the Notion MCP schema shows it, as
+// `"limit": 1`. Contacts' people properties then: `Owner` (limit 1) and
+// `Comment Access` (no limit); no files properties. If someone limits another
+// one, the PATCH fails loudly with Notion's message (see `isEntryLimitError`)
+// and the fix is a line here.
+const ONE_ENTRY_PROPERTIES = new Set(["Owner"]);
+
 // Notion computes these; a PATCH containing them is rejected.
 const READ_ONLY_TYPES = new Set([
   "formula",
@@ -293,7 +310,7 @@ async function relationIds(
 async function patchPage(
   pageId: string,
   properties: Record<string, unknown>,
-): Promise<void> {
+): Promise<{ rejected: string | null }> {
   const res = await sdk.fetch(`${NOTION_API}/pages/${pageId}`, {
     method: "PATCH",
     connection: NOTION_CONNECTION,
@@ -303,10 +320,30 @@ async function patchPage(
     },
     body: JSON.stringify({ properties }),
   });
-  if (!res.ok) {
-    const text = await res.text();
-    throw new Error(`Notion ${res.status} patching ${pageId}: ${text.slice(0, 400)}`);
+  if (res.ok) return { rejected: null };
+  const text = await res.text();
+  // 429/5xx are transient: throw so the enclosing step retries. Any other 4xx
+  // is Notion refusing THIS patch, and a retry sends the same patch again —
+  // exhausting the step's attempts would replace Notion's message with
+  // "exhausted all retry attempts". Hand it back for the caller to raise.
+  if (res.status === 429 || res.status >= 500) {
+    throw new Error(`Notion ${res.status} patching ${pageId} — retrying`);
   }
+  return { rejected: `Notion ${res.status} patching ${pageId}: ${text.slice(0, 400)}` };
+}
+
+/**
+ * Does a rejected patch look like a people/files property over its one-entry
+ * limit? Only used to add a pointer to ONE_ENTRY_PROPERTIES to the error, so it
+ * errs wide: any 400 validation_error while the patch sends more than one
+ * entry to a people or files property.
+ */
+function isEntryLimitError(rejected: string, patch: Record<string, unknown>): boolean {
+  if (!/Notion 400/.test(rejected) || !/validation_error/.test(rejected)) return false;
+  return Object.values(patch).some((v: any) =>
+    (Array.isArray(v?.people) && v.people.length > 1) ||
+    (Array.isArray(v?.files) && v.files.length > 1),
+  );
 }
 
 /**
@@ -477,6 +514,11 @@ async function planMerge(
           skipped.push({ property: name, why: "target already set" });
           continue;
         }
+        if (type === "files" && ONE_ENTRY_PROPERTIES.has(name)) {
+          patch[name] = { files: (sProp as any).files.slice(0, 1) };
+          copied.push({ property: name, how: "filled empty target field (first file only, one-file property)" });
+          break;
+        }
         patch[name] = { [type]: (sProp as any)[type] };
         copied.push({ property: name, how: "filled empty target field" });
         break;
@@ -509,6 +551,19 @@ async function planMerge(
       }
 
       case "people": {
+        if (ONE_ENTRY_PROPERTIES.has(name)) {
+          // One person only: the target keeps its own; an empty target takes
+          // the source's first (a 2026-03-11 create can leave hidden extras).
+          if (!isEmptyValue(tProp)) {
+            skipped.push({ property: name, why: "one-person property, target already set" });
+            continue;
+          }
+          const first = (sProp as any).people.find((p: any) => p?.id);
+          if (!first) continue;
+          patch[name] = { people: [{ id: first.id }] };
+          copied.push({ property: name, how: "filled empty target field (one-person property)" });
+          break;
+        }
         const existing: any[] = tProp.people ?? [];
         const ids = new Set(existing.map((p: any) => p?.id));
         const additions = (sProp as any).people.filter(
@@ -729,9 +784,20 @@ const workflow = defineDurable(
       if (Object.keys(plan.patch).length === 0) {
         return { patched: false, copied: plan.copied, skipped: plan.skipped, reason: "nothing to copy" };
       }
-      await patchPage(targetId, plan.patch);
+      const { rejected } = await patchPage(targetId, plan.patch);
+      if (rejected) {
+        return { patched: false, copied: [], skipped: plan.skipped, reason: null, rejected, patch: plan.patch };
+      }
       return { patched: true, copied: plan.copied, skipped: plan.skipped, reason: null };
     });
+    if ("rejected" in result && result.rejected) {
+      throw new Error(
+        `Merging ${sourceId} into ${targetId} was refused, nothing was written: ${result.rejected}` +
+          (isEntryLimitError(result.rejected, result.patch)
+            ? ". A people or files property sent more than one entry; if Notion limits it to one, add it to ONE_ENTRY_PROPERTIES."
+            : ""),
+      );
+    }
 
     // Never delete. The source is moved to the trash (restorable for 30 days)
     // unless archiveBlocker says a person should look first, in which case it
