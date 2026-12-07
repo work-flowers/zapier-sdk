@@ -9,7 +9,10 @@ Siblings: [`scw-events-to-workflowers-block`](../scw-events-to-workflowers-block
 ```mermaid
 flowchart TD
     T[Trigger: event_updated on\ndennis@work.flowers\nexpand_recurring: false] --> SM{series master?\nrecurrence set,\nno recurringEventId}
-    SM -- yes --> EX[events.instances via gcal_wf\nedit time .. +30d, capped 2026-12-31\n1 task] --> EACH[each occurrence ↓]
+    SM -- yes --> FP{{Table: series fingerprint\nunchanged since last expansion?}}
+    FP -- yes --> S6[skip: series-unchanged\n0 tasks]
+    FP -- no --> EX[events.instances via gcal_wf\nedit time .. +30d, capped 2026-12-31\n1 task] --> EACH[each occurrence ↓]
+    EACH -.after the last occurrence.-> FPW[(row: record fingerprint)]
     SM -- no --> G0{has event id?}
     EACH --> G0
     G0 -- no --> S0[skip]
@@ -43,6 +46,12 @@ Now Google delivers three shapes, and the workflow handles each:
 
 Shapes verified 2026-10-31 by a read-only `event_v2` probe with `expand_recurring: false` on dennis@work.flowers (masters carry `recurrence`; edited occurrences carry `recurringEventId`; a "this and following" split shows up as a new master `<seriesId>_R<start>`), and the `events.instances` call returned `200` through `sdk.fetch` from the durable sandbox. A whole-series edit therefore costs **one run and one task** (the instances call) plus a task per mirror actually created, moved or deleted, instead of one run per occurrence for a decade.
 
+### Fingerprint guard (since 2026-12-07)
+
+Google bumps a series master's `updated` for edits that move no occurrence: another guest's RSVP, a title or description change. On Dec 2–7 2026, 40 of 41 expansions wrote nothing, so the instances call was most of this Zap's task use. Before the call, the workflow now builds a **fingerprint** of what decides a mirror (start and end time and zone, the `recurrence` rule, status, Free/Busy, Dennis's own RSVP) and compares it with the one stored for that series in the GCal Sync Map: a row with `Direction` = `wf_series_fp`, the series id in `Source Event ID` (f1) and the fingerprint in `Summary` (f7). A match returns `{ skipped: "series-unchanged" }` with no paid call. The row is written only after every occurrence of a full expansion was handled, so a run that fails part-way re-expands next time. No other Zap reads these rows: every other lookup filters on `wf_to_scw` / `scw_to_wf` or on a Mirror Event ID, which they leave empty.
+
+What a skipped expansion would have done is already covered: occurrences rolling into the 30-day window are the sweep's create pass, and individually edited occurrences arrive as their own events. The saving lasts only until 2026-12-31, after which series edits stop at `series-past-engagement-end` anyway.
+
 Still the sweep's job: occurrences rolling into the 30-day horizon later, and the vanished occurrences of a series truncated with "this and following" (the old master's instances call simply stops returning them).
 
 ## Privacy posture
@@ -56,7 +65,7 @@ Same three layers as the sibling — structural (one direction per Zap), the sha
 ## Maintainer notes
 
 - **The horizon guard is load-bearing** — see the sibling README; keep `HORIZON_DAYS` (30) in lockstep across all three workflows.
-- Task cost: 0 for every skip path, 1 per create, move or delete (the trigger re-fires on edits since Zapier's 2026-10-28 dedupe fix). Renames and description edits on the source change nothing on a bare Busy block, so the sweep's reconcile pass compares times only in this direction.
+- Task cost: 0 for every skip path (including an unchanged series master, since 2026-12-07), 1 for a series expansion's instances call, 1 per create, move or delete (the trigger re-fires on edits since Zapier's 2026-10-28 dedupe fix). Renames and description edits on the source change nothing on a bare Busy block, so the sweep's reconcile pass compares times only in this direction.
 - Skip-worthy transitions (declined later, changed to all-day, changed to Free) delete an existing block.
 - **RSVP filter (2026-10-14):** only invites Dennis has accepted or marked tentative ("maybe") are mirrored. A declined or not-yet-answered (`needsAction`) invite is skipped, and an existing mirror is deleted. An event with no self attendee (his own event, no guests) has no RSVP and is mirrored. Accepting an invite later re-fires the trigger and creates the mirror then (since the W6ZE93 fix); `gcal-block-sweep`'s daily reconcile is the backstop.
 - This Zap polls the same calendar as [`gcal-event-updated-to-meeting-note`](../gcal-event-updated-to-meeting-note/); they coexist (separate workflows, separate dedupe).
