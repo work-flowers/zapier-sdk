@@ -36,6 +36,12 @@ const AI_AUTHENTICATION = "0";
 const CONTACT_EMAIL_TABLE = "01JYEPSEARXB2Z6BJRCMFGXBC2";
 // Address blocklist: rows of { Pattern, Match Type: exact | substring }.
 const BLOCKLIST_TABLE = "01KQY6RB1TJ9X7BAYBRRRKB35S";
+// Internal users: rows of { Email (lowercased), Notion User ID }. Read on every
+// run instead of a paid Notion users.list; refilled from users.list only when
+// an email names an @work.flowers address the Table has never seen. A row with
+// an empty Notion User ID marks an address that is NOT a Notion user (an alias
+// such as billing@), so it doesn't trigger a paid refill on every email.
+const INTERNAL_USERS_TABLE = "01M988XGDB8YFGM7VNP1YX1TH3";
 
 // Notion data sources.
 const CONTACTS_DS = "21991b07-11ac-81a6-a894-000be4a09a67";
@@ -136,6 +142,10 @@ interface MailMetadata {
   threadId: string;
   /** Contact page ids already related to the page (set natively by Notion). */
   existingContactIds: string[];
+  /** Company / Deal page ids already related to the page, read off the same
+   *  fetch so the inheritance pass needn't re-read the page (a paid call). */
+  existingCompanyIds: string[];
+  existingDealIds: string[];
   /**
    * Lowercased address -> display name, harvested from the From/To/Cc headers.
    * Only addresses the header actually named appear here.
@@ -345,17 +355,23 @@ function parseMailMetadata(text: string): MailMetadata | null {
   let threadId = "";
   let dateRaw = "";
   let existingContactIds: string[] = [];
+  let existingCompanyIds: string[] = [];
+  let existingDealIds: string[] = [];
+  const relationUrls = (value: unknown): string[] =>
+    Array.isArray(value)
+      ? value
+          .map((url: unknown) => pageUrlToUuid(String(url)))
+          .filter((id: string | null): id is string => Boolean(id))
+      : [];
   const propsMatch = text.match(/<properties>\s*([\s\S]*?)\s*<\/properties>/);
   if (propsMatch) {
     try {
       const props = JSON.parse(propsMatch[1]);
       threadId = props["Gmail Thread ID"] || "";
       dateRaw = props["date:Date Received:start"] || "";
-      if (Array.isArray(props["Contacts"])) {
-        existingContactIds = props["Contacts"]
-          .map((url: unknown) => pageUrlToUuid(String(url)))
-          .filter((id: string | null): id is string => Boolean(id));
-      }
+      existingContactIds = relationUrls(props["Contacts"]);
+      existingCompanyIds = relationUrls(props[EMAIL_COMPANIES_PROP]);
+      existingDealIds = relationUrls(props[EMAIL_DEALS_PROP]);
     } catch {
       // fall through to header-based date parsing
     }
@@ -384,6 +400,8 @@ function parseMailMetadata(text: string): MailMetadata | null {
     messageId,
     threadId,
     existingContactIds,
+    existingCompanyIds,
+    existingDealIds,
     displayNames: parseDisplayNames(fromRaw, toRaw, ccRaw),
     // The whole latest message (headers + Content), unescaped and capped: the
     // fallback name pass needs the body, because a Gmail plus-reply chip puts
@@ -585,6 +603,238 @@ async function createItemWithTemplate(
   return { pageId, usedTemplate: Boolean(created?.usedTemplate) };
 }
 
+async function notionGetPage(id: string): Promise<any> {
+  const res = await sdk.fetch(`${NOTION_API}/pages/${id}`, {
+    connection: NOTION_CONNECTION,
+    headers: { "Notion-Version": NOTION_VERSION },
+  });
+  if (!res.ok) {
+    throw new Error(`Notion get page ${id} failed: ${res.status} ${await res.text()}`);
+  }
+  return res.json();
+}
+
+async function notionPatchPage(
+  id: string,
+  properties: Record<string, any>,
+  label: string,
+): Promise<void> {
+  const res = await sdk.fetch(`${NOTION_API}/pages/${id}`, {
+    connection: NOTION_CONNECTION,
+    method: "PATCH",
+    headers: {
+      "Notion-Version": NOTION_VERSION,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ properties }),
+  });
+  if (!res.ok) {
+    throw new Error(`Notion pages.update (${label}) failed: ${res.status} ${await res.text()}`);
+  }
+}
+
+interface Inheritance {
+  /** Properties to write, empty when nothing new was found. */
+  patch: Record<string, any>;
+  companiesAdded: number;
+  dealsAdded: number;
+  companies: string[];
+  deals: string[];
+}
+
+/**
+ * Companies / open Deals the email should inherit from its linked contacts,
+ * merged with what the email already has (never dropping a relation someone
+ * set by hand). Reads each contact and each candidate deal (paid calls); the
+ * email's own current relations come from the mail-block fetch, not a re-read.
+ * Pure reads — the caller decides when and how to write `patch`.
+ */
+async function resolveInheritance(
+  contactIds: string[],
+  currentCompanies: string[],
+  currentDeals: string[],
+): Promise<Inheritance> {
+  const relationIds = (page: any, prop: string): string[] =>
+    (page?.properties?.[prop]?.relation ?? [])
+      .map((r: any) => String(r?.id ?? ""))
+      .filter(Boolean);
+
+  const companies = new Set<string>();
+  const deals = new Set<string>();
+  for (const contactId of contactIds) {
+    let contact: any;
+    try {
+      contact = await notionGetPage(contactId);
+    } catch (err) {
+      // One unreadable contact shouldn't lose the rest's inheritance.
+      console.log(
+        `Could not read contact ${contactId}: ${(err as Error)?.message ?? err}`,
+      );
+      continue;
+    }
+    for (const id of relationIds(contact, CONTACT_COMPANY_PROP)) companies.add(id);
+    for (const id of relationIds(contact, CONTACT_DEALS_PROP)) deals.add(id);
+  }
+
+  const mergedCompanies = [...new Set([...currentCompanies, ...companies])];
+  const companiesAdded = mergedCompanies.length - new Set(currentCompanies).size;
+
+  // Deals: only link candidates that are still open. A deal already on the
+  // email stays regardless (merge, never drop).
+  const dealCandidates = [...deals].filter((id) => !currentDeals.includes(id));
+  const openDeals: string[] = [];
+  for (const dealId of dealCandidates) {
+    let deal: any;
+    try {
+      deal = await notionGetPage(dealId);
+    } catch (err) {
+      // Can't confirm it's open — count it as open per the bias above, but
+      // say so in the logs.
+      console.log(
+        `Could not read deal ${dealId}; linking it unverified: ${(err as Error)?.message ?? err}`,
+      );
+      openDeals.push(dealId);
+      continue;
+    }
+    const statusProp = deal?.properties?.[DEAL_STATUS_PROP];
+    const statusName = String(
+      statusProp?.status?.name ?? statusProp?.select?.name ?? "",
+    ).toLowerCase();
+    if (CLOSED_DEAL_STATUSES.includes(statusName)) continue;
+    openDeals.push(dealId);
+  }
+  const mergedDeals = [...currentDeals, ...openDeals];
+  const dealsAdded = openDeals.length;
+
+  const patch: Record<string, any> = {};
+  if (companiesAdded > 0) {
+    patch[EMAIL_COMPANIES_PROP] = { relation: mergedCompanies.map((id) => ({ id })) };
+  }
+  if (dealsAdded > 0) {
+    patch[EMAIL_DEALS_PROP] = { relation: mergedDeals.map((id) => ({ id })) };
+  }
+  console.log(
+    `Inherited relations: +${companiesAdded} companies, +${dealsAdded} deals (from ${contactIds.length} contact(s))`,
+  );
+  return {
+    patch,
+    companiesAdded,
+    dealsAdded,
+    companies: mergedCompanies,
+    deals: mergedDeals,
+  };
+}
+
+interface InternalUserRow {
+  rowId: string;
+  email: string;
+  /** "" marks a known address that is not a Notion user. */
+  userId: string;
+}
+
+/** Every row of the internal-users Table (free reads). */
+async function loadInternalUserRows(): Promise<InternalUserRow[]> {
+  const out: InternalUserRow[] = [];
+  let cursor: string | undefined = undefined;
+  for (let page = 0; page < 10; page++) {
+    const res: any = await sdk.listTableRecords({
+      table: INTERNAL_USERS_TABLE,
+      keyMode: "names",
+      pageSize: 1000,
+      ...(cursor ? { cursor } : {}),
+    });
+    for (const r of res?.data ?? []) {
+      const email = firstString(r?.data?.["Email"])?.toLowerCase();
+      if (!email) continue;
+      out.push({
+        rowId: String(r?.id ?? ""),
+        email,
+        userId: firstString(r?.data?.["Notion User ID"]) ?? "",
+      });
+    }
+    cursor = res?.nextCursor ?? undefined;
+    if (!cursor) return out;
+  }
+  throw new Error(`[Table] Internal Users did not finish paginating (${out.length} rows read)`);
+}
+
+/** Lowercase email -> Notion user id, from Notion's users.list (paid, per page). */
+async function listNotionPersonUsers(): Promise<Record<string, string>> {
+  const map: Record<string, string> = {};
+  let cursor: string | null = null;
+  do {
+    const query = new URLSearchParams({ page_size: "100" });
+    if (cursor) query.set("start_cursor", cursor);
+    const res = await sdk.fetch(`${NOTION_API}/users?${query.toString()}`, {
+      connection: NOTION_CONNECTION,
+      headers: { "Notion-Version": NOTION_VERSION },
+    });
+    if (!res.ok) {
+      throw new Error(`Notion users.list failed: ${res.status} ${await res.text()}`);
+    }
+    const body: any = await res.json();
+    for (const user of body.results ?? []) {
+      if (user?.type === "person" && user.person?.email) {
+        map[String(user.person.email).toLowerCase()] = user.id;
+      }
+    }
+    cursor = body.has_more ? body.next_cursor : null;
+  } while (cursor);
+  return map;
+}
+
+/**
+ * Bring the internal-users Table in line with users.list: add every person
+ * user it lacks, correct rows whose id changed (including an alias row that
+ * has since become a user), and add an empty-id row for each `unknown`
+ * internal address that is still not a user. Best effort: a failed write is
+ * logged, and the run carries on with the live map either way.
+ */
+async function syncInternalUserTable(
+  rows: InternalUserRow[],
+  live: Record<string, string>,
+  unknown: string[],
+): Promise<void> {
+  const byEmail = new Map(rows.map((r) => [r.email, r]));
+  const creates: Array<{ data: Record<string, string> }> = [];
+  const updates: Array<{ id: string; data: Record<string, string> }> = [];
+  for (const [email, userId] of Object.entries(live)) {
+    const row = byEmail.get(email);
+    if (!row) creates.push({ data: { Email: email, "Notion User ID": userId } });
+    else if (row.userId !== userId && row.rowId) {
+      updates.push({ id: row.rowId, data: { "Notion User ID": userId } });
+    }
+  }
+  for (const email of unknown) {
+    if (!live[email] && !byEmail.has(email)) {
+      creates.push({ data: { Email: email, "Notion User ID": "" } });
+    }
+  }
+  try {
+    if (creates.length > 0) {
+      await sdk.createTableRecords({
+        table: INTERNAL_USERS_TABLE,
+        keyMode: "names",
+        records: creates,
+      });
+    }
+    if (updates.length > 0) {
+      await sdk.updateTableRecords({
+        table: INTERNAL_USERS_TABLE,
+        keyMode: "names",
+        records: updates,
+      });
+    }
+    console.log(
+      `Internal Users Table refreshed: +${creates.length} rows, ${updates.length} corrected`,
+    );
+  } catch (err) {
+    console.log(
+      `Internal Users Table refresh failed (run continues on the live list): ${(err as Error)?.message ?? err}`,
+    );
+  }
+}
+
 // --- Workflow ----------------------------------------------------------------
 // Notion DB automation on the Emails data source ("page added" -> webhook) ->
 // poll for the page's mail block via Notion MCP -> parse the latest message's
@@ -671,30 +921,37 @@ const workflow = defineDurable<Record<string, unknown>, unknown>(
 
     const allEmails = [meta.from, ...meta.to, ...meta.cc].filter(Boolean);
 
-    // 2. Internal users: lowercase email -> Notion user id, via users.list.
-    const internalMap = await ctx.step("build-internal-user-map", async () => {
-      const map: Record<string, string> = {};
-      let cursor: string | null = null;
-      do {
-        const query = new URLSearchParams({ page_size: "100" });
-        if (cursor) query.set("start_cursor", cursor);
-        const res = await sdk.fetch(`${NOTION_API}/users?${query.toString()}`, {
-          connection: NOTION_CONNECTION,
-          headers: { "Notion-Version": NOTION_VERSION },
-        });
-        if (!res.ok) {
-          throw new Error(`Notion users.list failed: ${res.status} ${await res.text()}`);
-        }
-        const body: any = await res.json();
-        for (const user of body.results ?? []) {
-          if (user?.type === "person" && user.person?.email) {
-            map[String(user.person.email).toLowerCase()] = user.id;
-          }
-        }
-        cursor = body.has_more ? body.next_cursor : null;
-      } while (cursor);
-      return map;
-    });
+    // 2. Internal users: lowercase email -> Notion user id. The Table read is
+    // free; Notion's users.list (one paid call per page) runs only when the
+    // email names an @work.flowers address the Table has never seen, and that
+    // refresh writes the answer back so the next email doesn't pay again.
+    const internalRows = await ctx.step("load-internal-users", async () =>
+      loadInternalUserRows(),
+    );
+    const knownInternal = new Set(internalRows.map((r) => r.email));
+    const unknownInternal = [
+      ...new Set(
+        allEmails
+          .map((e) => e.toLowerCase())
+          .filter((e) => e.endsWith(INTERNAL_DOMAIN) && !knownInternal.has(e)),
+      ),
+    ];
+    let internalMap: Record<string, string> = {};
+    for (const row of internalRows) {
+      if (row.userId) internalMap[row.email] = row.userId;
+    }
+    if (unknownInternal.length > 0) {
+      console.log(
+        `Unknown internal address(es) ${unknownInternal.join(", ")}: refreshing from users.list`,
+      );
+      const rowsSnapshot = internalRows;
+      const unknownSnapshot = unknownInternal;
+      internalMap = await ctx.step("refresh-internal-users", async () => {
+        const live = await listNotionPersonUsers();
+        await syncInternalUserTable(rowsSnapshot, live, unknownSnapshot);
+        return live;
+      });
+    }
     const internalUserIds = [
       ...new Set(
         allEmails
@@ -926,22 +1183,33 @@ const workflow = defineDurable<Record<string, unknown>, unknown>(
       };
     }
 
+    // 7. Inherit Companies / Deals from the linked contacts, replacing the
+    // native "set Companies when a contact is linked" DB automation, which
+    // does not fire on API-driven updates. The email's own current relations
+    // come from the mail-block fetch above, so the page is never re-read.
+    //
+    // With no new contact there is nothing to wait for, so the inheritance is
+    // resolved FIRST and rides the same PATCH as everything else: one write
+    // instead of two. A brand-new contact has no Related Company yet
+    // (enrich-contact-records fills it in within about a minute), so that path
+    // still writes now, waits, then inherits and writes again.
+    let inherited: Inheritance | null = null;
+    const contactIds = mergedContactIds;
+    const currentCompanies = meta.existingCompanyIds;
+    const currentDeals = meta.existingDealIds;
+    const inheritLater = contactIds.length > 0 && createdContacts.length > 0;
+
+    if (contactIds.length > 0 && !inheritLater) {
+      inherited = await ctx.step("resolve-inheritance", async () =>
+        resolveInheritance(contactIds, currentCompanies, currentDeals),
+      );
+      Object.assign(properties, inherited.patch);
+    }
+
     if (Object.keys(properties).length > 0) {
+      const finalProperties = { ...properties };
       await ctx.step("update-email-page", async () => {
-        const res = await sdk.fetch(`${NOTION_API}/pages/${pageId}`, {
-          connection: NOTION_CONNECTION,
-          method: "PATCH",
-          headers: {
-            "Notion-Version": NOTION_VERSION,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ properties }),
-        });
-        if (!res.ok) {
-          throw new Error(
-            `Notion pages.update failed: ${res.status} ${await res.text()}`,
-          );
-        }
+        await notionPatchPage(pageId, finalProperties, "email");
         return { ok: true };
       });
     } else {
@@ -952,135 +1220,21 @@ const workflow = defineDurable<Record<string, unknown>, unknown>(
       `Updated ${pageId}: contacts=${mergedContactIds.length} (existing=${meta.existingContactIds.length}, resolved=${existingPageIds.length}, created=${createdContacts.length}), internal=${internalUserIds.length}`,
     );
 
-    // 7. Inherit Companies / Deals from the linked contacts. Runs after the
-    // Contacts patch, replacing the native "set Companies when a contact is
-    // linked" DB automation, which does not fire on API-driven updates.
-    let inherited: {
-      companiesAdded: number;
-      dealsAdded: number;
-      companies: string[];
-      deals: string[];
-    } | null = null;
-    if (mergedContactIds.length > 0) {
-      if (createdContacts.length > 0) {
-        // A contact created seconds ago has no Related Company yet —
-        // enrich-contact-records fills it in within about a minute.
-        await ctx.wait("enrichment-settle", ENRICHMENT_SETTLE_SECONDS);
-      }
-
-      const contactIds = mergedContactIds;
+    if (inheritLater) {
+      await ctx.wait("enrichment-settle", ENRICHMENT_SETTLE_SECONDS);
       const emailPageId = pageId;
       // Reads and the conditional write live in ONE step so a retry re-reads
-      // current state rather than writing relations computed from stale data.
+      // the contacts rather than writing relations computed from stale data.
       inherited = await ctx.step("inherit-companies-deals", async () => {
-        const getPage = async (id: string): Promise<any> => {
-          const res = await sdk.fetch(`${NOTION_API}/pages/${id}`, {
-            connection: NOTION_CONNECTION,
-            headers: { "Notion-Version": NOTION_VERSION },
-          });
-          if (!res.ok) {
-            throw new Error(
-              `Notion get page ${id} failed: ${res.status} ${await res.text()}`,
-            );
-          }
-          return res.json();
-        };
-        const relationIds = (page: any, prop: string): string[] =>
-          (page?.properties?.[prop]?.relation ?? [])
-            .map((r: any) => String(r?.id ?? ""))
-            .filter(Boolean);
-
-        const companies = new Set<string>();
-        const deals = new Set<string>();
-        for (const contactId of contactIds) {
-          let contact: any;
-          try {
-            contact = await getPage(contactId);
-          } catch (err) {
-            // One unreadable contact shouldn't lose the rest's inheritance.
-            console.log(
-              `Could not read contact ${contactId}: ${(err as Error)?.message ?? err}`,
-            );
-            continue;
-          }
-          for (const id of relationIds(contact, CONTACT_COMPANY_PROP)) companies.add(id);
-          for (const id of relationIds(contact, CONTACT_DEALS_PROP)) deals.add(id);
-        }
-
-        // Merge with what's already on the email — never drop a relation
-        // someone set by hand (same rule as Contacts above).
-        const emailPage = await getPage(emailPageId);
-        const currentCompanies = relationIds(emailPage, EMAIL_COMPANIES_PROP);
-        const currentDeals = relationIds(emailPage, EMAIL_DEALS_PROP);
-        const mergedCompanies = [...new Set([...currentCompanies, ...companies])];
-        const companiesAdded = mergedCompanies.length - currentCompanies.length;
-
-        // Deals: only link candidates that are still open. A deal already on
-        // the email stays regardless (merge, never drop).
-        const dealCandidates = [...deals].filter(
-          (id) => !currentDeals.includes(id),
+        const result = await resolveInheritance(
+          contactIds,
+          currentCompanies,
+          currentDeals,
         );
-        const openDeals: string[] = [];
-        for (const dealId of dealCandidates) {
-          let deal: any;
-          try {
-            deal = await getPage(dealId);
-          } catch (err) {
-            // Can't confirm it's open — count it as open per the bias above,
-            // but say so in the logs.
-            console.log(
-              `Could not read deal ${dealId}; linking it unverified: ${(err as Error)?.message ?? err}`,
-            );
-            openDeals.push(dealId);
-            continue;
-          }
-          const statusProp = deal?.properties?.[DEAL_STATUS_PROP];
-          const statusName = String(
-            statusProp?.status?.name ?? statusProp?.select?.name ?? "",
-          ).toLowerCase();
-          if (CLOSED_DEAL_STATUSES.includes(statusName)) continue;
-          openDeals.push(dealId);
+        if (Object.keys(result.patch).length > 0) {
+          await notionPatchPage(emailPageId, result.patch, "companies/deals");
         }
-        const mergedDeals = [...currentDeals, ...openDeals];
-        const dealsAdded = openDeals.length;
-
-        if (companiesAdded > 0 || dealsAdded > 0) {
-          const patch: Record<string, any> = {};
-          if (companiesAdded > 0) {
-            patch[EMAIL_COMPANIES_PROP] = {
-              relation: mergedCompanies.map((id) => ({ id })),
-            };
-          }
-          if (dealsAdded > 0) {
-            patch[EMAIL_DEALS_PROP] = {
-              relation: mergedDeals.map((id) => ({ id })),
-            };
-          }
-          const res = await sdk.fetch(`${NOTION_API}/pages/${emailPageId}`, {
-            connection: NOTION_CONNECTION,
-            method: "PATCH",
-            headers: {
-              "Notion-Version": NOTION_VERSION,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({ properties: patch }),
-          });
-          if (!res.ok) {
-            throw new Error(
-              `Notion pages.update (companies/deals) failed: ${res.status} ${await res.text()}`,
-            );
-          }
-        }
-
-        console.log(
-          `Inherited relations: +${companiesAdded} companies, +${dealsAdded} deals (from ${contactIds.length} contact(s))`,
-        );
-        return {
-          companiesAdded,
-          dealsAdded,
-          companies: mergedCompanies,
-          deals: mergedDeals,
-        };
+        return result;
       });
     }
 
