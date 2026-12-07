@@ -75,11 +75,11 @@ is asked again with it. See [Sources](#sources) and
    - Apollo's address is written only with `email_status: "verified"`; the
      `email_not_unlocked@…` placeholder of a credit-locked record is no
      address. A non-2xx (out of credits, rate limit) is a reason in the
-     comment, not a failed run.
+     notes, not a failed run.
 6. **Update contact** — Inline function that replaces the sub-Zap:
    - **Corroborate the enriched address first** (Path U): an enriched email that
      cannot be tied to this contact is **not written anywhere** — not Primary,
-     not Secondary, not the Table — and is named in the outcome comment instead.
+     not Secondary, not the Table — and is named in the Enrichment Notes instead.
      The other properties still update. See [Identity
      corroboration](#identity-corroboration). (Added 2026-08-12.)
    - **Same or no prior email** (Path D): sets Primary Email to the enriched
@@ -99,7 +99,7 @@ is asked again with it. See [Sources](#sources) and
      `photo`, else a corroborated Apollo match's `photo_url`, is imported once
      (`file_uploads` `external_url`) and set as both icon and cover.
      LinkedIn's placeholder silhouette is filtered, and a photo that fails to
-     import is named in the comment, never failing the run. See [Path C:
+     import is named in the notes, never failing the run. See [Path C:
      profile photo → page icon and cover](#path-c-profile-photo--page-icon-and-cover).
    - **Index the email in the email→contact Zapier Table**
      (`01JYEPSEARXB2Z6BJRCMFGXBC2`): whenever a new email lands on the contact
@@ -110,37 +110,37 @@ is asked again with it. See [Sources](#sources) and
      **duplicate contact** when that person registers with it (bug observed
      2026-07-24). Best-effort: a Table error logs and never fails the run.
      **Path U never reaches this step.**
-   - Properties the source does not return are written as `""`, which the
-     Notion action treats as **no change** — a contact keeps whatever it
-     already has. Bio comes from HarvestAPI's LinkedIn "about", or Apollo's
+   - Properties the source does not return are **left out of the PATCH** — a
+     contact keeps whatever it already has; nothing is ever cleared. Bio comes from HarvestAPI's LinkedIn "about", or Apollo's
      role descriptions / headline (capped at 2,000 characters).
    - **Names only fill blanks.** A HarvestAPI name is LinkedIn's *display*
      name, which people decorate (`Jane Doe, MBA`, `Jane Doe 🚀`), and an
      Apollo name may belong to a fuzzy match, so neither replaces a first or
      last name the contact already has.
-7. **Add outcome comment** — Posts a brief comment on the triggering Notion
-   page stating the outcome. A transient Notion failure (429, 409, 5xx) is
-   retried by the step; a definite rejection is reported in the run output as
-   `commentPosted: false` — see [The outcome comment retries transient
-   failures](#the-outcome-comment-retries-transient-failures). The comment
-   names the source (**HarvestAPI**, **Apollo**, `HarvestAPI (LinkedIn profile
-   found by Apollo)`, `HarvestAPI (email via Apollo)`), what changed (incl.
-   `LinkedIn URL`), and **why** each earlier source fell short — e.g.
-   `(HarvestAPI: no profile found)`, `Apollo: found x@y.com but its status is
-   unverified; not written`, or on a skip `Enrichment skipped — Apollo: skipped
-   — no email, LinkedIn URL or first + last name to match on.` A Path U run
-   names the uncorroborated address: `Email grace@leaps.sg NOT written — … Add
-   it by hand if it is really theirs.`
+7. **One Notion write** — a single `PATCH /v1/pages/{id}` sets the changed
+   properties, `Last Enriched`, **`Enrichment Notes`** and, when a photo was
+   stored, the icon and cover. See [One PATCH per
+   run](#one-patch-per-run-2026-12-07). The notes name the source
+   (**HarvestAPI**, **Apollo**, `HarvestAPI (LinkedIn profile found by
+   Apollo)`, `HarvestAPI (email via Apollo)`), what changed (incl. `LinkedIn
+   URL`), and **why** each earlier source fell short — e.g. `(HarvestAPI: no
+   profile found)`, `Apollo: found x@y.com but its status is unverified; not
+   written`, or on a skip `Enrichment skipped — Apollo: skipped — no email,
+   LinkedIn URL or first + last name to match on.` A Path U run names the
+   uncorroborated address: `Email grace@leaps.sg NOT written — … Add it by
+   hand if it is really theirs.` Each note starts with its date
+   (`2026-12-07: …`) and replaces the previous run's. A **skipped** run writes
+   only the notes (no `Last Enriched` stamp).
 
-   The comment **mentions nobody**. It used to @mention the payload's acting
-   user, falling back to the page's last editor / creator — often Notion's
-   system user or an integration bot, which makes Notion reject the whole
-   comment (`400 Cannot mention bots`). That lost the comment on 18 of 45 runs
-   from 2026-09-22 to 2026-10-02; the mention was removed on 2026-10-03.
+   Until 2026-12-07 the outcome was posted as a **page comment** on every run
+   (no @mention since 2026-10-03, when bot mentions were losing 18 of 45
+   comments).
 8. **Return** — `{ pageId, enriched, source, emailPath }` (plus `emailSource`
    when the address came from a different source than the profile,
    `linkedinViaApollo` on a handoff, `linkedinWritten`), plus
-   `unverifiedEmail` and `identity` on a Path U run, and `reasons` on a skip.
+   `unverifiedEmail` and `identity` on a Path U run, `reasons` on a skip,
+   `iconError` when a photo could not be stored or attached, and `notesError`
+   when Notion refused the `Enrichment Notes` property.
    An echo run returns `{ skipped: "own-write-echo", pageId }`.
 
 ## Workflow
@@ -151,7 +151,7 @@ flowchart TD
     P -- yes --> PS(["Log and skip<br/>(no error raised)"])
     P -- no --> B["Extract contact page<br/>(name falls back to page title;<br/>domain falls back to email host)"]
     B --> EC{"Echo of our own write?<br/>not a button press, last edit by<br/>our Notion bot within 5 min<br/>of Last Enriched"}
-    EC -- yes --> ECS(["Log and skip<br/>(no lookup, no comment)"])
+    EC -- yes --> ECS(["Log and skip<br/>(no lookup, no write)"])
     EC -- no --> L{"LinkedIn URL set?"}
     L -- yes --> H["HarvestAPI find_profile<br/>(sync, findEmail on;<br/>one retry on the 30s timeout)"]
     H -- "profile + deliverable,<br/>valid email" --> E
@@ -161,7 +161,7 @@ flowchart TD
     AP["Apollo people/match<br/>(email, LinkedIn URL,<br/>rendered name, domain)"]
     AP -- "no match / error / skipped" --> D{"HarvestAPI profile?"}
     D -- yes --> E
-    D -- no --> DX(["Comment the reasons, return"])
+    D -- no --> DX(["PATCH Enrichment Notes<br/>with the reasons, return"])
     AP -- "match" --> CO{"Apollo match corroborated?<br/>shared address · LinkedIn slug ·<br/>known company domain"}
     CO -- "no" --> STRIP["Drop its LinkedIn URL + photo;<br/>its address → Path U"]
     STRIP --> E
@@ -171,7 +171,7 @@ flowchart TD
     H2 -- "profile (its address,<br/>else Apollo's)" --> E
     H2 -- "no profile / error" --> E
     E{"Enriched email corroborated?<br/>shared address · contact's LinkedIn ·<br/>known company domain ·<br/>HarvestAPI on the contact's own URL ·<br/>handoff vouched by Apollo's match"}
-    E -- "no (Path U)" --> U["Write NO email anywhere —<br/>no Primary, no Secondary, no Table row.<br/>Other properties still update;<br/>address named in the comment"]
+    E -- "no (Path U)" --> U["Write NO email anywhere —<br/>no Primary, no Secondary, no Table row.<br/>Other properties still update;<br/>address named in the notes"]
     E -- "yes" --> EP{"Enriched email vs existing<br/>Primary Email?"}
     EP -- "same or no prior email (Path D)" --> F["Set Primary Email<br/>to enriched email"]
     EP -- "different, and Primary is freemail<br/>while enriched is corporate<br/>(Path G-promote)" --> GP["Enriched work address → Primary,<br/>personal address → Secondary"]
@@ -182,10 +182,10 @@ flowchart TD
     U --> LW
     LW["Write Linkedin only if the<br/>profile slug changed"] --> J
     J{"Profile photo?<br/>(placeholder filtered)"}
-    J -- yes --> IC["Path C: import into Notion<br/>(file_uploads external_url),<br/>set as page icon + cover"]
+    J -- yes --> IC["Path C: import into Notion<br/>(file_uploads external_url<br/>+ status poll)"]
     J -- no --> JC
     IC --> JC
-    JC["Post outcome comment on the page<br/>(no @mention)"]
+    JC["One PATCH of the page:<br/>properties, Last Enriched,<br/>Enrichment Notes, icon + cover"]
     JC --> K(["Return pageId, enriched, source, emailPath, iconUpdated"])
 ```
 
@@ -248,7 +248,7 @@ is edited, and this workflow writes `Linkedin`, so its own write can fire it
 again. **That was already happening before Apollo:** a person pasting
 `linkedin.com/in/x` got HarvestAPI's `https://www.linkedin.com/in/x` written
 back, the automation fired, and a second full run (a second HarvestAPI lookup,
-a second outcome comment) followed seconds later — 12 contacts between
+a second outcome comment, as it was then) followed seconds later — 12 contacts between
 2026-10-24 and 2026-11-02. The handoff would make it the normal case, since it
 writes a URL onto a contact that had none.
 
@@ -263,15 +263,18 @@ Two layers:
      property automation does not, so an explicit request is never skipped;
    - `data.last_edited_time` is 0–5 minutes after `Last Enriched` (both in
      the payload; minute precision, one minute of slack);
-   - `data.last_edited_by` is this Notion connection's own bot — `GET
-     /v1/users/me`, read only when the first two hold (`142d872b-…`, the
-     "Zapier" bot, on 2026-11-03).
+   - `data.last_edited_by` is this Notion connection's own bot,
+     `NOTION_BOT_USER_ID` = `142d872b-594c-81a3-971a-00274ec71b63` (the
+     "Zapier" bot). It was read from `GET /v1/users/me` until 2026-12-07,
+     an `sdk.fetch` costing a task on about a third of runs; it is now
+     hardcoded, the same value
+     [`notion-comment-to-slack-thread`](../notion-comment-to-slack-thread/)
+     uses for the same `notion_wf` connection.
 
-   The echo returns `{ skipped: "own-write-echo" }` with a log line and no
-   comment. The run that wrote the URL already did everything the echo would
-   (the handoff runs in-run), so nothing is lost. A person correcting the URL
-   afterwards is the last editor, so their edit still runs. A failed
-   `users/me` read fails open: the run proceeds.
+   The echo returns `{ skipped: "own-write-echo" }` with a log line and makes
+   no call at all. The run that wrote the URL already did everything the echo
+   would (the handoff runs in-run), so nothing is lost. A person correcting
+   the URL afterwards is the last editor, so their edit still runs.
 
 What every observed echo looked like (2026-11-02, phoebekee): run 1 by a
 person at 02:23 with `…/in/phoebekee/`, run 2 at 02:24 with `last_edited_by` =
@@ -336,7 +339,8 @@ removed version with the same guards; the lessons that shaped it:
   as blank white space once the link expired — 210 of 962 contacts by the
   2026-08-12 audit. The fix was `POST /v1/file_uploads {mode:"external_url"}`
   → poll until `uploaded` → `PATCH /v1/pages/{id}` with `file_upload` for both
-  icon and cover (one upload backs both). `filename` is required in that mode.
+  icon and cover (one upload backs both; since 2026-12-07 that is the same
+  PATCH that writes the properties). `filename` is required in that mode.
   Re-verified 2026-10-07 with a HarvestAPI photo URL: imported as a 57 KB
   `image/jpeg`, `uploaded` within seconds.
 - **The durable cannot download the bytes itself.** A bare `fetch` fails for
@@ -352,26 +356,54 @@ removed version with the same guards; the lessons that shaped it:
   (reject SVG or anything under 1 KB via the upload's `content_type` /
   `content_length`).
 - **Never fail the run over a photo.** Catch the import inside the step and
-  report it in the outcome comment; leave only the Notion PATCH to throw.
+  report it in the notes. If Notion then rejects the upload in the page PATCH,
+  the PATCH is sent again without icon and cover so the properties still land.
+- **Keep the status poll.** It is what reads the imported file's type and
+  size, which is how the silhouette is caught; dropping it to save a task
+  would bring blank icons back.
 - **Every enrichment overwrites the icon and cover** when a real photo comes
   back, replacing the Contacts default-template icon and any existing cover
   (an older photo, a Clay banner). Contacts whose icon or cover is one of the
   210 expired `external` links from the 2026-08-12
   audit are repaired the next time they are enriched with a LinkedIn URL.
 
-## The outcome comment retries transient failures
+## One PATCH per run (2026-12-07)
 
-The comment is the **last Notion call of every run**. When the Contacts
-automation enriches new pages in a batch, several runs fire within a second
-and the comment is the call most exposed to `429 rate_limited`, `409
-conflict_error` and the odd 5xx. Until 2026-09-03 any failure was logged and
-swallowed — two bursts on 2026-09-02 lost 3 of 4 and 3 of 5 comments with green
-runs. Now a **transient** status (408, 409, 429, 5xx) or network error
-**throws**, so the durable's step retry (5 attempts, ~155 s of backoff) posts it
-again; the record updates are memoised steps, so only the comment re-posts. A
-**definite** rejection (400, 403 missing *Insert comments*, 404) returns
-`posted: false` and the run output carries `commentPosted: false` with
-`commentError`.
+Every run that reaches the write makes exactly **one** Notion write, to cut
+Zapier tasks (each `sdk.fetch` and `runAction` is one). Before, an enriched run
+made three: the `update_database_item` action, a separate icon/cover PATCH,
+and an outcome comment; a skipped run made one (the comment). Now the photo is
+uploaded first, then one `PATCH /v1/pages/{id}` (Notion API `2026-12-01`)
+carries properties, `Last Enriched`, `Enrichment Notes`, icon and cover.
+
+- **`Enrichment Notes`** (rich text) replaces the outcome comment. It is a
+  **hand-added** property on Contacts, not managed by any code, and holds only
+  the latest run's note, prefixed with its date.
+- **Archived page** — Notion answers `400 … archived`; the run ends with
+  `emailPath: "page-archived"` and no retry (the page was trashed between the
+  webhook and the write). The photo upload, which now runs before the write,
+  is then wasted: two tasks on a rare race.
+- **Transient** (408, 409, 429, 5xx) or a network error **throws**, so the
+  durable's step retry (5 attempts, ~155 s) sends the PATCH again. Replaying it
+  is harmless: it only sets values. This is the lesson of 2026-09-02, when
+  swallowed `429`s in batch runs lost 3 of 4 and 3 of 5 outcome comments.
+- **A 400 naming the icon upload or `Enrichment Notes`** is retried once
+  without that part (`iconError` / `notesError` in the output), so neither can
+  cost the contact its property updates. Any other 400 fails the run red.
+
+### Task cost
+
+Runs: 16 in the week to 2026-12-07 (BigQuery `run_task_estimate`), so roughly
+60–100 a month. Echo runs and empty pings cost **0** (both skip before any
+call; the echo check used to cost a `users/me` read).
+
+| Path | Calls | Tasks |
+|---|---|---|
+| Skipped (no source found anything) | Apollo match, notes PATCH | 2 (3 with a HarvestAPI lookup) |
+| Enriched, no photo | HarvestAPI and/or Apollo, PATCH | 2–3 |
+| Enriched with photo | lookups, upload, status poll, PATCH | 4–6 (was 5–8) |
+
+Each HarvestAPI timeout retry adds one; Zapier Table reads and writes are free.
 
 ## Identity corroboration
 
@@ -404,7 +436,7 @@ something the CRM already knows. Any one of these clears it:
 | **LinkedIn** | the returned profile URL and the contact's reduce to the same `/in/<slug>` |
 | **Company domain** | the enriched address's host, or the record's employer domain, equals the `Domain` the CRM already holds |
 | **Keyed lookup** | **HarvestAPI** looked up the contact's **own** LinkedIn URL, so the record returned is this contact (the backstop for a renamed slug) |
-| **Vouched handoff** | HarvestAPI looked up a URL Apollo found, and Apollo's match cleared one of the rows above; the comment names which |
+| **Vouched handoff** | HarvestAPI looked up a URL Apollo found, and Apollo's match cleared one of the rows above; the notes name which |
 
 **Apollo gets no exemption** — it was the source behind the Grace Tang
 collision, so its match must show evidence in its own record. The address is
@@ -425,11 +457,11 @@ for the stranger forever after.
 and no LinkedIn URL whom Apollo matched genuinely by that personal address.
 Apollo is called with `reveal_personal_emails: false`, so the address we sent
 usually is not echoed back and the match reads as uncorroborated. That costs an
-enrichment — visibly, in the comment — rather than silently writing a
+enrichment — visibly, in the notes — rather than silently writing a
 stranger's identity.
 
 An uncorroborated address goes nowhere — not Primary, not Secondary, not the
-Table (**Path U**) — and is named in the outcome comment for a person to judge.
+Table (**Path U**) — and is named in the Enrichment Notes for a person to judge.
 Title, city, country and bio are still written: those carry no identity downstream.
 
 ### Side effect on `emailPath`
@@ -446,8 +478,8 @@ Which slot an enriched address lands in depends on what the contact already has 
 
 | Existing `Primary Email` | Enriched address | Result | Path |
 |---|---|---|---|
-| — | not verified (Apollo `unverified` / `extrapolated` / …, HarvestAPI not `deliverable`+`valid`) | **nothing written; comment names the address and status** | — |
-| — | **uncorroborated** | **nothing written; comment names the address** | **U** |
+| — | not verified (Apollo `unverified` / `extrapolated` / …, HarvestAPI not `deliverable`+`valid`) | **nothing written; notes name the address and status** | — |
+| — | **uncorroborated** | **nothing written; notes name the address** | **U** |
 | empty, or the same address (**compared case-insensitively**) | corporate or consumer | enriched → Primary | D |
 | **freemail** (`gmail.com`, `hotmail.co.uk`, `outlook.*`, `yahoo.*`, `icloud.com`, …) | **corporate** | **enriched → Primary, personal → Secondary** | **G-promote** |
 | already corporate | corporate | Primary untouched, enriched → Secondary | G |
@@ -491,12 +523,12 @@ stale, which is harmless — lookups match on `Email` only.
 > *client* workspace and the write-back fails with `Could not find data_source …
 > shared with your integration "Zapier"`. See the root `CLAUDE.md`.
 >
-> Rebinding `notion_wf` changes the bot that writes the page, which is fine:
-> the loop guard reads the bot id live from `GET /v1/users/me` rather than
-> hardcoding it.
+> Rebinding `notion_wf` to another integration changes the bot that writes the
+> page: update `NOTION_BOT_USER_ID` in `workflow.ts` at the same time, or the
+> loop guard stops recognising (and skipping) the echo of its own writes.
 
-The Notion connection must have the **Insert comments** capability enabled so
-the workflow can post outcome comments on the triggering page.
+The Notion connection needs only update-content access to Contacts; since
+2026-12-07 it no longer posts comments.
 
 **HarvestAPI action surface** (`list-actions App242893CLIAPI`): `search
 find_profile` (inputs `url`, `findEmail`, `skipSmtp`; booleans as the strings
@@ -580,9 +612,10 @@ logging the change in the run summary.
 - **Page icon and cover, uploaded** — the sub-Zap's Path C icon/cover update
   was carried over, removed on 2026-09-18 when no photo source remained, and
   restored on 2026-10-07, uploaded to Notion rather than linked.
-- **Outcome comment** — after every run, a brief comment on the triggering page
-  (no @mention since 2026-10-03). Transient Notion failures are
-  retried, not swallowed.
+- **Outcome in a property** — after every run, a brief note in the page's
+  `Enrichment Notes` property, written in the same PATCH as the properties
+  (a page comment until 2026-12-07). Transient Notion failures are retried,
+  not swallowed.
 - **Loop guard** — the workflow recognises the echo of its own `Linkedin`
   write and skips it (2026-11-03).
 

@@ -123,7 +123,7 @@ check("an address title is still no name", [addr.firstName, addr.lastName], ["",
 // Row shapes trimmed from live responses (HarvestAPI find_profile 2026-10-07,
 // Apollo people/match 2026-11-03).
 const BOT = "142d872b-594c-81a3-971a-00274ec71b63";
-function fakeSdk(log, { harvest, harvestByUrl, harvestErrors = [], apollo, apolloStatus = 200, upload, botId = BOT } = {}) {
+function fakeSdk(log, { harvest, harvestByUrl, harvestErrors = [], apollo, apolloStatus = 200, upload, patchResponses = [] } = {}) {
   const pendingHarvestErrors = [...harvestErrors];
   sdkStub.runAction = async ({ actionKey, inputs }) => {
     log.push({ actionKey, inputs });
@@ -133,11 +133,12 @@ function fakeSdk(log, { harvest, harvestByUrl, harvestErrors = [], apollo, apoll
       if (row === undefined) throw new Error("unexpected action find_profile");
       return { data: row ? [row] : [] };
     }
-    if (actionKey === "update_database_item") return { data: [{ id: inputs.page }] };
     throw new Error(`unexpected action ${actionKey}`);
   };
   // Notion: file_uploads (create + poll) answer with `upload` (default: a
-  // real 8 KB JPEG), users/me with the bot; Apollo with `apollo` as `person`.
+  // real 8 KB JPEG); page PATCHes take `patchResponses` in order, then 200;
+  // Apollo answers with `apollo` as `person`.
+  const pendingPatches = [...patchResponses];
   const up = { id: "up-1", status: "uploaded", content_type: "image/jpeg", content_length: 8000, ...upload };
   sdkStub.fetch = async (url, init) => {
     log.push({ fetch: url, method: init?.method, body: init?.body });
@@ -146,7 +147,11 @@ function fakeSdk(log, { harvest, harvestByUrl, harvestErrors = [], apollo, apoll
       const body = JSON.stringify({ person: apollo });
       return { ok: apolloStatus < 300, status: apolloStatus, text: async () => (apolloStatus < 300 ? body : '{"error":"insufficient credits"}') };
     }
-    const json = /\/file_uploads/.test(url) ? up : /\/users\/me$/.test(url) ? { id: botId, type: "bot" } : {};
+    if (init?.method === "PATCH" && pendingPatches.length) {
+      const { status, text } = pendingPatches.shift();
+      return { ok: false, status, text: async () => text, json: async () => ({}), headers: new Map() };
+    }
+    const json = /\/file_uploads/.test(url) ? up : {};
     return { ok: true, status: 200, text: async () => "", json: async () => json, headers: new Map() };
   };
   sdkStub.listTableRecords = async () => ({ data: [] });
@@ -192,14 +197,34 @@ const apolloPerson = (over = {}) => ({
   ...over,
 });
 const withLi = (over = {}, data = {}, source) => payload({ Linkedin: { type: "url", url: LI }, ...over }, data, source);
-const updateOf = (log) => log.find((e) => e.actionKey === "update_database_item")?.inputs ?? {};
-const commentOf = (log) => JSON.parse(log.find((e) => /\/comments$/.test(e.fetch ?? ""))?.body ?? "{}").rich_text?.[0]?.text?.content ?? "";
+const pagePatches = (log) => log.filter((x) => x.method === "PATCH" && /\/pages\//.test(x.fetch ?? ""));
+const patchOf = (log) => {
+  const all = pagePatches(log);
+  return all.length ? JSON.parse(all[all.length - 1].body) : null;
+};
+// The last page PATCH's properties, flattened to `properties|||Name|||type`
+// keys holding plain values. A property left out of the PATCH is undefined.
+const updateOf = (log) => {
+  const out = {};
+  for (const [name, v] of Object.entries(patchOf(log)?.properties ?? {})) {
+    const type = Object.keys(v)[0];
+    const val = v[type];
+    out[`properties|||${name}|||${type}`] =
+      type === "title" || type === "rich_text" ? val.map((t) => t.text.content).join("")
+      : type === "select" ? val.name
+      : type === "multi_select" ? val.map((o) => o.name)
+      : type === "date" ? val.start
+      : val;
+  }
+  return out;
+};
+const notesOf = (log) => updateOf(log)["properties|||Enrichment Notes|||rich_text"] ?? "";
 const apolloBodyOf = (log) => JSON.parse(log.find((e) => /api\.apollo\.io/.test(e.fetch ?? ""))?.body ?? "null");
 const calledApollo = (log) => log.some((e) => /api\.apollo\.io/.test(e.fetch ?? ""));
 const harvestUrls = (log) => log.filter((e) => e.actionKey === "find_profile").map((e) => e.inputs.url);
 const iconPatchOf = (log) => {
-  const e = log.find((x) => x.method === "PATCH" && /\/pages\//.test(x.fetch ?? ""));
-  return e ? JSON.parse(e.body) : null;
+  const b = patchOf(log);
+  return b?.icon ? { icon: b.icon, cover: b.cover } : null;
 };
 const PHOTO = "https://media.licdn.com/dms/image/v2/abc/profile-displayphoto-shrink_800_800/0/1?e=1793232000&v=beta&t=x";
 
@@ -218,13 +243,13 @@ const PHOTO = "https://media.licdn.com/dms/image/v2/abc/profile-displayphoto-shr
     updateOf(log)["properties|||Bio|||rich_text"],
   ], ["Head of Ops", "Taipei", "Taiwan", "Builds things."]);
   check("the CRM's own name is kept over LinkedIn's display name", updateOf(log)["properties|||Last Name|||rich_text"], "SY Peng (彭思瑀)");
-  check("the same profile URL is not rewritten (no automation echo)", updateOf(log)["properties|||Linkedin|||url"], "");
+  check("the same profile URL is not rewritten (no automation echo)", updateOf(log)["properties|||Linkedin|||url"], undefined);
   check("…and the email is indexed in the Table", log.find((e) => e.table)?.table[0].data.Email, "alice.peng@moxa.com");
-  check("the comment names HarvestAPI", /enriched via HarvestAPI and updated/.test(commentOf(log)), true);
+  check("the comment names HarvestAPI", /enriched via HarvestAPI and updated/.test(notesOf(log)), true);
 }
 {
   const { log } = await run(payload({ Linkedin: { type: "url", url: "linkedin.com/in/alice-peng/" } }), { harvest: harvestRow() });
-  check("a differently-spelled URL for the same slug is left alone", updateOf(log)["properties|||Linkedin|||url"], "");
+  check("a differently-spelled URL for the same slug is left alone", updateOf(log)["properties|||Linkedin|||url"], undefined);
 }
 {
   const { log } = await run(withLi(), { harvest: harvestRow({ linkedinUrl: "https://www.linkedin.com/in/alice-peng-renamed" }) });
@@ -242,7 +267,7 @@ const PHOTO = "https://media.licdn.com/dms/image/v2/abc/profile-displayphoto-shr
   check("…its address is written", updateOf(log)["properties|||Primary Email|||email"], "a.peng@moxa.com");
   check("…HarvestAPI's profile fields are kept", updateOf(log)["properties|||Job Title|||rich_text"], "Head of Ops");
   check("…and both sources are reported", [out.source, out.emailSource], ["harvestapi", "apollo"]);
-  check("…in the comment too", /via HarvestAPI \(email via Apollo\)/.test(commentOf(log)), true);
+  check("…in the comment too", /via HarvestAPI \(email via Apollo\)/.test(notesOf(log)), true);
 }
 {
   // Apollo's address merged into a HarvestAPI profile is judged on Apollo's
@@ -259,24 +284,24 @@ const PHOTO = "https://media.licdn.com/dms/image/v2/abc/profile-displayphoto-shr
   const { out, log } = await run(withLi(), { harvest: harvestRow({ emails: [{ email: "alice.peng@moxa.com", deliverable: false, status: "invalid" }] }), apollo: null });
   check("an unverified HarvestAPI email is not written", updateOf(log)["properties|||Primary Email|||email"], undefined);
   check("…the profile still is", [out.enriched, out.source], [true, "harvestapi"]);
-  check("…and the comment names the address", /HarvestAPI: found alice\.peng@moxa\.com but could not verify it/.test(commentOf(log)), true);
+  check("…and the comment names the address", /HarvestAPI: found alice\.peng@moxa\.com but could not verify it/.test(notesOf(log)), true);
 }
 {
   const { out, log } = await run(withLi(), { harvest: null, apollo: apolloPerson({ linkedin_url: "http://www.linkedin.com/in/someone-else" }) });
   check("no HarvestAPI profile → Apollo does the work", out.source, "apollo");
-  check("…and the comment says why", /HarvestAPI: no profile found/.test(commentOf(log)), true);
-  check("an Apollo URL never replaces the contact's own", updateOf(log)["properties|||Linkedin|||url"], "");
+  check("…and the comment says why", /HarvestAPI: no profile found/.test(notesOf(log)), true);
+  check("an Apollo URL never replaces the contact's own", updateOf(log)["properties|||Linkedin|||url"], undefined);
   check("…and is not handed back to HarvestAPI", harvestUrls(log), [LI]);
 }
 {
   const { out, log } = await run(payload(), { apollo: apolloPerson({ email_status: "unverified" }) });
   check("an unverified Apollo address is not written", updateOf(log)["properties|||Primary Email|||email"], undefined);
-  check("…the comment names it and its status", /Apollo: found a\.peng@moxa\.com but its status is unverified/.test(commentOf(log)), true);
+  check("…the comment names it and its status", /Apollo: found a\.peng@moxa\.com but its status is unverified/.test(notesOf(log)), true);
   check("…the rest of the match still is", out.source, "apollo");
 }
 {
   const { out, log } = await run(payload(), { apollo: apolloPerson({ email: "email_not_unlocked@moxa.com" }) });
-  check("Apollo's locked-email placeholder is no address", [updateOf(log)["properties|||Primary Email|||email"], /email_not_unlocked/.test(commentOf(log))], [undefined, false]);
+  check("Apollo's locked-email placeholder is no address", [updateOf(log)["properties|||Primary Email|||email"], /email_not_unlocked/.test(notesOf(log))], [undefined, false]);
   check("…the match is still used", out.source, "apollo");
 }
 {
@@ -306,7 +331,7 @@ const APOLLO_LI = "http://www.linkedin.com/in/alice-peng";
   check("…vouched for by Apollo's corroborated match", out.unverifiedEmail, undefined);
   check("…the LinkedIn URL is written (HarvestAPI's spelling)", updateOf(log)["properties|||Linkedin|||url"], LI);
   check("…and the photo becomes the icon", out.iconUpdated, true);
-  check("…the comment names the handoff", /via HarvestAPI \(LinkedIn profile found by Apollo\) and updated: primary email, LinkedIn URL/.test(commentOf(log)), true);
+  check("…the comment names the handoff", /via HarvestAPI \(LinkedIn profile found by Apollo\) and updated: primary email, LinkedIn URL/.test(notesOf(log)), true);
 }
 {
   const { out, log } = await run(payload(), {
@@ -331,10 +356,10 @@ const APOLLO_LI = "http://www.linkedin.com/in/alice-peng";
     apollo: apolloPerson({ first_name: "Grace", last_name: "Tang", email: "grace@leaps.sg", linkedin_url: "http://www.linkedin.com/in/gracetang", photo_url: PHOTO, organization: { primary_domain: "leaps.sg" } }),
   });
   check("uncorroborated Apollo match → no handoff", harvestUrls(log), []);
-  check("…its URL is not written", updateOf(log)["properties|||Linkedin|||url"], "");
+  check("…its URL is not written", updateOf(log)["properties|||Linkedin|||url"], undefined);
   check("…its photo is not used", [out.iconUpdated, log.some((e) => /file_uploads/.test(e.fetch ?? ""))], [false, false]);
   check("…its address goes to Path U", [out.emailPath, out.unverifiedEmail], ["unverified-email", "grace@leaps.sg"]);
-  check("…and the comment says so", /Email grace@leaps\.sg NOT written/.test(commentOf(log)), true);
+  check("…and the comment says so", /Email grace@leaps\.sg NOT written/.test(notesOf(log)), true);
 }
 
 // --- Selects ---------------------------------------------------------------------
@@ -370,7 +395,7 @@ const APOLLO_LI = "http://www.linkedin.com/in/alice-peng";
     icon: { type: "file_upload", file_upload: { id: "up-1" } },
     cover: { type: "file_upload", file_upload: { id: "up-1" } },
   });
-  check("…reported in output and comment", [out.iconUpdated, /profile icon and cover/.test(commentOf(log))], [true, true]);
+  check("…reported in output and notes", [out.iconUpdated, /profile icon and cover/.test(notesOf(log))], [true, true]);
 }
 {
   const { out, log } = await run(withLi(), {
@@ -389,7 +414,7 @@ const APOLLO_LI = "http://www.linkedin.com/in/alice-peng";
 {
   const { out, log } = await run(withLi(), { harvest: harvestRow({ photo: PHOTO }), upload: { status: "failed" } });
   check("a failed import does not fail the run", [out.enriched, out.iconUpdated], [true, false]);
-  check("…and is named in the comment", /Profile photo not stored: Notion could not import the photo/.test(commentOf(log)), true);
+  check("…and is named in the notes", /Profile photo not stored: Notion could not import the photo/.test(notesOf(log)), true);
 }
 {
   const { out } = await run(payload(), { apollo: apolloPerson({ photo_url: PHOTO }), harvestByUrl: {} });
@@ -432,10 +457,14 @@ check("the echo shape is a candidate", isOwnWriteEchoCandidate(extractContactDat
 {
   const { out, log } = await run(echo(), { harvest: harvestRow(), apollo: apolloPerson() });
   check("our own write's echo is skipped", out, { skipped: "own-write-echo", pageId: PAGE });
-  check("…before any enrichment call or comment", log.map((e) => e.actionKey ?? e.fetch), ["https://api.notion.com/v1/users/me"]);
+  check("…before any call at all (the bot id is hardcoded)", log, []);
 }
 {
-  const { out } = await run(echo(), { harvest: harvestRow(), botId: "some-other-bot" });
+  const other = withLi(
+    { "Last Enriched": { type: "date", date: { start: "2026-11-02T02:24:00.000+00:00" } } },
+    { last_edited_by: { object: "user", id: "some-other-bot" }, last_edited_time: "2026-11-02T02:24:00.000Z" },
+  );
+  const { out } = await run(other, { harvest: harvestRow() });
   check("another integration's edit is not our echo", out.enriched, true);
 }
 {
@@ -455,6 +484,66 @@ check("the echo shape is a candidate", isOwnWriteEchoCandidate(extractContactDat
   const { out } = await run(person, { harvest: harvestRow() });
   check("a person correcting the URL right after enrichment still runs", out.enriched, true);
   check("never enriched → not a candidate", isOwnWriteEchoCandidate(extractContactData(payload())), false);
+}
+
+// --- One PATCH per run: properties, notes, icon and cover (2026-12-07) -----------------
+const notionWrites = (log) => log.filter((e) =>
+  e.actionKey === "update_database_item" || /\/comments$/.test(e.fetch ?? "") || (e.method === "PATCH" && /\/pages\//.test(e.fetch ?? "")));
+{
+  const { out, log } = await run(withLi(), { harvest: harvestRow({ photo: PHOTO }) });
+  check("an enriched run with a photo makes exactly one Notion write", notionWrites(log).length, 1);
+  check("…which carries the properties, Last Enriched and the notes", [
+    updateOf(log)["properties|||Job Title|||rich_text"],
+    /^\d{4}-\d{2}-\d{2}T/.test(updateOf(log)["properties|||Last Enriched|||date"] ?? ""),
+    /^\d{4}-\d{2}-\d{2}: Contact enriched via HarvestAPI/.test(notesOf(log)),
+  ], ["Head of Ops", true, true]);
+  check("…and the photo is uploaded before it", log.findIndex((e) => /file_uploads$/.test(e.fetch ?? "")) < log.indexOf(pagePatches(log)[0]), true);
+  check("…no comment, no update action", log.some((e) => /\/comments$/.test(e.fetch ?? "") || e.actionKey === "update_database_item"), false);
+  check("…empty values are left out, never cleared", ["Primary Phone", "Twitter", "Secondary Email"].map((p) => Object.keys(patchOf(log).properties).includes(p)), [false, false, false]);
+  check("…output reports the notes as written", out.notesError, undefined);
+}
+{
+  const { out, log } = await run(payload({
+    Name: { type: "title", title: [{ plain_text: "alice@gmail.com" }] },
+    Domain: { type: "rollup", rollup: { type: "array", array: [] } },
+  }), {});
+  check("a skipped run writes only the notes", Object.keys(patchOf(log).properties), ["Enrichment Notes"]);
+  check("…saying why", /Enrichment skipped — /.test(notesOf(log)), true);
+  check("…with no icon and one write", [patchOf(log).icon, notionWrites(log).length, out.enriched], [undefined, 1, false]);
+}
+{
+  const { out, log } = await run(withLi(), {
+    harvest: harvestRow({ photo: PHOTO }),
+    patchResponses: [{ status: 400, text: '{"object":"error","status":400,"code":"validation_error","message":"Enrichment Notes is not a property that exists."}' }],
+  });
+  check("a missing Enrichment Notes property is retried without it", [pagePatches(log).length, "properties|||Enrichment Notes|||rich_text" in updateOf(log)], [2, false]);
+  check("…keeping the other properties and the icon", [updateOf(log)["properties|||Job Title|||rich_text"], Boolean(iconPatchOf(log)), out.iconUpdated], ["Head of Ops", true, true]);
+  check("…and the reason is in the output", /not a property that exists/.test(out.notesError ?? ""), true);
+}
+{
+  const { out, log } = await run(withLi(), {
+    harvest: harvestRow({ photo: PHOTO }),
+    patchResponses: [{ status: 400, text: '{"code":"validation_error","message":"body.icon.file_upload.id should be a valid uuid"}' }],
+  });
+  check("a rejected icon upload is retried without the icon", [pagePatches(log).length, iconPatchOf(log)], [2, null]);
+  check("…the properties still land, and it is reported", [updateOf(log)["properties|||Job Title|||rich_text"], out.iconUpdated, /rejected the stored photo/.test(out.iconError ?? "")], ["Head of Ops", false, true]);
+}
+{
+  const { out, log } = await run(withLi(), {
+    harvest: harvestRow(),
+    patchResponses: [{ status: 400, text: '{"code":"validation_error","message":"Can\'t edit block that is archived. You must unarchive the block before editing."}' }],
+  });
+  check("an archived page ends the run quietly", [out.emailPath, pagePatches(log).length], ["page-archived", 1]);
+  check("…and indexes no email", log.some((e) => e.table), false);
+}
+{
+  let threw = false;
+  try {
+    await run(withLi(), { harvest: harvestRow(), patchResponses: [{ status: 429, text: "rate_limited" }] });
+  } catch (err) {
+    threw = /transiently/.test(String(err));
+  }
+  check("a transient PATCH failure throws for the step retry", threw, true);
 }
 
 console.log(`\n${count - failures}/${count} passed`);

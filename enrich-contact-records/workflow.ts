@@ -6,7 +6,6 @@ const sdk = createZapierSdk();
 
 // --- Bindings --------------------------------------------------------------
 // Connection aliases are resolved at run/publish time via --connections.
-const NOTION_APP_KEY = "NotionCLIAPI";
 const NOTION_CONNECTION = "notion_wf";
 // Primary enrichment, used when the contact has a LinkedIn URL: HarvestAPI.
 // `find_profile` (a search) looks the profile up by its URL and answers
@@ -31,18 +30,22 @@ const APOLLO_CONNECTION = "apollo";
 const APOLLO_MATCH_URL = "https://api.apollo.io/api/v1/people/match";
 /** Apollo `email_status` values that may be written. Anything else
  *  (`unverified`, `extrapolated`, `likely to engage`, …) is named in the
- *  outcome comment and written nowhere. */
+ *  Enrichment Notes and written nowhere. */
 const APOLLO_WRITABLE_EMAIL_STATUSES = new Set(["verified"]);
 /** A trigger whose last edit was this workflow's own write, landing within
  *  this many minutes of the `Last Enriched` stamp it set, is that write's echo
  *  — see `isOwnWriteEcho`. */
 const ECHO_WINDOW_MINUTES = 5;
+/** Bot user of the notion_wf connection's integration — the editor of every
+ *  write this workflow makes. Hardcoded rather than read from GET /v1/users/me
+ *  (an sdk.fetch, so one Zapier task, on about a third of runs): the same
+ *  value notion-comment-to-slack-thread uses for the same connection
+ *  (02b73654…). If notion_wf is ever bound to another integration, update it;
+ *  until then a stale id only lets an echo run through, never skips a real one. */
+const NOTION_BOT_USER_ID = "142d872b-594c-81a3-971a-00274ec71b63";
 
 const NOTION_API = "https://api.notion.com/v1";
 const NOTION_VERSION = "2026-12-01";
-
-// Contacts data source (same as the original Zap).
-const CONTACTS_DS = "21991b07-11ac-81a6-a894-000be4a09a67";
 
 // Zapier Table indexing email -> Notion Contact page id (free ops, no
 // connection). The Luma guest workflows resolve contacts through this Table;
@@ -330,7 +333,7 @@ function extractContactData(raw: unknown): ContactData {
 // again. That was already happening before Apollo: a person pasting
 // `linkedin.com/in/x` got HarvestAPI's `https://www.linkedin.com/in/x` written
 // back, the automation fired, and a second full run (a second HarvestAPI
-// lookup, a second comment) followed seconds later — 12 contacts between
+// lookup, a second outcome note) followed seconds later — 12 contacts between
 // 2026-10-24 and 2026-11-02. Every echo run's payload has `last_edited_by` =
 // the Notion connection's own bot and `last_edited_time` within a minute of the
 // `Last Enriched` stamp the first run set.
@@ -338,8 +341,8 @@ function extractContactData(raw: unknown): ContactData {
 // So a run is the echo of our own write — and skipped — when all hold:
 //   * no person pressed a button for it (`source.user_id` absent);
 //   * the last edit landed 0–ECHO_WINDOW_MINUTES after `Last Enriched`;
-//   * the last editor is this connection's bot (`GET /v1/users/me`, read only
-//     when the first two hold, so an ordinary run makes no extra call).
+//   * the last editor is this connection's bot (`NOTION_BOT_USER_ID`,
+//     hardcoded since 2026-12-07; it used to be read from `GET /v1/users/me`).
 // A person editing the URL afterwards is the last editor, so their correction
 // still runs; so does a button press. The run that wrote the URL already did
 // everything the echo would (HarvestAPI included, in-run), so nothing is lost.
@@ -776,7 +779,7 @@ function normalizeDomain(value: string | null | undefined): string {
 // record it came from.
 //
 // An uncorroborated address is not written anywhere — not Primary, not
-// Secondary, not the Table — and is named in the outcome comment for a human to
+// Secondary, not the Table — and is named in the Enrichment Notes for a human to
 // judge. Title, city, country and bio are still written: those are visible on
 // the page and carry no identity downstream, and in the Grace case they were
 // in fact correct. An uncorroborated Apollo match's LinkedIn URL and photo are
@@ -785,7 +788,7 @@ function normalizeDomain(value: string | null | undefined): string {
 
 interface IdentityCorroboration {
   verified: boolean;
-  /** Which signal cleared it, or why nothing did. For the outcome comment. */
+  /** Which signal cleared it, or why nothing did. For the Enrichment Notes. */
   how: string;
 }
 
@@ -1011,18 +1014,22 @@ type DurableCtx = DurableContext;
 //   registration answer. A Primary already on a corporate domain is still
 //   treated as curated and never overwritten by an enrichment guess.
 
-async function updateContactRecord(
-  ctx: DurableCtx,
-  contact: ContactData,
-  enriched: EnrichedData,
-): Promise<{
+/** What `updateContactRecord` did, minus the notes it wrote. */
+interface ContactOutcome {
   emailPath: string;
   iconUpdated: boolean;
   iconError?: string;
   unverifiedEmail?: string;
   identity?: string;
   linkedinWritten: boolean;
-}> {
+}
+
+async function updateContactRecord(
+  ctx: DurableCtx,
+  contact: ContactData,
+  enriched: EnrichedData,
+  describe: (outcome: ContactOutcome) => string,
+): Promise<ContactOutcome & { notesError?: string }> {
   // An enriched name never replaces a part the contact already has — it only
   // fills a blank one (a contact titled with a bare email). A HarvestAPI name
   // is LinkedIn's display name, which people decorate ("Jane Doe, MBA", "Jane
@@ -1079,21 +1086,35 @@ async function updateContactRecord(
   const noPriorEmail = hasNewEmail && !hasExistingEmail;
   const differentEmail = hasNewEmail && hasExistingEmail && !sameEmail;
 
-  // Base property updates applied in all paths.
-  const updateInputs: Record<string, unknown> = {
-    datasource: CONTACTS_DS,
-    page: contact.pageId,
-    "properties|||Name|||title": fullName,
-    "properties|||Linkedin|||url": linkedinToWrite,
-    "properties|||Job Title|||rich_text": enriched.jobTitle,
-    "properties|||Primary Phone|||phone_number": "",
-    "properties|||First Name|||rich_text": firstName,
-    "properties|||Last Name|||rich_text": lastName,
-    "properties|||Bio|||rich_text": enriched.bio,
-    "properties|||Country|||select": selectOption(enriched.country),
-    "properties|||City|||select": selectOption(enriched.city),
-    "properties|||Twitter|||url": "",
-    use_zapier_datetime_fields: true,
+  // Notion property values for the one PATCH below. A property is only ever
+  // ADDED here when there is something to write: a key left out is left
+  // alone, which is what an empty value meant to the `update_database_item`
+  // action this replaced (2026-12-07). Nothing is ever cleared.
+  const properties: Record<string, unknown> = {};
+  const setText = (name: string, value: string) => {
+    if (value) properties[name] = { rich_text: richText(value) };
+  };
+  const setSelect = (name: string, value: string) => {
+    const option = selectOption(value);
+    if (option) properties[name] = { select: { name: option } };
+  };
+  if (fullName) properties["Name"] = { title: richText(fullName) };
+  if (linkedinToWrite) properties["Linkedin"] = { url: linkedinToWrite };
+  setText("Job Title", enriched.jobTitle);
+  setText("First Name", firstName);
+  setText("Last Name", lastName);
+  setText("Bio", enriched.bio);
+  setSelect("Country", enriched.country);
+  setSelect("City", enriched.city);
+  const setPrimary = (email: string) => {
+    properties["Primary Email"] = { email };
+  };
+  const setSecondaries = (emails: string[]) => {
+    if (emails.length) {
+      properties["Secondary Email"] = {
+        multi_select: emails.map((name) => ({ name })),
+      };
+    }
   };
 
   let emailPath: string;
@@ -1101,13 +1122,13 @@ async function updateContactRecord(
   if (unverifiedEmail) {
     // Path U: the source returned an address it cannot corroborate against this
     // contact. Write no email at all — neither slot, and no Table row — and let
-    // the outcome comment name the address so a person can judge it. Every other
-    // property still updates.
+    // the Enrichment Notes name the address so a person can judge it. Every
+    // other property still updates.
     emailPath = "unverified-email";
   } else if (sameEmail || noPriorEmail) {
     // Path D: set primary email to the enriched email; leave secondary untouched.
     emailPath = "same-or-no-prior";
-    updateInputs["properties|||Primary Email|||email"] = newEmail;
+    setPrimary(newEmail);
   } else if (
     differentEmail &&
     isFreemail(contact.primaryEmail) &&
@@ -1120,63 +1141,94 @@ async function updateContactRecord(
     // answer; before it existed, Path G left the personal address in Primary and
     // buried the work address in Secondary — inverted on ~26 contacts.
     emailPath = "promote-over-freemail";
-    updateInputs["properties|||Primary Email|||email"] = newEmail;
-    updateInputs["properties|||Secondary Email|||multi_select"] = dedupeAddresses([
-      ...contact.secondaryEmails,
-      contact.primaryEmail,
-    ]).filter((e) => !sameAddress(e, newEmail));
+    setPrimary(newEmail);
+    setSecondaries(
+      dedupeAddresses([...contact.secondaryEmails, contact.primaryEmail]).filter(
+        (e) => !sameAddress(e, newEmail),
+      ),
+    );
   } else if (differentEmail) {
     // Path G: the existing Primary is already on a corporate domain (or the
     // enriched address is itself a consumer mailbox), so treat the Primary as
-    // curated — keep it (pass empty = no change) and add the enriched address to
-    // the secondary email multi-select. An enriched address is only a guess and
-    // must never overwrite a deliberate corporate Primary.
+    // curated — keep it (left out of the PATCH = no change) and add the
+    // enriched address to the secondary email multi-select. An enriched
+    // address is only a guess and must never overwrite a deliberate corporate
+    // Primary.
     emailPath = "new-email";
-    updateInputs["properties|||Primary Email|||email"] = "";
     // Never let the Primary appear in its own Secondary list, and never list an
     // address twice. The filter also strips a redundant Primary that some
     // earlier run already wrote, so a contact heals itself on next enrichment.
-    updateInputs["properties|||Secondary Email|||multi_select"] = dedupeAddresses([
-      ...contact.secondaryEmails,
-      newEmail,
-    ]).filter((e) => !sameAddress(e, contact.primaryEmail));
+    setSecondaries(
+      dedupeAddresses([...contact.secondaryEmails, newEmail]).filter(
+        (e) => !sameAddress(e, contact.primaryEmail),
+      ),
+    );
   } else {
     // No new email from enrichment; just update the other fields.
     emailPath = "no-new-email";
   }
 
-  // --- Update the Notion contact record ---
-  // new Date() is non-deterministic, so the Last Enriched timestamp must be
-  // computed inside the step (GUARDED mode forbids it at workflow level).
-  // The target page may have been archived (deleted) between the webhook
-  // trigger and this step — a race that is not transient, so retrying won't
-  // help. Catch the archived error and skip gracefully instead of exhausting
-  // the step's retry budget (5 attempts, ~155s) and failing the whole run.
-  const updateResult = await ctx.step("update-contact-record", async () => {
-    try {
-      await sdk.runAction({
-        appKey: NOTION_APP_KEY,
-        actionType: "write",
-        actionKey: "update_database_item",
-        connection: NOTION_CONNECTION,
-        inputs: {
-          ...updateInputs,
-          "properties|||Last Enriched|||date__start": new Date().toISOString(),
-        },
-      });
-      return { archived: false };
-    } catch (err) {
-      const msg = String((err as Error)?.message ?? err);
-      if (/archived/i.test(msg)) {
-        console.log(`Contact page ${contact.pageId} is archived; skipping update.`);
-        return { archived: true };
+  // --- Store the profile photo (Path C) ---
+  //
+  // The photo is uploaded to Notion rather than linked. See "Profile photo
+  // storage" above: linking the source URL is what left 210 contacts rendering
+  // a blank icon and cover once the signed link expired. The one upload backs
+  // both, and is attached in the same PATCH as the properties (since
+  // 2026-12-07; a separate icon PATCH cost one more task per run).
+  //
+  // The import is caught inside the step, not outside it: a photo URL that is
+  // already dead or that Notion refuses to fetch is a fact about the source,
+  // not a transient failure, so retrying it just burns the retry budget and
+  // would eventually fail a run whose email and property updates are fine.
+  let uploadId: string | null = null;
+  let iconError: string | undefined;
+  if (enriched.profilePicUrl) {
+    const photo = await ctx.step("store-profile-photo", async () => {
+      try {
+        return { ok: true as const, uploadId: await storeProfilePhoto(enriched.profilePicUrl) };
+      } catch (err) {
+        if (err instanceof PlaceholderPhotoError) {
+          return { ok: false as const, placeholder: true as const, detail: err.message };
+        }
+        return { ok: false as const, error: String((err as Error)?.message ?? err) };
       }
-      throw err;
+    });
+    if (photo.ok) {
+      uploadId = photo.uploadId;
+    } else if ("placeholder" in photo) {
+      // Not a failure: the profile has no photo and said so with a picture of
+      // nobody. Logged so the run history shows it was seen.
+      console.log(`Placeholder photo skipped for ${contact.pageId}: ${photo.detail}`);
+    } else {
+      // Surfaced in the Enrichment Notes rather than swallowed — a photo that
+      // never stored is worth seeing on the page, just not worth failing over.
+      iconError = photo.error;
     }
+  }
+
+  const outcome: ContactOutcome = {
+    emailPath,
+    iconUpdated: Boolean(uploadId),
+    iconError,
+    unverifiedEmail: unverifiedEmail || undefined,
+    identity: unverifiedEmail ? identity.how : undefined,
+    linkedinWritten: Boolean(linkedinToWrite),
+  };
+
+  // --- One PATCH: properties, Last Enriched, Enrichment Notes, icon, cover ---
+  const write = await writeContactPage(ctx, contact.pageId, {
+    properties,
+    stampEnriched: true,
+    uploadId,
+    notes: describe(outcome),
   });
 
-  if (updateResult.archived) {
+  if (write.archived) {
     return { emailPath: "page-archived", iconUpdated: false, linkedinWritten: false };
+  }
+  if (write.iconError) {
+    outcome.iconUpdated = false;
+    outcome.iconError = write.iconError;
   }
 
   // --- Index the enriched email in the email -> page id Table ---
@@ -1226,89 +1278,129 @@ async function updateContactRecord(
     });
   }
 
-  // --- Update the page icon + cover from the profile photo (Path C) ---
-  //
-  // The photo is uploaded to Notion rather than linked. See "Profile photo
-  // storage" above: linking the source URL is what left 210 contacts rendering
-  // a blank icon and cover once the signed link expired. The one upload backs
-  // both.
-  let iconUpdated = false;
-  let iconError: string | undefined;
-  if (enriched.profilePicUrl) {
-    const outcome = await ctx.step("update-page-icon", async () => {
-      // The import is caught in here, not outside the step: a photo URL that
-      // is already dead or that Notion refuses to fetch is a fact about the
-      // source, not a transient failure, so retrying it just burns the retry
-      // budget and would eventually fail a run whose email and property
-      // updates all succeeded. A Notion PATCH failure below is genuinely worth
-      // retrying and is therefore left to throw.
-      let uploadId: string;
-      try {
-        uploadId = await storeProfilePhoto(enriched.profilePicUrl);
-      } catch (err) {
-        if (err instanceof PlaceholderPhotoError) {
-          return {
-            ok: false as const,
-            placeholder: true as const,
-            detail: err.message,
-          };
-        }
-        return {
-          ok: false as const,
-          error: String((err as Error)?.message ?? err),
-        };
-      }
+  return { ...outcome, notesError: write.notesError };
+}
 
-      const res = await sdk.fetch(`${NOTION_API}/pages/${contact.pageId}`, {
+// --- The contact page write ----------------------------------------------------
+//
+// Every run that gets this far ends in exactly ONE Notion PATCH of the
+// triggering page (since 2026-12-07). An enriched run sends its properties,
+// the Last Enriched stamp, the Enrichment Notes and, when a photo was stored,
+// the icon and cover. A skipped run sends only the notes. Before, an enriched
+// run made three Notion writes (the `update_database_item` action, an icon
+// PATCH and an outcome comment) and a skipped run one (the comment), each a
+// Zapier task.
+//
+// The notes REPLACE the outcome comment that every run used to post. The
+// property holds the latest run only; `Last Enriched` says when an enriched
+// run happened, and the notes carry their own date for skipped ones.
+//
+// Errors:
+//   * an archived (trashed) page answers 400 and cannot be helped by a retry,
+//     so the write reports `archived` and the run ends quietly — the page may
+//     have been deleted between the webhook and this step;
+//   * a transient status (429, 409, 408, 5xx) throws, so the step's retry
+//     sends the PATCH again. Replaying it lands in the same state: it only
+//     sets values, and attaching the same upload again is harmless;
+//   * a 400 that names the icon/cover upload, or the Enrichment Notes property
+//     (not yet added to Contacts, or renamed), is retried once without that
+//     part, so neither can cost the run its property updates. The reason is
+//     returned for the run output;
+//   * anything else throws and, after the step's retries, fails the run red.
+
+/** The rich-text property holding the latest run's outcome. Added to Contacts
+ *  by hand: a managed property would be read-only in the UI. */
+const NOTES_PROPERTY = "Enrichment Notes";
+
+/** Notion's per-segment rich_text limit. */
+const RICH_TEXT_MAX_CHARS = 2000;
+
+function richText(content: string): unknown[] {
+  return [{ type: "text", text: { content: content.slice(0, RICH_TEXT_MAX_CHARS) } }];
+}
+
+/** True when a PATCH failed because the page is archived (in the trash). */
+function isArchivedResponse(status: number, body: string): boolean {
+  return status === 400 && /archived|in.trash/i.test(body);
+}
+
+async function writeContactPage(
+  ctx: DurableCtx,
+  pageId: string,
+  opts: {
+    properties: Record<string, unknown>;
+    stampEnriched: boolean;
+    uploadId: string | null;
+    notes: string;
+  },
+): Promise<{ archived: boolean; iconError?: string; notesError?: string }> {
+  // The clock is read inside the step (GUARDED mode forbids `new Date()` in
+  // the workflow body), so a retry stamps its own time.
+  return await ctx.step("update-contact-page", async () => {
+    const now = new Date().toISOString();
+    const properties: Record<string, unknown> = { ...opts.properties };
+    if (opts.stampEnriched) properties["Last Enriched"] = { date: { start: now } };
+    properties[NOTES_PROPERTY] = { rich_text: richText(`${now.slice(0, 10)}: ${opts.notes}`) };
+    const body: Record<string, unknown> = { properties };
+    if (opts.uploadId) {
+      const file = { type: "file_upload", file_upload: { id: opts.uploadId } };
+      body.icon = file;
+      body.cover = file;
+    }
+
+    let iconError: string | undefined;
+    let notesError: string | undefined;
+    // Each fallback removes a part of the body, so this ends in at most three
+    // requests.
+    for (;;) {
+      const res = await sdk.fetch(`${NOTION_API}/pages/${pageId}`, {
         connection: NOTION_CONNECTION,
         method: "PATCH",
         headers: {
           "Notion-Version": NOTION_VERSION,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({
-          icon: { type: "file_upload", file_upload: { id: uploadId } },
-          cover: { type: "file_upload", file_upload: { id: uploadId } },
-        }),
+        body: JSON.stringify(body),
       });
-      if (!res.ok) {
+      if (res.ok) return { archived: false, iconError, notesError };
+
+      const text = await res.text();
+      if (isArchivedResponse(res.status, text)) {
+        console.log(`Contact page ${pageId} is archived; skipping update.`);
+        return { archived: true };
+      }
+      const detail = `${res.status}: ${text}`;
+      if (isTransientStatus(res.status)) {
+        const retryAfter = res.headers.get("retry-after");
         throw new Error(
-          `Notion icon update failed (${res.status}): ${await res.text()}`,
+          `Contact page PATCH failed transiently (${detail})` +
+            (retryAfter ? ` — Retry-After ${retryAfter}s` : ""),
         );
       }
-      return { ok: true as const };
-    });
-
-    if (outcome.ok) {
-      iconUpdated = true;
-    } else if ("placeholder" in outcome) {
-      // Not a failure: the profile has no photo and said so with a picture of
-      // nobody. Logged so the run history shows it was seen.
-      console.log(
-        `Placeholder photo skipped for ${contact.pageId}: ${outcome.detail}`,
-      );
-    } else {
-      // Surfaced in the outcome comment rather than swallowed — a photo that
-      // never stored is worth seeing on the page, just not worth failing over.
-      iconError = outcome.error;
+      if (res.status === 400 && body.icon && /file_upload|icon|cover/i.test(text)) {
+        console.log(`Icon/cover rejected for ${pageId}; writing without it (${detail})`);
+        delete body.icon;
+        delete body.cover;
+        iconError = `Notion rejected the stored photo (${detail})`;
+        continue;
+      }
+      if (res.status === 400 && properties[NOTES_PROPERTY] && text.includes(NOTES_PROPERTY)) {
+        console.log(`${NOTES_PROPERTY} rejected for ${pageId}; writing without it (${detail})`);
+        delete properties[NOTES_PROPERTY];
+        notesError = detail;
+        continue;
+      }
+      throw new Error(`Contact page PATCH failed (${detail})`);
     }
-  }
-
-  return {
-    emailPath,
-    iconUpdated,
-    iconError,
-    unverifiedEmail: unverifiedEmail || undefined,
-    identity: unverifiedEmail ? identity.how : undefined,
-    linkedinWritten: Boolean(linkedinToWrite),
-  };
+  });
 }
 
-// --- Add outcome comment to the triggering page ----------------------------
+// --- Enrichment Notes: the outcome of each run ------------------------------
 //
-// After every run (success or skip), posts a brief comment on the Notion
-// page that triggered the webhook. It mentions nobody: the payload's user ids
-// are often bots, and a bot mention makes Notion reject the whole comment.
+// Every run (success or skip) writes a one-paragraph outcome to the contact's
+// Enrichment Notes property, in the same PATCH as everything else (see "The
+// contact page write"). Until 2026-12-07 it was posted as a page comment, a
+// separate Notion call and so a separate Zapier task on every run.
 
 interface WorkflowResult {
   pageId: string;
@@ -1325,7 +1417,7 @@ interface WorkflowResult {
   linkedinWritten?: boolean;
   reason?: string;
   /** Failure notes, one entry per source that failed (in order). Kept as a
-   *  list so the outcome comment can show each on its own — joining them first
+   *  list so the Enrichment Notes can show each on its own — joining them first
    *  and truncating after is what once hid a fallback's "no result" behind a
    *  verbose primary-source error and made the fallback look like it never ran
    *  (TKT-811). */
@@ -1336,16 +1428,14 @@ interface WorkflowResult {
   /** Why the photo could not be stored, when it could not. */
   iconError?: string;
   /** An enriched address that was NOT written because it could not be tied to
-   *  this contact (Path U). Named in the outcome comment so a person can judge
+   *  this contact (Path U). Named in the Enrichment Notes so a person can judge
    *  it — the whole point of the guard is that this is visible, not silent. */
   unverifiedEmail?: string;
   /** Why `unverifiedEmail` failed corroboration. */
   identity?: string;
-  /** Whether the outcome comment reached the page. `false` means Notion
-   *  definitively rejected it (see `commentError`); a transient failure is
-   *  retried and, if it never clears, fails the run instead of hiding here. */
-  commentPosted?: boolean;
-  commentError?: string;
+  /** Set when Notion refused the Enrichment Notes property (most likely: it
+   *  does not exist on Contacts yet) and the page was written without it. */
+  notesError?: string;
 }
 
 /** HTTP statuses worth retrying: the request may well succeed a moment later,
@@ -1386,12 +1476,8 @@ function parseFailure(why: string): { source: string | null; brief: string } {
   return { source, brief: s || "unknown error" };
 }
 
-async function addOutcomeComment(
-  ctx: DurableCtx,
-  contact: ContactData,
-  result: WorkflowResult,
-): Promise<{ posted: boolean; error?: string }> {
-  // Build a brief summary of the outcome.
+/** The one-paragraph outcome written to Enrichment Notes. Pure. */
+function outcomeSummary(result: WorkflowResult): string {
   let summary: string;
   if (result.enriched) {
     const changes: string[] = [];
@@ -1437,63 +1523,7 @@ async function addOutcomeComment(
     });
     summary = `Enrichment skipped — ${parts.join("; ")}.`;
   }
-
-  // No @mention. It used to mention the payload's acting user, falling back to
-  // the page's last editor / creator — routinely Notion's system user or an
-  // integration bot when another integration's write fired the automation.
-  // Notion rejects the WHOLE comment for that (`400 Cannot mention bots`,
-  // `404 Could not find user`): 18 of 45 runs from 2026-09-22 to 10-02 left
-  // the contact with no outcome comment. Removed 2026-10-03.
-  const richText = [{ type: "text", text: { content: summary } }];
-
-  // Post it. This is the LAST Notion call of every run, so when several runs
-  // fire at once — the Contacts automation enriches new pages in batches of
-  // four or five — it is the call most exposed to Notion's transient answers:
-  // 429 rate_limited, 409 conflict_error, the odd 5xx. Until 2026-09-03 any
-  // non-OK response was logged and swallowed: the step "completed", the run
-  // finished green, and the page simply had no comment. Two bursts on
-  // 2026-09-02 lost 3 of 4 and 3 of 5 comments that way, while every
-  // single-run button trigger posted fine.
-  //
-  // A transient status now THROWS, so the durable's step retry (5 attempts,
-  // ~155s of backoff — comfortably past any Retry-After Notion sends) posts it
-  // again; a network error thrown by the fetch itself retries the same way,
-  // which is why there is no try/catch here. The record updates above are
-  // memoised steps, so a retry re-posts the comment and nothing else. If five
-  // attempts all fail, the run goes red — the repo's chosen alert channel —
-  // rather than pretending it succeeded.
-  //
-  // A definite rejection (400 malformed body, 403 missing the "Insert
-  // comments" capability, 404 page gone) cannot succeed on retry and is not
-  // worth failing an otherwise-good run over, so it returns `posted: false`
-  // with the reason, which the workflow carries into its output as
-  // `commentPosted`/`commentError` where the run history shows it.
-  return await ctx.step("add-outcome-comment", async () => {
-    const res = await sdk.fetch(`${NOTION_API}/comments`, {
-      connection: NOTION_CONNECTION,
-      method: "POST",
-      headers: {
-        "Notion-Version": NOTION_VERSION,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        parent: { page_id: contact.pageId },
-        rich_text: richText,
-      }),
-    });
-    if (res.ok) return { posted: true };
-
-    const detail = `${res.status}: ${await res.text()}`;
-    if (isTransientStatus(res.status)) {
-      const retryAfter = res.headers.get("retry-after");
-      throw new Error(
-        `Outcome comment POST failed transiently (${detail})` +
-          (retryAfter ? ` — Retry-After ${retryAfter}s` : ""),
-      );
-    }
-    console.log(`Failed to add outcome comment (${detail})`);
-    return { posted: false, error: detail };
-  });
+  return summary;
 }
 
 // --- HarvestAPI lookup ---------------------------------------------------------
@@ -1541,7 +1571,7 @@ async function findHarvestProfile(
         return { enriched: null as EnrichedData | null, unwritable: "", error: null as string | null };
       }
       const enriched = extractEnrichedFromHarvest(row);
-      // An address HarvestAPI returned but did not verify, for the comment.
+      // An address HarvestAPI returned but did not verify, for the notes.
       const unwritable = enriched.newEmail
         ? ""
         : (firstString(row?.email, row?.emails?.[0]?.email) ?? "");
@@ -1656,7 +1686,7 @@ async function enrichViaApollo(
   data.identity = identity;
   if (!identity.verified) {
     // A fuzzy match nothing ties to this contact: keep nothing that carries
-    // identity. The address goes to Path U and is named in the comment.
+    // identity. The address goes to Path U and is named in the notes.
     if (data.linkedinUrl) {
       reasons.push(`apollo match not corroborated (${identity.how}); its LinkedIn URL ${data.linkedinUrl} was not used`);
     }
@@ -1694,29 +1724,15 @@ const workflow = defineDurable(
 
     const contact = extractContactData(norm);
 
-    // The echo of this workflow's own write (see "Loop guard"). The bot id is
-    // read only when the payload already looks like an echo; a failed read
-    // returns "" and the run proceeds — a redundant run beats a missed one.
-    if (isOwnWriteEchoCandidate(contact)) {
-      const botId = await ctx.step("notion-bot-user", async () => {
-        try {
-          const res = await sdk.fetch(`${NOTION_API}/users/me`, {
-            connection: NOTION_CONNECTION,
-            method: "GET",
-            headers: { "Notion-Version": NOTION_VERSION },
-          });
-          if (!res.ok) return "";
-          return firstString((await res.json())?.id) ?? "";
-        } catch {
-          return "";
-        }
-      });
-      if (botId && botId === contact.lastEditedBy) {
-        console.log(
-          `Skipping ${contact.pageId}: triggered by this workflow's own write (last edit ${contact.lastEditedTime}, Last Enriched ${contact.lastEnriched}).`,
-        );
-        return { skipped: "own-write-echo", pageId: contact.pageId };
-      }
+    // The echo of this workflow's own write (see "Loop guard").
+    if (
+      isOwnWriteEchoCandidate(contact) &&
+      contact.lastEditedBy === NOTION_BOT_USER_ID
+    ) {
+      console.log(
+        `Skipping ${contact.pageId}: triggered by this workflow's own write (last edit ${contact.lastEditedTime}, Last Enriched ${contact.lastEnriched}).`,
+      );
+      return { skipped: "own-write-echo", pageId: contact.pageId };
     }
 
     console.log(
@@ -1788,29 +1804,41 @@ const workflow = defineDurable(
         reason: reasons.join("; ") || "no result from enrichment",
         reasons,
       };
-    } else {
-      // 4. Update the contact record (inline sub-zap logic).
-      const updateResult = await updateContactRecord(ctx, contact, enrichedData);
-      result = {
-        pageId: contact.pageId,
-        enriched: true,
-        source: enrichedData.source,
-        emailSource:
-          enrichedData.emailSource && enrichedData.emailSource !== enrichedData.source
-            ? enrichedData.emailSource
-            : undefined,
-        linkedinViaApollo: linkedinViaApollo || undefined,
-        // Notes from sources tried before (or alongside) the one that did the
-        // work — e.g. HarvestAPI found no address, or Apollo found no email.
-        reasons: reasons.length ? reasons : undefined,
-        ...updateResult,
-      };
+      // 4. A skipped run still records why, in Enrichment Notes: a PATCH of
+      //    that one property, no Last Enriched stamp.
+      const write = await writeContactPage(ctx, contact.pageId, {
+        properties: {},
+        stampEnriched: false,
+        uploadId: null,
+        notes: outcomeSummary(result),
+      });
+      return write.archived
+        ? { ...result, emailPath: "page-archived" }
+        : { ...result, notesError: write.notesError };
     }
 
-    // 5. Add a brief comment to the triggering page stating the outcome.
-    const comment = await addOutcomeComment(ctx, contact, result);
-
-    return { ...result, commentPosted: comment.posted, commentError: comment.error };
+    // 4. Update the contact record (inline sub-zap logic), writing the
+    //    outcome to Enrichment Notes in the same PATCH.
+    const base: WorkflowResult = {
+      pageId: contact.pageId,
+      enriched: true,
+      source: enrichedData.source,
+      emailSource:
+        enrichedData.emailSource && enrichedData.emailSource !== enrichedData.source
+          ? enrichedData.emailSource
+          : undefined,
+      linkedinViaApollo: linkedinViaApollo || undefined,
+      // Notes from sources tried before (or alongside) the one that did the
+      // work — e.g. HarvestAPI found no address, or Apollo found no email.
+      reasons: reasons.length ? reasons : undefined,
+    };
+    const updateResult = await updateContactRecord(
+      ctx,
+      contact,
+      enrichedData,
+      (outcome) => outcomeSummary({ ...base, ...outcome }),
+    );
+    return { ...base, ...updateResult };
   },
 );
 
