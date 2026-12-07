@@ -35,7 +35,7 @@
     "@zapier/zapier-sdk": "0.115.1"
   },
   "tables": {
-    "01M13QPJ5GRJV33096MBNSN1Q5": "GCal Sync Map — source occurrence id -> mirror event id, both directions. SHARED with scw-events-to-workflowers-block and gcal-block-sweep: loop guard, update/delete target map, change detector. Columns: Source Event ID (f1), Mirror Event ID (f2), Direction (f3), Status (f4), Start (f5), End (f6), Summary (f7 — the SOURCE title, for debugging; the mirror itself is always 'Busy'), Source Updated (f8)."
+    "01M13QPJ5GRJV33096MBNSN1Q5": "GCal Sync Map — source occurrence id -> mirror event id, both directions. SHARED with scw-events-to-workflowers-block and gcal-block-sweep: loop guard, update/delete target map, change detector. Columns: Source Event ID (f1), Mirror Event ID (f2), Direction (f3), Status (f4), Start (f5), End (f6), Summary (f7 — the SOURCE title, for debugging; the mirror itself is always 'Busy'), Source Updated (f8). Since 2026-12-07 this workflow also keeps one row per recurring series with Direction 'wf_series_fp' (f1 = series id, f7 = fingerprint of its last full expansion, f8 = master's updated) so an unchanged series master skips the paid events.instances call."
   },
   "description": "Mirror work.flowers calendar events onto the SCW calendar as private bare 'Busy' blocks — times only, no details. Creates, moves and deletes the block in step with the source."
 }

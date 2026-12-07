@@ -578,6 +578,36 @@ function isoFromEpochMs(epochMs: number): string {
   return `${pad(y, 4)}-${pad(m)}-${pad(d)}T${pad(hour)}:${pad(minute)}:${pad(second)}Z`;
 }
 
+/**
+ * `Direction` (f3) value of the one Sync Map row per series that records the
+ * fingerprint (in f7) of its last full expansion. No other reader matches it:
+ * every other lookup filters on `wf_to_scw` / `scw_to_wf`, or on a Mirror
+ * Event ID (f2), which these rows leave empty.
+ */
+const SERIES_FP_DIRECTION = "wf_series_fp";
+
+/**
+ * Everything on a series master that decides what its occurrences' mirrors
+ * look like: times and zones, the recurrence rule, status, Free/Busy and
+ * Dennis's own RSVP. Title, description, location and other guests' RSVPs
+ * are left out on purpose: they change nothing on a bare Busy block, and
+ * they are what most no-op master edits touch.
+ */
+function seriesFingerprint(event: Input): string {
+  const selfStatus =
+    firstString((event.attendees ?? []).find((a) => a?.self === true)?.responseStatus) ?? "";
+  return JSON.stringify([
+    firstString(event.start?.dateTime) ?? firstString(event.start?.date) ?? "",
+    firstString(event.start?.timeZone) ?? "",
+    firstString(event.end?.dateTime) ?? firstString(event.end?.date) ?? "",
+    firstString(event.end?.timeZone) ?? "",
+    (event.recurrence ?? []).join("\n"),
+    firstString(event.status) ?? "",
+    firstString(event.transparency) ?? "opaque",
+    selfStatus,
+  ]);
+}
+
 /** A live series master: carries a recurrence rule and is not itself an occurrence. */
 function isSeriesMaster(event: Input): boolean {
   return (
@@ -605,6 +635,37 @@ async function mirrorSeries(ctx: DurableContext, event: Input): Promise<Record<s
   const toMs = Math.min(editedMs + HORIZON_MS, ENGAGEMENT_END_MS);
   if (toMs <= fromMs) {
     return { skipped: "series-past-engagement-end", seriesId };
+  }
+
+  // Fingerprint guard (free): Google bumps a master's `updated` for edits that
+  // move no occurrence (a guest's RSVP, a description tweak), and on Dec 2-7
+  // 40 of 41 expansions wrote nothing. Skip the paid instances call when
+  // nothing that decides a mirror has changed since the last full expansion.
+  const fingerprint = seriesFingerprint(event);
+  const fpLookup = await ctx.step("find-series-fingerprint", async () =>
+    sdk.runAction({
+      appKey: "TableCLIAPI",
+      actionType: "search",
+      actionKey: "find_record",
+      inputs: {
+        table_id: SYNC_MAP_TABLE,
+        filter_count: "2",
+        use_stored_order: false,
+        field_data_key: "data__f1",
+        operator: "exact",
+        lookup_value: seriesId,
+        field_data_key_2: "data__f3",
+        operator_2: "exact",
+        lookup_value_2: SERIES_FP_DIRECTION,
+        _zap_search_multiple_results: "first",
+        _zap_search_success_on_miss: true,
+      },
+    }),
+  );
+  const fpRow = extractRow((fpLookup as { data?: unknown }).data);
+  if (fpRow && fpRow.summary === fingerprint) {
+    console.log(`series ${seriesId}: unchanged since its last expansion (times, rule, status, RSVP) — instances call skipped`);
+    return { skipped: "series-unchanged", seriesId };
   }
 
   const fetched = await ctx.step("fetch-series-occurrences", async () => {
@@ -639,6 +700,36 @@ async function mirrorSeries(ctx: DurableContext, event: Input): Promise<Record<s
       result.created ? "created" : result.updated ? "updated" : "other";
     outcomes[outcome] = (outcomes[outcome] ?? 0) + 1;
   }
+  // Recorded only after every occurrence was handled, so a run that fails
+  // part-way re-expands next time instead of trusting a half-done pass.
+  const fpRecordId = fpRow?.recordId ?? null;
+  await ctx.step("record-series-fingerprint", async () =>
+    fpRecordId
+      ? sdk.runAction({
+          appKey: "TableCLIAPI",
+          actionType: "write",
+          actionKey: "update_record",
+          inputs: {
+            table_id: SYNC_MAP_TABLE,
+            record_id: fpRecordId,
+            new__data__f7: fingerprint,
+            new__data__f8: firstString(event.updated),
+          },
+        })
+      : sdk.runAction({
+          appKey: "TableCLIAPI",
+          actionType: "write",
+          actionKey: "create_record",
+          inputs: {
+            table_id: SYNC_MAP_TABLE,
+            new__data__f1: seriesId,
+            new__data__f3: SERIES_FP_DIRECTION,
+            new__data__f7: fingerprint,
+            new__data__f8: firstString(event.updated),
+          },
+        }),
+  );
+
   console.log(`series ${seriesId}: ${fetched.items.length} occurrences in ${isoFromEpochMs(fromMs)}..${isoFromEpochMs(toMs)} — ${JSON.stringify(outcomes)}`);
   return {
     series: seriesId,
