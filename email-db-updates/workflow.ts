@@ -36,12 +36,14 @@ const AI_AUTHENTICATION = "0";
 const CONTACT_EMAIL_TABLE = "01JYEPSEARXB2Z6BJRCMFGXBC2";
 // Address blocklist: rows of { Pattern, Match Type: exact | substring }.
 const BLOCKLIST_TABLE = "01KQY6RB1TJ9X7BAYBRRRKB35S";
-// Internal users: rows of { Email (lowercased), Notion User ID }. Read on every
-// run instead of a paid Notion users.list; refilled from users.list only when
-// an email names an @work.flowers address the Table has never seen. A row with
-// an empty Notion User ID marks an address that is NOT a Notion user (an alias
-// such as billing@), so it doesn't trigger a paid refill on every email.
-const INTERNAL_USERS_TABLE = "01M988XGDB8YFGM7VNP1YX1TH3";
+// [Table] Internal User IDs: one row per internal person, keyed on Email, with
+// their Notion User ID among the other systems' ids. Maintained by
+// internal-user-ids-to-table-and-notion and gws-new-user-provisioning, so this
+// Zap only reads it. Read on every run instead of a paid Notion users.list. A
+// row with no Notion User ID is a known address that isn't a Notion user (e.g.
+// agent@), so only an @work.flowers address with NO row falls back to
+// users.list.
+const USER_IDS_TABLE = "01JM3J9SG5X6S8GBSSC8AS28AT";
 
 // Notion data sources.
 const CONTACTS_DS = "21991b07-11ac-81a6-a894-000be4a09a67";
@@ -726,19 +728,18 @@ async function resolveInheritance(
 }
 
 interface InternalUserRow {
-  rowId: string;
   email: string;
-  /** "" marks a known address that is not a Notion user. */
+  /** "" when the person has no Notion account. */
   userId: string;
 }
 
-/** Every row of the internal-users Table (free reads). */
+/** Every row of [Table] Internal User IDs (free reads). */
 async function loadInternalUserRows(): Promise<InternalUserRow[]> {
   const out: InternalUserRow[] = [];
   let cursor: string | undefined = undefined;
   for (let page = 0; page < 10; page++) {
     const res: any = await sdk.listTableRecords({
-      table: INTERNAL_USERS_TABLE,
+      table: USER_IDS_TABLE,
       keyMode: "names",
       pageSize: 1000,
       ...(cursor ? { cursor } : {}),
@@ -746,16 +747,12 @@ async function loadInternalUserRows(): Promise<InternalUserRow[]> {
     for (const r of res?.data ?? []) {
       const email = firstString(r?.data?.["Email"])?.toLowerCase();
       if (!email) continue;
-      out.push({
-        rowId: String(r?.id ?? ""),
-        email,
-        userId: firstString(r?.data?.["Notion User ID"]) ?? "",
-      });
+      out.push({ email, userId: firstString(r?.data?.["Notion User ID"]) ?? "" });
     }
     cursor = res?.nextCursor ?? undefined;
     if (!cursor) return out;
   }
-  throw new Error(`[Table] Internal Users did not finish paginating (${out.length} rows read)`);
+  throw new Error(`[Table] Internal User IDs did not finish paginating (${out.length} rows read)`);
 }
 
 /** Lowercase email -> Notion user id, from Notion's users.list (paid, per page). */
@@ -781,58 +778,6 @@ async function listNotionPersonUsers(): Promise<Record<string, string>> {
     cursor = body.has_more ? body.next_cursor : null;
   } while (cursor);
   return map;
-}
-
-/**
- * Bring the internal-users Table in line with users.list: add every person
- * user it lacks, correct rows whose id changed (including an alias row that
- * has since become a user), and add an empty-id row for each `unknown`
- * internal address that is still not a user. Best effort: a failed write is
- * logged, and the run carries on with the live map either way.
- */
-async function syncInternalUserTable(
-  rows: InternalUserRow[],
-  live: Record<string, string>,
-  unknown: string[],
-): Promise<void> {
-  const byEmail = new Map(rows.map((r) => [r.email, r]));
-  const creates: Array<{ data: Record<string, string> }> = [];
-  const updates: Array<{ id: string; data: Record<string, string> }> = [];
-  for (const [email, userId] of Object.entries(live)) {
-    const row = byEmail.get(email);
-    if (!row) creates.push({ data: { Email: email, "Notion User ID": userId } });
-    else if (row.userId !== userId && row.rowId) {
-      updates.push({ id: row.rowId, data: { "Notion User ID": userId } });
-    }
-  }
-  for (const email of unknown) {
-    if (!live[email] && !byEmail.has(email)) {
-      creates.push({ data: { Email: email, "Notion User ID": "" } });
-    }
-  }
-  try {
-    if (creates.length > 0) {
-      await sdk.createTableRecords({
-        table: INTERNAL_USERS_TABLE,
-        keyMode: "names",
-        records: creates,
-      });
-    }
-    if (updates.length > 0) {
-      await sdk.updateTableRecords({
-        table: INTERNAL_USERS_TABLE,
-        keyMode: "names",
-        records: updates,
-      });
-    }
-    console.log(
-      `Internal Users Table refreshed: +${creates.length} rows, ${updates.length} corrected`,
-    );
-  } catch (err) {
-    console.log(
-      `Internal Users Table refresh failed (run continues on the live list): ${(err as Error)?.message ?? err}`,
-    );
-  }
 }
 
 // --- Workflow ----------------------------------------------------------------
@@ -921,10 +866,11 @@ const workflow = defineDurable<Record<string, unknown>, unknown>(
 
     const allEmails = [meta.from, ...meta.to, ...meta.cc].filter(Boolean);
 
-    // 2. Internal users: lowercase email -> Notion user id. The Table read is
-    // free; Notion's users.list (one paid call per page) runs only when the
-    // email names an @work.flowers address the Table has never seen, and that
-    // refresh writes the answer back so the next email doesn't pay again.
+    // 2. Internal users: lowercase email -> Notion user id, from [Table]
+    // Internal User IDs (free). Notion's users.list (one paid call per page)
+    // runs only when the email names an @work.flowers address with no row in
+    // the Table, i.e. someone the user-ID Zaps haven't recorded yet. Nothing is
+    // written back: the Table belongs to those Zaps.
     const internalRows = await ctx.step("load-internal-users", async () =>
       loadInternalUserRows(),
     );
@@ -942,15 +888,13 @@ const workflow = defineDurable<Record<string, unknown>, unknown>(
     }
     if (unknownInternal.length > 0) {
       console.log(
-        `Unknown internal address(es) ${unknownInternal.join(", ")}: refreshing from users.list`,
+        `No [Table] Internal User IDs row for ${unknownInternal.join(", ")}: falling back to users.list (1 task). Add a row (Email only, for an alias) to stop paying for it.`,
       );
-      const rowsSnapshot = internalRows;
-      const unknownSnapshot = unknownInternal;
-      internalMap = await ctx.step("refresh-internal-users", async () => {
-        const live = await listNotionPersonUsers();
-        await syncInternalUserTable(rowsSnapshot, live, unknownSnapshot);
-        return live;
-      });
+      const tableMap = internalMap;
+      internalMap = await ctx.step("list-notion-users", async () => ({
+        ...tableMap,
+        ...(await listNotionPersonUsers()),
+      }));
     }
     const internalUserIds = [
       ...new Set(

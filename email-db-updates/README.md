@@ -13,7 +13,7 @@ Notion DB automation on the **Emails** data source — **When page added** → *
 3. **Resolves addresses**:
    - External addresses → Contact page IDs via the **email → page-id Zapier Table** (`01JYEPSEARXB2Z6BJRCMFGXBC2`; free reads; one row per address, Primary *and* Secondary, kept in sync by [`contact-emails-to-zapier-table`](../contact-emails-to-zapier-table/)). Blocklisted addresses (Zapier Table `01KQY6RB1TJ9X7BAYBRRRKB35S`) and `@work.flowers` ones are dropped first.
    - Unknown addresses are classified with AI by Zapier (individual vs. service account); a Contact page is created for each individual (capped at 10 per run), **with the Contacts default template applied** (repo rule 5) and **with the person's name when the email reveals one** (see below), and its address indexed straight into the Table so back-to-back emails from the same new sender can't race the sync durable into a duplicate contact.
-   - Internal addresses → Notion workspace user IDs via the **Internal Users Zapier Table** (`01M988XGDB8YFGM7VNP1YX1TH3`; free reads; `Email` lowercased → `Notion User ID`). Notion's `users.list` (a paid call) runs only when the email names an `@work.flowers` address the Table has never seen; that refresh adds every person user the Table lacks, corrects changed ids, and writes an **empty-id row for an address that is not a Notion user** (an alias such as `billing@`), so the same alias doesn't buy a refresh on every email. The Table seeds itself on the first run. Delete an alias's empty row if the address later becomes a Notion user, or the Zap keeps treating it as a non-user. Concurrent refreshes can leave duplicate rows; they hold the same values and are harmless.
+   - Internal addresses → Notion workspace user IDs via **[Table] Internal User IDs** (`01JM3J9SG5X6S8GBSSC8AS28AT`; free reads; `Email` → `Notion User ID`), the same Table [`internal-user-ids-to-table-and-notion`](../internal-user-ids-to-table-and-notion/) and [`gws-new-user-provisioning`](../gws-new-user-provisioning/) maintain. This Zap only reads it. A row with no `Notion User ID` (e.g. `agent@`) is a known address that isn't a Notion user. Notion's `users.list` (a paid call) runs only for an `@work.flowers` address with **no row at all**, so an alias that appears on email often (e.g. `billing@`) should get an Email-only row to stop it costing a task each time; the run log names the address. A Table row for someone who has since left Notion still maps to their old user id, which `users.list` would have dropped.
 4. **Patches the page** (one PATCH, which also carries step 5's relations when no contact was created this run): `From` (email), `To` / `Cc` (multi-select), `Gmail Message ID`, `Gmail Thread ID` (falls back to the message ID), `Date Received` (only if Notion didn't already set it), `Contacts` (**merged** with any relations Notion set natively — never overwritten), `Internal Recipients` and `Comment Access` (people; Comment Access is deliberately overwritten, same as the Worker and Zap).
 5. **Inherits `Companies` and `Deals` from the linked contacts** — read *before* the step-4 PATCH and sent in it, unless the run created a contact (then it waits, see below, and writes separately). The email's current `Companies`/`Deals` come from the mail-block fetch in step 1 rather than a re-read of the page, so a hand edit made in the minute between page creation and the write is not seen (it is still never dropped by a later run, since every write merges). Each contact's `Related Company` relations, plus their **open** `Deals`, are merged onto the email (existing links are never dropped). A deal counts as open unless its `Status` is `Closed Won` / `Closed Lost` / `Declined` — the closed set is enumerated so a future open-pipeline status is included automatically, and a deal whose status can't be read is linked (with a log line) rather than silently dropped. This replaces the native "set Companies when a contact is linked" Emails DB automation, which **does not fire on API-driven property updates** (the same finding recorded in the meeting-note worker). When the run created a brand-new contact, it waits 90s first so [`enrich-contact-records`](../enrich-contact-records/) has time to fill in the contact's `Related Company` (the wait is free while the durable is suspended).
 
@@ -23,8 +23,8 @@ flowchart TD
     B -- "never appears" --> S(["Skip (clean no-op)"])
     B -- yes --> C["Parse latest message:<br/>From / To / Cc / MessageId;<br/>Thread ID + Date from properties"]
     C -- "no From and no MessageId" --> X(["Throw (red run):<br/>mail-block format changed"])
-    C --> D{"Internal Users Table:<br/>every @work.flowers<br/>address known?"}
-    D -- "no: users.list,<br/>write back to Table" --> K
+    C --> D{"[Table] Internal User IDs:<br/>every @work.flowers<br/>address has a row?"}
+    D -- "no: users.list<br/>(1 task)" --> K
     C --> E["External addresses:<br/>drop blocklisted + internal"]
     E --> F{"Email → page-id<br/>Table lookup"}
     F -- known --> G["Existing Contact page IDs"]
@@ -112,7 +112,7 @@ the template's defaults, so the name lands on a properly templated page.
 - **`Companies` / `Deals` inheritance is new** — neither the Worker nor the original Zap did it; a native Emails DB automation used to set `Companies`, but it never fires on these API-driven updates, so the linking moved into the workflow.
 - **New contacts are named from the email** (see "Naming a new contact"). The Worker, the original Zap and this workflow's first five versions all created `Primary Email`-only pages.
 
-Carried over from the Worker (differences from the original Zap): the `Contacts` relation is merged, not replaced; the audit table is dropped (run history replaces it); internal user IDs came from `users.list`, not the "Internal User IDs" Zapier table. Since 2026-12-07 they come from a Zapier Table again (the new Internal Users Table, refilled from `users.list` on a miss) to save a task per email.
+Carried over from the Worker (differences from the original Zap): the `Contacts` relation is merged, not replaced; the audit table is dropped (run history replaces it); internal user IDs came from `users.list`, not the "Internal User IDs" Zapier table. Since 2026-12-07 they come from that Table again (`users.list` only for an address with no row) to save a task per email.
 
 ## AI model
 
@@ -155,7 +155,7 @@ Billing per the repo's task rules: each Notion `sdk.fetch`, MCP fetch, contact c
 | Call | Tasks | When |
 | --- | --- | --- |
 | Notion MCP fetch of the mail block | 1 (up to 9) | every email; more only while Notion is still filling the block in |
-| `users.list` | 1 per 100 users | only when an `@work.flowers` address is new to the Internal Users Table |
+| `users.list` | 1 per 100 users | only when an `@work.flowers` address has no row in [Table] Internal User IDs |
 | AI classifier (`standard/auto`) | 1 | only when an external address is unknown |
 | Contact create | 1 each | per new individual (max 10) |
 | Contact reads | 1 each | per linked contact |
@@ -171,7 +171,7 @@ A typical email from one known contact with no open deal now costs **3** (fetch,
 | `notion_wf` | `NotionCLIAPI` | `work.flowers \| Dennis` | `02b73654-15c8-85c3-b16a-07304d2beb17` |
 | `notion_mcp` | `App222157CLIAPI` (MCP Client by Zapier) | `Notion MCP (1.2.0)` | `025ea818-da55-8691-b4d0-5647c50a0e59` |
 
-Connectionless: `AICLIAPI` (built-in credentials), Zapier Tables (email → page-id `01JYEPSEARXB2Z6BJRCMFGXBC2`, blocklist `01KQY6RB1TJ9X7BAYBRRRKB35S`, Internal Users `01M988XGDB8YFGM7VNP1YX1TH3`).
+Connectionless: `AICLIAPI` (built-in credentials), Zapier Tables (email → page-id `01JYEPSEARXB2Z6BJRCMFGXBC2`, blocklist `01KQY6RB1TJ9X7BAYBRRRKB35S`, Internal User IDs `01JM3J9SG5X6S8GBSSC8AS28AT`).
 
 ## Test
 
