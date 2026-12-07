@@ -19,6 +19,18 @@ const DOMAIN_FIELD = "Domain";
 // were filed by hand in the Harvest UI.
 const MEETING_TASK_NAME = "Advisory";
 
+// Harvest tasks are account-wide and only *assigned* to projects, so Advisory
+// has one id on every project (verified on all three active projects,
+// 2026-12-07). Used without a lookup; if Harvest refuses an entry, the task is
+// re-read by name before retrying, so a changed id heals itself.
+const ADVISORY_TASK_ID = 25349639;
+
+// Harvest Projects (New) Table: one row per Harvest project with project_id,
+// client_id, is_active, Name (and Project Page ID for the timer Zaps). Read only
+// here; written by harvest-new-project-to-zapier-table,
+// harvest-project-status-to-zapier-table and notion-project-to-harvest-client-project.
+const PROJECT_TABLE = "01K8A2KV9X1W95GAB6Y69D7G4C";
+
 // Our own domain: attendees here are never the client.
 const OWN_DOMAINS = new Set(["work.flowers"]);
 
@@ -141,18 +153,88 @@ function linkText(value: unknown): string {
 
 type Client = { clientId: string; name: string; domain: string };
 
+/** Where a meeting is filed, and whether that came from the Table or Harvest. */
+type Target = { projectId: number; projectName: string; taskId: number; source: "table" | "live" };
+
+/** A row of the Harvest Projects (New) Table that names a real, active project:
+ *  older rows can carry a Notion project code ("WF-20") instead of a Harvest id. */
+function cachedProjects(rows: any[], clientId: string): { projectId: number; name: string }[] {
+  const out: { projectId: number; name: string }[] = [];
+  for (const r of rows) {
+    const d = r?.data ?? {};
+    const projectId = firstString(d.project_id);
+    if (firstString(d.client_id) !== clientId || d.is_active !== true) continue;
+    if (!projectId || !/^\d+$/.test(projectId)) continue;
+    out.push({ projectId: Number(projectId), name: firstString(d.Name) ?? `project ${projectId}` });
+  }
+  return out;
+}
+
+/** Find an entry this meeting already has among the project's entries for its
+ *  day: one this Zap made (external reference = event id), or one Harvest's own
+ *  calendar import made (notes = event title, no reference). */
+function findLogged(entries: any[], eventId: string, title: string): { entryId: number; how: string } | null {
+  const byRef = entries.find((t) => t?.external_reference?.id === eventId);
+  if (typeof byRef?.id === "number") return { entryId: byRef.id, how: "external-reference" };
+  const wanted = title.trim().toLowerCase();
+  const byTitle = entries.find(
+    (t) => typeof t?.notes === "string" && t.notes.trim().toLowerCase() === wanted,
+  );
+  return typeof byTitle?.id === "number" ? { entryId: byTitle.id, how: "same-title-same-day" } : null;
+}
+
 async function harvestGet(path: string): Promise<any> {
   const res = await sdk.fetch(`${HARVEST_API}${path}`, { connection: HARVEST_CONNECTION });
   if (!res.ok) throw new Error(`[Harvest] GET ${path} -> ${res.status}: ${await res.text()}`);
   return res.json();
 }
 
-async function findEntryByReference(eventId: string): Promise<number | null> {
-  const body = await harvestGet(
-    `/time_entries?external_reference_id=${encodeURIComponent(eventId)}&per_page=1`,
-  );
-  const hit = body?.time_entries?.[0];
-  return typeof hit?.id === "number" ? hit.id : null;
+type Logged =
+  | { outcome: "existing"; entryId: number; how: string }
+  | { outcome: "created"; entryId: number }
+  | { outcome: "rejected"; rejected: string };
+
+type Meeting = { id: string; seriesId: string; summary: string; htmlLink: string | null; spentDate: string; hours: number };
+
+/** One step: read the project's entries for the meeting's day, then POST only
+ *  if the meeting is not among them. A step retry re-reads first, so an
+ *  ambiguous failure cannot log it twice. Takes `ctx` so the step id can vary
+ *  between the first attempt and the retry on a refreshed target. */
+async function logOnce(ctx: any, stepId: string, target: Target, m: Meeting): Promise<Logged> {
+  return ctx.step(stepId, async (): Promise<Logged> => {
+    const day = await harvestGet(
+      `/time_entries?project_id=${target.projectId}&from=${m.spentDate}&to=${m.spentDate}&per_page=2000`,
+    );
+    const hit = findLogged(day?.time_entries ?? [], m.id, m.summary);
+    if (hit) return { outcome: "existing", ...hit };
+    const res = await sdk.fetch(`${HARVEST_API}/time_entries`, {
+      method: "POST",
+      connection: HARVEST_CONNECTION,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        project_id: target.projectId,
+        task_id: target.taskId,
+        spent_date: m.spentDate,
+        hours: m.hours,
+        notes: m.summary,
+        external_reference: {
+          id: m.id,
+          group_id: m.seriesId,
+          ...(m.htmlLink ? { permalink: m.htmlLink } : {}),
+        },
+      }),
+    });
+    // A 4xx is Harvest refusing the entry (archived project, task not on the
+    // project): nothing was written. Return it rather than throw, so the step
+    // does not retry and exhaust, which would hide Harvest's message.
+    if (res.status >= 400 && res.status < 500) {
+      return { outcome: "rejected", rejected: `${res.status}: ${await res.text()}` };
+    }
+    if (!res.ok) throw new Error(`[Harvest] create time entry -> ${res.status}: ${await res.text()}`);
+    const body: any = await res.json();
+    if (typeof body?.id !== "number") throw new Error(`[Harvest] create returned no id: ${JSON.stringify(body).slice(0, 300)}`);
+    return { outcome: "created", entryId: body.id };
+  });
 }
 
 // --- Workflow --------------------------------------------------------------
@@ -220,97 +302,113 @@ const workflow = defineDurable("gcal-client-meeting-to-harvest-time", async (ctx
   }
   const client = [...matched.values()][0];
 
-  // The client's single active project, and the meeting task on it.
-  const target = await ctx.step("resolve-project-and-task", async () => {
-    const body = await harvestGet(`/projects?client_id=${client.clientId}&is_active=true`);
-    const projects: any[] = body?.projects ?? [];
-    if (projects.length !== 1) {
-      return { projectCount: projects.length, projectId: null, projectName: null, taskId: null };
-    }
-    const project = projects[0];
-    const tasks = await harvestGet(`/projects/${project.id}/task_assignments?is_active=true`);
-    const task = (tasks?.task_assignments ?? []).find(
-      (t: any) => t?.task?.name === MEETING_TASK_NAME,
-    );
-    return {
-      projectCount: 1,
-      projectId: project.id as number,
-      projectName: String(project.name),
-      taskId: typeof task?.task?.id === "number" ? (task.task.id as number) : null,
-    };
-  });
-  if (target.projectCount === 0) {
-    // A former client: meeting them is not billable work on any project.
-    console.log(`Skipping ${event.id} (${event.summary}): ${client.name} has no active project`);
-    return { skipped: "client-has-no-active-project", eventId: event.id, client: client.name };
-  }
-  if (target.projectId === null) {
-    throw new Error(
-      `${client.name} has ${target.projectCount} active Harvest projects, so "${event.summary}" ` +
-        `(${event.id}) cannot be filed automatically; log it by hand.`,
-    );
-  }
-  if (target.taskId === null) {
-    throw new Error(
-      `Harvest project "${target.projectName}" has no active "${MEETING_TASK_NAME}" task; ` +
-        `add it to the project, then replay this run.`,
-    );
-  }
-
-  const spentDate = event.startDateTime!.slice(0, 10); // calendar-local date
-  const hours = Math.round((event.durationMinutes! / 60) * 100) / 100;
-
-  // Already logged? By this Zap (external reference = event id), or by hand via
-  // Harvest's own calendar import, which stores only the title as notes.
-  const existing = await ctx.step("find-existing-entry", async () => {
-    const byRef = await findEntryByReference(event.id);
-    if (byRef !== null) return { entryId: byRef, how: "external-reference" };
-    const body = await harvestGet(
-      `/time_entries?project_id=${target.projectId}&from=${spentDate}&to=${spentDate}`,
-    );
-    const title = event.summary.trim().toLowerCase();
-    const hit = (body?.time_entries ?? []).find(
-      (t: any) => typeof t?.notes === "string" && t.notes.trim().toLowerCase() === title,
-    );
-    return hit ? { entryId: hit.id as number, how: "same-title-same-day" } : null;
-  });
-  if (existing) {
-    console.log(`Skipping ${event.id} (${event.summary}): already logged (${existing.how})`);
-    return { skipped: "already-logged", eventId: event.id, ...existing };
-  }
-
-  const created = await ctx.step("create-time-entry", async () => {
-    // A step retry after an ambiguous failure must not double-log.
-    const replayed = await findEntryByReference(event.id);
-    if (replayed !== null) return { entryId: replayed, replayed: true, rejected: null };
-    const res = await sdk.fetch(`${HARVEST_API}/time_entries`, {
-      method: "POST",
-      connection: HARVEST_CONNECTION,
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        project_id: target.projectId,
-        task_id: target.taskId,
-        spent_date: spentDate,
-        hours,
-        notes: event.summary,
-        external_reference: {
-          id: event.id,
-          group_id: event.seriesId,
-          ...(event.htmlLink ? { permalink: event.htmlLink } : {}),
-        },
-      }),
+  // Which project to file on. The Harvest Projects (New) Table (free) already
+  // tracks every Harvest project's client and is_active, kept current by
+  // harvest-new-project-to-zapier-table and harvest-project-status-to-zapier-table.
+  // Exactly one active row for the client is a cache hit; anything else asks
+  // Harvest. A stale row costs nothing extra until Harvest refuses the entry,
+  // and that refusal is what triggers the live re-check below.
+  const cached = await ctx.step("load-cached-project", async () => {
+    const res: any = await sdk.listTableRecords({
+      table: PROJECT_TABLE,
+      keyMode: "names",
+      filters: [{ fieldKey: "client_id", operator: "exact", value: client.clientId }],
+      pageSize: 100,
     });
-    // A 4xx is Harvest refusing the entry: return it rather than throw, so the
-    // step does not retry and exhaust, which would hide Harvest's message.
-    if (res.status >= 400 && res.status < 500) {
-      return { entryId: null, replayed: false, rejected: `${res.status}: ${await res.text()}` };
-    }
-    if (!res.ok) throw new Error(`[Harvest] create time entry -> ${res.status}: ${await res.text()}`);
-    const body: any = await res.json();
-    return { entryId: body.id as number, replayed: false, rejected: null };
+    return cachedProjects(res?.data ?? [], client.clientId);
   });
-  if (created.rejected) {
-    throw new Error(`[Harvest] refused the time entry for "${event.summary}": ${created.rejected}`);
+
+  let target: Target;
+  if (cached.length === 1) {
+    target = {
+      projectId: cached[0].projectId,
+      projectName: cached[0].name,
+      taskId: ADVISORY_TASK_ID,
+      source: "table",
+    };
+  } else {
+    const live = await ctx.step("resolve-project-live", async () => {
+      const body = await harvestGet(`/projects?client_id=${client.clientId}&is_active=true`);
+      return (body?.projects ?? []).map((p: any) => ({ id: p.id as number, name: String(p.name) }));
+    });
+    if (live.length === 0) {
+      // A former client: meeting them is not billable work on any project.
+      console.log(`Skipping ${event.id} (${event.summary}): ${client.name} has no active project`);
+      return { skipped: "client-has-no-active-project", eventId: event.id, client: client.name };
+    }
+    if (live.length > 1) {
+      throw new Error(
+        `${client.name} has ${live.length} active Harvest projects, so "${event.summary}" ` +
+          `(${event.id}) cannot be filed automatically; log it by hand.`,
+      );
+    }
+    target = { projectId: live[0].id, projectName: live[0].name, taskId: ADVISORY_TASK_ID, source: "live" };
+  }
+
+  const meeting: Meeting = {
+    id: event.id,
+    seriesId: event.seriesId,
+    summary: event.summary,
+    htmlLink: event.htmlLink,
+    spentDate: event.startDateTime!.slice(0, 10), // calendar-local date
+    hours: Math.round((event.durationMinutes! / 60) * 100) / 100,
+  };
+
+  let logged = await logOnce(ctx, "log-time-entry", target, meeting);
+
+  if (logged.outcome === "rejected") {
+    // Harvest refused, so nothing was written. Re-read the truth (active
+    // projects, and the Advisory task by name) and retry once if it differs
+    // from what we tried; otherwise surface Harvest's own message.
+    const firstRefusal = logged.rejected;
+    const fresh = await ctx.step("diagnose-refusal", async () => {
+      const body = await harvestGet(`/projects?client_id=${client.clientId}&is_active=true`);
+      const projects: any[] = body?.projects ?? [];
+      if (projects.length !== 1) {
+        return { projectCount: projects.length, projectId: null, projectName: null, taskId: null };
+      }
+      const tasks = await harvestGet(`/projects/${projects[0].id}/task_assignments?is_active=true`);
+      const task = (tasks?.task_assignments ?? []).find((t: any) => t?.task?.name === MEETING_TASK_NAME);
+      return {
+        projectCount: 1,
+        projectId: projects[0].id as number,
+        projectName: String(projects[0].name),
+        taskId: typeof task?.task?.id === "number" ? (task.task.id as number) : null,
+      };
+    });
+    if (fresh.projectCount === 0) {
+      console.log(`Skipping ${event.id} (${event.summary}): ${client.name} has no active project`);
+      return { skipped: "client-has-no-active-project", eventId: event.id, client: client.name };
+    }
+    if (fresh.projectId === null || fresh.projectName === null) {
+      throw new Error(
+        `${client.name} has ${fresh.projectCount} active Harvest projects, so "${event.summary}" ` +
+          `(${event.id}) cannot be filed automatically; log it by hand.`,
+      );
+    }
+    if (fresh.taskId === null) {
+      throw new Error(
+        `Harvest project "${fresh.projectName}" has no active "${MEETING_TASK_NAME}" task; ` +
+          `add it to the project, then replay this run.`,
+      );
+    }
+    if (fresh.projectId === target.projectId && fresh.taskId === target.taskId) {
+      throw new Error(`[Harvest] refused the time entry for "${event.summary}": ${firstRefusal}`);
+    }
+    console.log(
+      `Harvest refused project ${target.projectId}/task ${target.taskId} (${target.source}); ` +
+        `retrying on ${fresh.projectId}/${fresh.taskId}`,
+    );
+    target = { projectId: fresh.projectId, projectName: fresh.projectName, taskId: fresh.taskId, source: "live" };
+    logged = await logOnce(ctx, "log-time-entry-refreshed", target, meeting);
+    if (logged.outcome === "rejected") {
+      throw new Error(`[Harvest] refused the time entry for "${event.summary}": ${logged.rejected}`);
+    }
+  }
+
+  if (logged.outcome === "existing") {
+    console.log(`Skipping ${event.id} (${event.summary}): already logged (${logged.how})`);
+    return { skipped: "already-logged", eventId: event.id, entryId: logged.entryId, how: logged.how };
   }
 
   return {
@@ -318,9 +416,10 @@ const workflow = defineDurable("gcal-client-meeting-to-harvest-time", async (ctx
     eventId: event.id,
     client: client.name,
     project: target.projectName,
-    spentDate,
-    hours,
-    ...created,
+    projectSource: target.source,
+    spentDate: meeting.spentDate,
+    hours: meeting.hours,
+    entryId: logged.entryId,
   };
 });
 

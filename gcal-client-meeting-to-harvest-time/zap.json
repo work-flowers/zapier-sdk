@@ -8,7 +8,7 @@
   "deploy": {
     "state": "published",
     "workflow_name": "gcal-client-meeting-to-harvest-time",
-    "description": "When a meeting on dennis@work.flowers ends, log it as a Harvest time entry if a guest's email domain belongs to a Harvest client (Domain + Harvest Client ID in the Company IDs Zapier Table 01JM8PH8YM93A482M8BFZ6WKW6). Files it on the client's single active project, task Advisory, with the event title as notes and the event duration as hours. Skips declined, all-day, internal-only and already-logged meetings (by external reference = event id, or a same-day entry with the same title from Harvest's own calendar import).",
+    "description": "When a meeting on dennis@work.flowers ends, log it as a Harvest time entry if a guest's email domain belongs to a Harvest client (Domain + Harvest Client ID in the Company IDs Zapier Table 01JM8PH8YM93A482M8BFZ6WKW6). Files it on the client's single active project (cached in the Harvest Projects (New) Table 01K8A2KV9X1W95GAB6Y69D7G4C, live Harvest lookup on a miss or a refusal), task Advisory, with the event title as notes and the event duration as hours. Skips declined, all-day, internal-only and already-logged meetings (one same-day read of the project's entries, matching external reference = event id or the title from Harvest's own calendar import).",
     "enable_on_publish": false
   },
   "trigger": {
@@ -25,10 +25,11 @@
   },
   "connections_note": "`harvest_wf` is the Harvest connection \"Harvest dennis@work.flowers : Company Flow Pte. Ltd.\", the same one the timer Zaps bind. All Harvest calls go through sdk.fetch to the v2 API: the Zapier Harvest app's Create Time Entry action cannot set `external_reference`, which is what makes a replay find the entry it already made. The trigger authenticates with the work.flowers Google Calendar connection (same as gcal-block-sweep's `gcal_wf`).",
   "connectionless_apps": {
-    "TableCLIAPI": "listTableRecords on the Company IDs Table — no connection, no task cost"
+    "TableCLIAPI": "listTableRecords on the Company IDs and Harvest Projects (New) Tables — no connection, no task cost"
   },
   "tables": {
-    "01JM8PH8YM93A482M8BFZ6WKW6": "Company IDs — read only. Rows with a Harvest Client ID are clients; their Domain decides whether a guest is from that client. Maintained by notion-companies-to-zapier-table."
+    "01JM8PH8YM93A482M8BFZ6WKW6": "Company IDs — read only. Rows with a Harvest Client ID are clients; their Domain decides whether a guest is from that client. Maintained by notion-companies-to-zapier-table.",
+    "01K8A2KV9X1W95GAB6Y69D7G4C": "Harvest Projects (New) — read only, filtered on client_id. A single active row with a numeric project_id is the project cache. Maintained by harvest-new-project-to-zapier-table, harvest-project-status-to-zapier-table and notion-project-to-harvest-client-project."
   },
   "zapier_durable_version": "0.14.1",
   "dependencies": {
