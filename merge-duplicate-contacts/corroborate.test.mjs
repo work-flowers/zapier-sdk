@@ -172,6 +172,22 @@ check("no change when the source has no Primary",
     [true, false, false]);
 }
 
+// --- relation limits ------------------------------------------------------------
+{
+  const relation = (...ids) => ({ type: "relation", relation: ids.map((id) => ({ id })) });
+  const targetIds = Array.from({ length: 100 }, (_, i) => `meeting-${i}`);
+  const baseSource = contact({ name: "A" });
+  const baseTarget = contact({ name: "A" });
+  const plan = await planMerge(
+    { ...baseSource, properties: { ...baseSource.properties, "Meeting Notes": relation("meeting-new") } },
+    { ...baseTarget, properties: { ...baseTarget.properties, "Meeting Notes": relation(...targetIds) } },
+  );
+  check("an over-limit relation union is skipped instead of sent to Notion",
+    plan.patch["Meeting Notes"], undefined);
+  check("the over-limit relation explains why it was skipped",
+    plan.skipped.some((s) => s.property === "Meeting Notes" && /100-entry limit/.test(s.why)), true);
+}
+
 // --- archiving the merged source -----------------------------------------------
 check("a newer source with no page content is trashed",
   archiveBlocker({ hasContent: false, sourceOlder: false }), null);
@@ -181,6 +197,8 @@ check("an unreadable content check blocks the trash",
   archiveBlocker({ hasContent: null, sourceOlder: false }) !== null, true);
 check("an older source blocks the trash (Duplicate of may point the wrong way)",
   archiveBlocker({ hasContent: false, sourceOlder: true }) !== null, true);
+check("an incomplete over-limit relation merge blocks the trash",
+  archiveBlocker({ hasContent: false, sourceOlder: false, mergeIncomplete: "Meeting Notes was not copied" }) !== null, true);
 check("Notion's already-archived 400 reads as success; nothing else does",
   [
     isAlreadyTrashed(400, '{"message":"Can\'t edit block that is archived. You must unarchive the block before editing."}'),

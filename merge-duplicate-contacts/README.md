@@ -103,7 +103,8 @@ Source → target, and only ever additively:
 | `title`, `rich_text`, `number`, `select`, `status`, `date`, `url`, `email`, `phone_number`, `files` | Fill the target only when it is **empty**. Never overwrite |
 | `checkbox` | OR — true if either record is true |
 | `Primary Email` when the target already has a different one | **Added to the target's `Secondary Email`** (since 2026-10-21), unless it is already there in any case. Before that the fill rule skipped it, and the address left with the trashed source: Anna Gibaeva's merge dropped `annagibaeva05@gmail.com` |
-| `multi_select`, `people`, `relation` | **Union** of the target's current value and the source's |
+| `multi_select`, `people` | **Union** of the target's current value and the source's |
+| `relation` | **Union** when the result has at most 100 entries; a larger union is skipped and the source stays in place so existing links are never pruned |
 | `people` or `files` limited to one entry (`ONE_ENTRY_PROPERTIES` in `workflow.ts`; today only `Owner`) | **Fill** an empty target with the source's **first** entry; a set target keeps its own. Since 2026-12-05: Notion already refused a second person here, and from API version `2026-12-01` any page write sending two entries is a `400 validation_error`. The REST API doesn't expose the limit, so the list is kept by hand |
 | `formula`, `rollup`, `created_*`, `last_edited_*`, `unique_id`, `button`, `verification` | Skipped — Notion computes them and rejects the write |
 | `Duplicate of`, `Duplicated by`, `Possible duplicate of`, `Possible duplicates` | **Never copied** |
@@ -118,7 +119,8 @@ the next false positive.
 - A relation in a page read is capped at 25 entries and flagged `has_more`. Paging it is
   not optional — a union built from a truncated list would prune everything past the cap
   on write. If the full list can't be read, the property is **skipped** and says so in
-  `skippedProperties`.
+  `skippedProperties`. Notion also rejects a relation write above 100 entries, so an
+  over-limit union is skipped before PATCH and the source remains in place.
 - The read and the PATCH live in **one** `ctx.step`, so a retry re-reads both pages
   rather than patching from state that has since moved.
 
@@ -180,9 +182,10 @@ listing, one comment write. Merges are rare, so this is not a hot path.
 - `files` properties are filled only when the target is empty, rather than unioned —
   appending externally-hosted files reliably is fiddly and no Contact currently needs it.
 - A patch Notion **refuses** (any `4xx` other than `429`) fails the run with Notion's own
-  message instead of being retried, since a retry would send the same patch. If the message
-  is about a people or files property sent more than one entry, that property has been
-  limited to one in Notion: add it to `ONE_ENTRY_PROPERTIES`.
+  message instead of being retried, since a retry would send the same patch. People or
+  files properties known to allow one entry are limited by `ONE_ENTRY_PROPERTIES`; relation
+  unions above Notion's 100-entry limit are skipped before PATCH and keep the source in
+  place for manual follow-up.
 - A **third** record pointing at either half is not considered. Each run looks at one
   pair.
 - The merge does not touch the email → page-id Zapier Table. That stays
