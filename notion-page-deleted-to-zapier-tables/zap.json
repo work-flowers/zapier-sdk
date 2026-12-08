@@ -1,7 +1,7 @@
 {
   "name": "notion-page-deleted-to-zapier-tables",
   "workflow_id": "019fff93-9b7d-7cca-99aa-c8dd80e1739a",
-  "current_version_id": "01a255ec-8a41-7b67-a00c-8221ff7b16de",
+  "current_version_id": "01a2561a-327f-7d1c-b01f-059178ce504d",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AeXbTKpucg8Oun2QexY0qA",
   "enabled": true,
   "is_private": false,
@@ -34,7 +34,7 @@
     "@zapier/zapier-sdk": "0.115.1"
   },
   "created_at": "2026-08-14T09:21:31.519Z",
-  "version_created_at": "2026-12-08T13:51:35.088Z",
+  "version_created_at": "2026-12-08T14:41:27.264Z",
   "replaces_classic_zap": "Delete Contact, Company or Meeting Note Page from Zapier Table (paths B/C/D — path A, Contacts, was already retired into contact-emails-to-zapier-table on 2026-07-26)",
   "cutover": {
     "notion_webhook_repointed": "PENDING — repoint the Notion integration-webhook subscription that currently posts page.deleted events to the classic Zap's catch URL at this workflow's webhook_url. Notion answers the new URL with a verification ping; the token is readable in that skipped run's input.",
