@@ -105,7 +105,7 @@ Source → target, and only ever additively:
 | `checkbox` | OR — true if either record is true |
 | `Primary Email` when the target already has a different one | **Added to the target's `Secondary Email`** (since 2026-10-21), unless it is already there in any case. Before that the fill rule skipped it, and the address left with the trashed source: Anna Gibaeva's merge dropped `annagibaeva05@gmail.com` |
 | `multi_select`, `people` | **Union** of the target's current value and the source's |
-| `relation` | **Union.** Up to 100 entries it goes in the PATCH. Above that (Notion's per-write limit, with no append) each missing link is added **from the related page's side**: the target is unioned into that page's reverse property, one page per step. Since 2026-12-08, after a merge whose `Meeting Notes` union came to 151 was refused. A one-way relation has no other side, so it is reported and the source stays in place |
+| `relation` | **Union.** Up to 100 entries it goes in the PATCH. Above that (Notion's per-write limit, with no append) each missing link is added **from the related page's side**: the target is unioned into that page's reverse property, one page per step. Since 2026-12-08, after a merge whose `Meeting Notes` union came to 151 was refused. A one-way relation has no other side, so it is reported and the source stays in place. **Capped at 10 such links per merge** (`MAX_REVERSE_LINKS`, about 2 tasks each, Dennis 2026-12-08): above that nothing is linked this way, no task is spent, and the source stays in place for a person to finish |
 | `relation` limited to one entry (`Contact Form`, also in `ONE_ENTRY_PROPERTIES`) | **Fill** an empty target with the source's entry, like `Owner`. The Notion MCP schema shows this limit (`"limit": 1`) |
 | `people` or `files` limited to one entry (`ONE_ENTRY_PROPERTIES` in `workflow.ts`; today only `Owner`) | **Fill** an empty target with the source's **first** entry; a set target keeps its own. Since 2026-12-05: Notion already refused a second person here, and from API version `2026-12-01` any page write sending two entries is a `400 validation_error`. The REST API doesn't expose the limit, so the list is kept by hand |
 | `formula`, `rollup`, `created_*`, `last_edited_*`, `unique_id`, `button`, `verification` | Skipped — Notion computes them and rejects the write |
@@ -179,8 +179,9 @@ Raw `sdk.fetch` calls are billed (only Zapier Tables ops are free). A merge cost
 roughly 5–8 requests: two page reads, any relation paging, one PATCH, one comment
 listing, one comment write. Merges are rare, so this is not a hot path. A relation over
 the 100-per-write limit adds one schema read plus **two requests per missing link**
-(read the related page, PATCH its reverse relation): the 2026-12-08 `Meeting Notes` case,
-51 links, costs about 100 extra tasks. Rare enough to accept rather than refuse.
+(read the related page, PATCH its reverse relation): the 2026-12-08 `Meeting Notes` case (150 on the target plus
+1 from the source) needed 1 link, so 2 tasks. Above 10 such links the merge stops short instead (`MAX_REVERSE_LINKS`), so
+this path never spends more than about 20 tasks.
 
 ## Known limitations
 
