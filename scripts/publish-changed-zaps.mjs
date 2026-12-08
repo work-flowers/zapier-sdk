@@ -1274,11 +1274,30 @@ function main() {
   const results = detectChangedZaps(changedFiles(args));
   // Source changed -> republish. Only zap.json changed -> a CANDIDATE: publish
   // just those whose declared trigger turns out to differ from the live one.
-  const toPublish = results.filter((r) => r.kind === "durable" && (r.wouldRepublish || r.triggerCandidate));
+  // A Zap whose zap.json carries a top-level `retired` note is never
+  // republished: it has stopped doing its job, so a shared change (a guard
+  // copied into every Zap) gains it nothing, and its stale trigger pin can
+  // refuse the publish and halt the run for every Zap after it, as
+  // proposal-fee-to-deal-value did on PR #370. Its source then stays as
+  // last deployed; revert a shared change there rather than publish it.
+  const retired = new Set(
+    results
+      .filter((r) => r.kind === "durable")
+      .map((r) => r.dir)
+      .filter((dir) => {
+        const file = join(REPO_ROOT, dir, "zap.json");
+        return existsSync(file) && Boolean(JSON.parse(readFileSync(file, "utf8")).retired);
+      }),
+  );
+  const toPublish = results.filter(
+    (r) => r.kind === "durable" && (r.wouldRepublish || r.triggerCandidate) && !retired.has(r.dir),
+  );
   const deployments = toPublish.flatMap((r) => r.affected.map((d) => ({ dir: r.dir, dep: d })));
 
   log(`## ${args.execute ? "🚀 Publishing" : "📋 Publish plan (dry)"} — ${deployments.length} deployment(s)`);
   log("");
+  for (const dir of retired) log(`- ⏭️ \`${dir}\` is retired (\`retired\` in its zap.json): not republished`);
+  if (retired.size) log("");
 
   if (deployments.length === 0) {
     log("No Zap source or trigger changed — nothing to publish.");
