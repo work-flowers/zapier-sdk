@@ -6,7 +6,7 @@
       "name": "sow-send-for-signing",
       "entry_file": "workflow.sow.ts",
       "workflow_id": "019fcc6b-7cd4-7ad7-a75a-f1deee3d3669",
-      "current_version_id": "01a23efd-e8ca-7495-8f62-fc1a75cd2079",
+      "current_version_id": "01a255df-5f44-7428-87ca-eead41afd927",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AUy6Fmun9xI3-Y7udady-g",
       "enabled": false,
       "is_private": false,
@@ -20,7 +20,7 @@
         "webhook_url_note": "This is the URL the Notion SOWs `Send for signing` button must POST to. It is NOT returned at get-workflow's top level — it lives at `triggers[0].details.webhook_url`. The `trigger_url` above is Zapier-internal and requires a JWT; do not point Notion at it."
       },
       "created_at": "2026-08-04T10:57:04.213Z",
-      "version_created_at": "2026-12-04T02:59:17.901Z",
+      "version_created_at": "2026-12-08T13:37:12.514Z",
       "replaces_classic_zap": "Send SOW for Signing",
       "description": "Notion SOWs 'Send for signing' button -> eSignatures draft contract built from the SOW page body, contract URL written back and Status set to Ready to send. The linked Deal moves to In signing in esignatures-status-to-notion, on the real send."
     },
@@ -28,7 +28,7 @@
       "name": "project-addendum-send-for-signing",
       "entry_file": "workflow.addendum.ts",
       "workflow_id": "019fcc6b-8b6e-7908-aad6-35e2965037a2",
-      "current_version_id": "01a23efe-131f-77f8-89c3-7eeade5b209f",
+      "current_version_id": "01a255df-8214-7cba-a889-33e09e846bc3",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AePG0VTqs8lhyKd8bKmtHg",
       "enabled": false,
       "is_private": false,
@@ -42,7 +42,7 @@
         "webhook_url_note": "Target for the Notion Project Addendums `Send for signing` button. Same warning as above — not `trigger_url`."
       },
       "created_at": "2026-08-04T10:57:07.951Z",
-      "version_created_at": "2026-12-04T02:59:28.622Z",
+      "version_created_at": "2026-12-08T13:37:21.291Z",
       "replaces_classic_zap": "Send Project Addendum for Signing",
       "description": "Notion Project Addendums 'Send for signing' button -> eSignatures draft contract built from the addendum page body, addressed to the Consultant."
     }

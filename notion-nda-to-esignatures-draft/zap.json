@@ -1,7 +1,7 @@
 {
   "name": "notion-nda-to-esignatures-draft",
   "workflow_id": "01a0e77a-792a-7c20-8b45-e35aee5b20e4",
-  "current_version_id": "01a23efe-58ef-75e9-98a6-4c85a4d931f6",
+  "current_version_id": "01a255e0-4348-7951-86e3-17839cdd6bce",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/Af_GrfUiPAquoA_jdGXoeQ",
   "enabled": false,
   "is_private": false,

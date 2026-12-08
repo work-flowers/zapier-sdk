@@ -1,7 +1,7 @@
 {
   "name": "notion-button-to-skills-sync",
   "workflow_id": "01a0fb96-6594-71c4-a0a7-49d520aa622a",
-  "current_version_id": "01a21c17-1b49-7f0b-bbbb-d3a7a2c17ed9",
+  "current_version_id": "01a255df-e3c5-76fc-b0b7-603120b26124",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AdPKuX1RHJVm8bMtgfaKuA",
   "enabled": true,
   "is_private": false,
