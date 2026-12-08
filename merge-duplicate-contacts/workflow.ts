@@ -81,6 +81,13 @@ const ONE_ENTRY_PROPERTIES = new Set(["Owner", "Contact Form"]);
 // First hit 2026-12-08: a merge whose Meeting Notes union came to 151.
 const MAX_RELATION_ENTRIES = 100;
 
+// Each link added from the related side costs two Zapier tasks (read the
+// related page, PATCH it). Above this many links in one merge, nothing is
+// linked that way: the merge reports it, and the source stays in place to be
+// finished by hand. Dennis, 2026-12-08: a merge must not quietly spend ~100
+// tasks.
+const MAX_REVERSE_LINKS = 10;
+
 // Notion computes these; a PATCH containing them is rejected.
 const READ_ONLY_TYPES = new Set([
   "formula",
@@ -762,6 +769,19 @@ async function writeOverflow(
   const copied: Array<{ property: string; how: string }> = [];
   const incomplete: Array<{ property: string; why: string }> = [];
   if (overflow.length === 0) return { copied, incomplete };
+
+  // Spend nothing past the cap: decided on the plan alone, before any call.
+  const totalLinks = overflow.reduce((n, o) => n + o.additions.length, 0);
+  if (totalLinks > MAX_REVERSE_LINKS) {
+    for (const o of overflow) {
+      incomplete.push({
+        property: o.property,
+        why: `${o.additions.length} link(s) to add over Notion's ${MAX_RELATION_ENTRIES}-per-write limit; ` +
+          `${totalLinks} in this merge is over the ${MAX_REVERSE_LINKS}-link cap (about 2 Zapier tasks each), so add them by hand`,
+      });
+    }
+    return { copied, incomplete };
+  }
 
   const reverses = await ctx.step("read-relation-schema", async () =>
     reverseProperties(overflow.map((o) => o.property)),

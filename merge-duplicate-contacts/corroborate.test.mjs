@@ -279,6 +279,20 @@ check("Notion's already-archived 400 reads as success; nothing else does",
   ],
   [true, false, false, false]);
 
+// --- the reverse-link cap ------------------------------------------------------
+{
+  let calls = 0;
+  globalThis.__fetch = async () => { calls++; throw new Error("should not be called"); };
+  const ctx = { step: async (_name, fn) => fn() };
+  const many = Array.from({ length: 11 }, (_, i) => `m${i}`);
+  const out = await writeOverflow(ctx, [{ property: "Meeting Notes", targetCount: 150, additions: many }], "target");
+  delete globalThis.__fetch;
+  check("over the link cap, no Notion call is made (no tasks spent)", calls, 0);
+  check("...and the property is reported incomplete, which keeps the source",
+    [out.copied.length, out.incomplete.map((x) => x.property), /cap/.test(out.incomplete[0]?.why ?? "")],
+    [0, ["Meeting Notes"], true]);
+}
+
 // -------------------------------------------------------------------------------
 if (failures > 0) {
   console.error(`\n${failures}/${count} assertions FAILED`);
