@@ -66,6 +66,11 @@ const NEVER_COPY = new Set([
 // and the fix is a line here.
 const ONE_ENTRY_PROPERTIES = new Set(["Owner"]);
 
+// Relation properties reject page writes above 100 entries. The REST schema
+// does not expose this limit, so refuse an over-limit union rather than send a
+// partial list (which would remove existing links) or fail the whole merge.
+const MAX_RELATION_ENTRIES = 100;
+
 // Notion computes these; a PATCH containing them is rejected.
 const READ_ONLY_TYPES = new Set([
   "formula",
@@ -364,7 +369,12 @@ function isAlreadyTrashed(status: number, body: string): boolean {
  *   - source older than target: `Duplicate of` may point the wrong way round,
  *     so the record being thrown away could be the one to keep.
  */
-function archiveBlocker(opts: { hasContent: boolean | null; sourceOlder: boolean }): string | null {
+function archiveBlocker(opts: {
+  hasContent: boolean | null;
+  sourceOlder: boolean;
+  mergeIncomplete?: string | null;
+}): string | null {
+  if (opts.mergeIncomplete) return opts.mergeIncomplete;
   if (opts.hasContent === null) return "could not check whether it has page content";
   if (opts.hasContent) return "it has page content, which the merge does not copy";
   if (opts.sourceOlder) return "it is OLDER than the record it was merged into, so check the survivor is the one you want";
@@ -596,6 +606,13 @@ async function planMerge(
           }
         }
         if (union.length === tIds.length) continue;
+        if (union.length > MAX_RELATION_ENTRIES) {
+          skipped.push({
+            property: name,
+            why: `relation union would exceed Notion's ${MAX_RELATION_ENTRIES}-entry limit (${union.length}); refusing a partial union`,
+          });
+          continue;
+        }
         patch[name] = { relation: union.map((id) => ({ id })) };
         copied.push({
           property: name,
@@ -812,7 +829,18 @@ const workflow = defineDurable(
     const hasContent = sourceGone
       ? null
       : await ctx.step("check-source-content", async () => hasPageContent(sourceId));
-    const blocker = sourceGone ? "a page went to the trash during the merge" : archiveBlocker({ hasContent, sourceOlder });
+    const relationLimit = result.skipped.find((item) =>
+      item.why.startsWith("relation union would exceed Notion's"),
+    );
+    const blocker = sourceGone
+      ? "a page went to the trash during the merge"
+      : archiveBlocker({
+          hasContent,
+          sourceOlder,
+          mergeIncomplete: relationLimit
+            ? `${relationLimit.property} was not copied: ${relationLimit.why}`
+            : null,
+        });
     const commented = await ctx.step("comment-merged", async () =>
       commentOnce(
         sourceId,
