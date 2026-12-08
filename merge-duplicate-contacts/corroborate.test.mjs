@@ -19,10 +19,11 @@ src = src
   )
   .replace(
     'import { createZapierSdk } from "@zapier/zapier-sdk";',
-    "const createZapierSdk = () => ({ fetch: async (..._: unknown[]): Promise<any> => { throw new Error('no network in tests'); } });",
+    // Tests may install a fake Notion as globalThis.__fetch; otherwise no network.
+    "const createZapierSdk = () => ({ fetch: async (...a: unknown[]): Promise<any> => { const f = (globalThis as any).__fetch; if (!f) throw new Error('no network in tests'); return f(...a); } });",
   );
 if (src.includes("@zapier/")) throw new Error("unstubbed @zapier import left in source");
-src += "\nexport const __test = { corroborate, archiveBlocker, isAlreadyTrashed, secondaryWithSourcePrimary, planMerge, isEntryLimitError };\n";
+src += "\nexport const __test = { corroborate, archiveBlocker, isAlreadyTrashed, secondaryWithSourcePrimary, planMerge, isEntryLimitError, reverseOf, writeOverflow };\n";
 
 const tmpTs = join(dir, ".corroborate-under-test.ts");
 const outDir = join(dir, ".corroborate-under-test-out");
@@ -40,7 +41,7 @@ try {
   unlinkSync(tmpTs);
   rmSync(outDir, { recursive: true, force: true });
 }
-const { corroborate, archiveBlocker, isAlreadyTrashed, secondaryWithSourcePrimary, planMerge, isEntryLimitError } = mod.__test;
+const { corroborate, archiveBlocker, isAlreadyTrashed, secondaryWithSourcePrimary, planMerge, isEntryLimitError, reverseOf, writeOverflow } = mod.__test;
 
 let failures = 0;
 let count = 0;
@@ -179,13 +180,83 @@ check("no change when the source has no Primary",
   const baseSource = contact({ name: "A" });
   const baseTarget = contact({ name: "A" });
   const plan = await planMerge(
-    { ...baseSource, properties: { ...baseSource.properties, "Meeting Notes": relation("meeting-new") } },
-    { ...baseTarget, properties: { ...baseTarget.properties, "Meeting Notes": relation(...targetIds) } },
+    { ...baseSource, properties: { ...baseSource.properties, "Meeting Notes": relation("meeting-new", "meeting-3") } },
+    { ...baseTarget, id: "target", properties: { ...baseTarget.properties, "Meeting Notes": relation(...targetIds) } },
   );
-  check("an over-limit relation union is skipped instead of sent to Notion",
+  check("an over-limit relation union is never sent in the PATCH",
     plan.patch["Meeting Notes"], undefined);
-  check("the over-limit relation explains why it was skipped",
-    plan.skipped.some((s) => s.property === "Meeting Notes" && /100-entry limit/.test(s.why)), true);
+  check("it is queued to be linked from the related side, with only the missing ids",
+    plan.overflow, [{ property: "Meeting Notes", targetCount: 100, additions: ["meeting-new"] }]);
+
+  const under = await planMerge(
+    { ...baseSource, properties: { ...baseSource.properties, "Meeting Notes": relation("meeting-new") } },
+    { ...baseTarget, properties: { ...baseTarget.properties, "Meeting Notes": relation("meeting-0") } },
+  );
+  check("a union within the limit is still one PATCH",
+    [under.patch["Meeting Notes"], under.overflow],
+    [{ relation: [{ id: "meeting-0" }, { id: "meeting-new" }] }, []]);
+
+  const oneEntry = await planMerge(
+    { ...baseSource, properties: { ...baseSource.properties, "Contact Form": relation("form-s") } },
+    { ...baseTarget, properties: { ...baseTarget.properties, "Contact Form": relation("form-t") } },
+  );
+  check("a one-entry relation keeps the target's own",
+    [oneEntry.patch["Contact Form"], oneEntry.skipped.some((x) => x.property === "Contact Form")], [undefined, true]);
+  const oneEmpty = await planMerge(
+    { ...baseSource, properties: { ...baseSource.properties, "Contact Form": relation("form-s") } },
+    { ...baseTarget, properties: { ...baseTarget.properties, "Contact Form": relation() } },
+  );
+  check("a one-entry relation fills an empty target with one entry",
+    oneEmpty.patch["Contact Form"], { relation: [{ id: "form-s" }] });
+
+  check("reverseOf: a two-way relation names its synced property",
+    reverseOf({ type: "relation", relation: { type: "dual_property", data_source_id: "m", dual_property: { synced_property_name: "Contacts", synced_property_id: "x" } } }),
+    { reverse: "Contacts", why: null });
+  check("reverseOf: a one-way relation cannot be written from the other side",
+    reverseOf({ type: "relation", relation: { type: "single_property", data_source_id: "m", single_property: {} } }).reverse,
+    null);
+}
+
+// --- writing an overflow from the related side, against a fake Notion -----------
+{
+  const json = (status, body) => ({ status, ok: status < 300, json: async () => body, text: async () => JSON.stringify(body) });
+  const meetingPage = (id, contacts, extra = {}) => ({
+    object: "page", id, in_trash: false,
+    properties: { Contacts: { id: "RHZs", type: "relation", relation: contacts.map((c) => ({ id: c })), has_more: false } },
+    ...extra,
+  });
+  const pages = {
+    m1: meetingPage("m1", ["source"]),
+    m2: meetingPage("m2", ["source", "target"]), // already linked (a retried step)
+    m3: meetingPage("m3", ["source"], { in_trash: true }),
+  };
+  const patches = [];
+  globalThis.__fetch = async (url, init = {}) => {
+    if (url.includes("/data_sources/")) {
+      return json(200, { properties: {
+        "Meeting Notes": { type: "relation", relation: { type: "dual_property", dual_property: { synced_property_name: "Contacts" } } },
+        Memories: { type: "relation", relation: { type: "single_property", single_property: {} } },
+      } });
+    }
+    const id = url.split("/pages/")[1];
+    if (init.method === "PATCH") { patches.push([id, JSON.parse(init.body)]); return json(200, {}); }
+    return pages[id] ? json(200, pages[id]) : json(404, {});
+  };
+  const ctx = { step: async (_name, fn) => fn() };
+  const out = await writeOverflow(ctx, [
+    { property: "Meeting Notes", targetCount: 100, additions: ["m1", "m2", "m3"] },
+    { property: "Memories", targetCount: 100, additions: ["x1"] },
+  ], "target");
+  delete globalThis.__fetch;
+
+  check("the reverse write is a union: the related page keeps its own links",
+    patches, [["m1", { properties: { Contacts: { relation: [{ id: "source" }, { id: "target" }] } } }]]);
+  check("linked and already-linked pages both count as copied",
+    out.copied.map((c) => [c.property, /\+2 link/.test(c.how)]), [["Meeting Notes", true]]);
+  check("a page that could not be linked, and a one-way relation, are reported as incomplete",
+    out.incomplete.map((x) => x.property), ["Meeting Notes", "Memories"]);
+  check("an incomplete overflow blocks the trash",
+    archiveBlocker({ hasContent: false, sourceOlder: false, mergeIncomplete: `${out.incomplete[0].property}: ${out.incomplete[0].why}` }) !== null, true);
 }
 
 // --- archiving the merged source -----------------------------------------------

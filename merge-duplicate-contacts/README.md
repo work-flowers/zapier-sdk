@@ -61,7 +61,8 @@ flowchart TD
     I -- yes --> J["Comment: two<br/>different people"] --> Y
     I -- no --> K["Re-read both,<br/>build patch"]
     K --> L["PATCH target:<br/>fill empties, OR checkboxes,<br/>UNION multi-values"]
-    L --> P{"Source has page content,<br/>or is older than target?"}
+    L --> R["Relations over 100:<br/>link from each related<br/>page's reverse side"]
+    R --> P{"Source has page content,<br/>is older than target, or a<br/>link could not be added?"}
     P -- no --> M["Comment on source:<br/>what was copied"] --> T(["Move source to trash"])
     P -- yes --> M2["Comment on source:<br/>what was copied, why kept"] --> N(["Source left in place"])
 ```
@@ -104,7 +105,8 @@ Source → target, and only ever additively:
 | `checkbox` | OR — true if either record is true |
 | `Primary Email` when the target already has a different one | **Added to the target's `Secondary Email`** (since 2026-10-21), unless it is already there in any case. Before that the fill rule skipped it, and the address left with the trashed source: Anna Gibaeva's merge dropped `annagibaeva05@gmail.com` |
 | `multi_select`, `people` | **Union** of the target's current value and the source's |
-| `relation` | **Union** when the result has at most 100 entries; a larger union is skipped and the source stays in place so existing links are never pruned |
+| `relation` | **Union.** Up to 100 entries it goes in the PATCH. Above that (Notion's per-write limit, with no append) each missing link is added **from the related page's side**: the target is unioned into that page's reverse property, one page per step. Since 2026-12-08, after a merge whose `Meeting Notes` union came to 151 was refused. A one-way relation has no other side, so it is reported and the source stays in place |
+| `relation` limited to one entry (`Contact Form`, also in `ONE_ENTRY_PROPERTIES`) | **Fill** an empty target with the source's entry, like `Owner`. The Notion MCP schema shows this limit (`"limit": 1`) |
 | `people` or `files` limited to one entry (`ONE_ENTRY_PROPERTIES` in `workflow.ts`; today only `Owner`) | **Fill** an empty target with the source's **first** entry; a set target keeps its own. Since 2026-12-05: Notion already refused a second person here, and from API version `2026-12-01` any page write sending two entries is a `400 validation_error`. The REST API doesn't expose the limit, so the list is kept by hand |
 | `formula`, `rollup`, `created_*`, `last_edited_*`, `unique_id`, `button`, `verification` | Skipped — Notion computes them and rejects the write |
 | `Duplicate of`, `Duplicated by`, `Possible duplicate of`, `Possible duplicates` | **Never copied** |
@@ -120,7 +122,9 @@ the next false positive.
   not optional — a union built from a truncated list would prune everything past the cap
   on write. If the full list can't be read, the property is **skipped** and says so in
   `skippedProperties`. Notion also rejects a relation write above 100 entries, so an
-  over-limit union is skipped before PATCH and the source remains in place.
+  over-limit union never goes in the PATCH: its missing links are added from each related
+  page's reverse property (read in full, unioned, written), so nothing on either side is
+  pruned. A related page already linked to the target (a retried step) counts as done.
 - The read and the PATCH live in **one** `ctx.step`, so a retry re-reads both pages
   rather than patching from state that has since moved.
 
@@ -173,7 +177,10 @@ properties object sidesteps the cache entirely.
 
 Raw `sdk.fetch` calls are billed (only Zapier Tables ops are free). A merge costs
 roughly 5–8 requests: two page reads, any relation paging, one PATCH, one comment
-listing, one comment write. Merges are rare, so this is not a hot path.
+listing, one comment write. Merges are rare, so this is not a hot path. A relation over
+the 100-per-write limit adds one schema read plus **two requests per missing link**
+(read the related page, PATCH its reverse relation): the 2026-12-08 `Meeting Notes` case,
+51 links, costs about 100 extra tasks. Rare enough to accept rather than refuse.
 
 ## Known limitations
 
@@ -182,10 +189,11 @@ listing, one comment write. Merges are rare, so this is not a hot path.
 - `files` properties are filled only when the target is empty, rather than unioned —
   appending externally-hosted files reliably is fiddly and no Contact currently needs it.
 - A patch Notion **refuses** (any `4xx` other than `429`) fails the run with Notion's own
-  message instead of being retried, since a retry would send the same patch. People or
-  files properties known to allow one entry are limited by `ONE_ENTRY_PROPERTIES`; relation
-  unions above Notion's 100-entry limit are skipped before PATCH and keep the source in
-  place for manual follow-up.
+  message instead of being retried, since a retry would send the same patch. Properties
+  known to allow one entry are limited by `ONE_ENTRY_PROPERTIES`. A relation over Notion's
+  100-entry write limit that can't be completed from the related side (a one-way relation,
+  a related page in the trash or refusing the write) keeps the source in place, and the
+  comment names it.
 - A **third** record pointing at either half is not considered. Each run looks at one
   pair.
 - The merge does not touch the email → page-id Zapier Table. That stays
