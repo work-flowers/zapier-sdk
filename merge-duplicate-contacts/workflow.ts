@@ -64,11 +64,21 @@ const NEVER_COPY = new Set([
 // `Comment Access` (no limit); no files properties. If someone limits another
 // one, the PATCH fails loudly with Notion's message (see `isEntryLimitError`)
 // and the fix is a line here.
-const ONE_ENTRY_PROPERTIES = new Set(["Owner"]);
+//
+// Relations can be limited too, and here the Notion MCP schema does show it
+// (`"limit": 1`): `Contact Form` (and `Duplicate of`, which is never copied).
+// They take the same fill-an-empty-target rule.
+const ONE_ENTRY_PROPERTIES = new Set(["Owner", "Contact Form"]);
 
-// Relation properties reject page writes above 100 entries. The REST schema
-// does not expose this limit, so refuse an over-limit union rather than send a
-// partial list (which would remove existing links) or fail the whole merge.
+// A page write may send at most 100 entries to one relation property
+// ("relation.length should be ≤ 100"), although the relation itself can hold
+// more. There is no append: a PATCH replaces the whole list, so a list over 100
+// can't be written from this side at all. When a union would exceed it, the
+// links are added from the OTHER side instead: the relation is two-way, so
+// adding the target to each related page's reverse property (one short list
+// each) makes those pages appear on the target. A one-way relation has no
+// other side; it is reported, and the source is left in place (archiveBlocker).
+// First hit 2026-12-08: a merge whose Meeting Notes union came to 151.
 const MAX_RELATION_ENTRIES = 100;
 
 // Notion computes these; a PATCH containing them is rejected.
@@ -474,6 +484,17 @@ interface MergePlan {
   copied: Array<{ property: string; how: string }>;
   /** Properties deliberately not copied, with why. */
   skipped: Array<{ property: string; why: string }>;
+  /** Relation unions too large for one write: the links to add from the
+   *  related pages' side instead (see MAX_RELATION_ENTRIES). */
+  overflow: RelationOverflow[];
+}
+
+interface RelationOverflow {
+  property: string;
+  /** Entries the target already has, for the report. */
+  targetCount: number;
+  /** Related page ids the source has and the target lacks. */
+  additions: string[];
 }
 
 /**
@@ -491,6 +512,7 @@ async function planMerge(
   const patch: Record<string, unknown> = {};
   const copied: Array<{ property: string; how: string }> = [];
   const skipped: Array<{ property: string; why: string }> = [];
+  const overflow: RelationOverflow[] = [];
 
   for (const [name, sProp] of Object.entries(source.properties)) {
     const type = (sProp as any)?.type;
@@ -590,6 +612,19 @@ async function planMerge(
       case "relation": {
         // Both sides must be read in FULL — a truncated target list would be
         // silently pruned by the write.
+        if (ONE_ENTRY_PROPERTIES.has(name)) {
+          const tOne = await relationIds(target, name);
+          if (tOne === null || tOne.length > 0) {
+            skipped.push({ property: name, why: "one-entry relation, target already set" });
+            continue;
+          }
+          const sOne = await relationIds(source, name);
+          const first = (sOne ?? []).find((id) => !sameId(id, target.id));
+          if (!first) continue;
+          patch[name] = { relation: [{ id: first }] };
+          copied.push({ property: name, how: "filled empty target field (one-entry relation)" });
+          break;
+        }
         const tIds = await relationIds(target, name);
         const sIds = await relationIds(source, name);
         if (tIds === null || sIds === null) {
@@ -607,9 +642,12 @@ async function planMerge(
         }
         if (union.length === tIds.length) continue;
         if (union.length > MAX_RELATION_ENTRIES) {
-          skipped.push({
+          // Never send a partial list (it would prune existing links); add the
+          // missing ones from the related pages' side after the PATCH.
+          overflow.push({
             property: name,
-            why: `relation union would exceed Notion's ${MAX_RELATION_ENTRIES}-entry limit (${union.length}); refusing a partial union`,
+            targetCount: tIds.length,
+            additions: union.slice(tIds.length),
           });
           continue;
         }
@@ -640,7 +678,130 @@ async function planMerge(
     copied.push({ property: "Primary Email", how: "added to Secondary Email" });
   }
 
-  return { patch, copied, skipped };
+  return { patch, copied, skipped, overflow };
+}
+
+// --- Relations over the write limit ------------------------------------------
+
+/**
+ * Where to write an overflowing relation from: the reverse property on the
+ * related data source, or why that is impossible. Reads the Contacts schema
+ * once; 429/5xx throw so the enclosing step retries.
+ */
+async function reverseProperties(
+  names: string[],
+): Promise<Record<string, { reverse: string | null; why: string | null }>> {
+  const res = await sdk.fetch(`${NOTION_API}/data_sources/${CONTACTS_DS}`, {
+    connection: NOTION_CONNECTION,
+    headers: { "Notion-Version": NOTION_VERSION },
+  });
+  if (res.status === 429 || res.status >= 500) {
+    throw new Error(`Notion ${res.status} reading the Contacts schema — retrying`);
+  }
+  const out: Record<string, { reverse: string | null; why: string | null }> = {};
+  if (!res.ok) {
+    for (const n of names) out[n] = { reverse: null, why: `could not read the Contacts schema (${res.status})` };
+    return out;
+  }
+  const body: any = await res.json();
+  for (const n of names) out[n] = reverseOf(body?.properties?.[n]);
+  return out;
+}
+
+/** The synced property name of a two-way relation's schema entry. Pure. */
+function reverseOf(schemaProp: any): { reverse: string | null; why: string | null } {
+  const rel = schemaProp?.relation;
+  if (!rel) return { reverse: null, why: "not a relation in the Contacts schema" };
+  const synced = firstString(rel?.dual_property?.synced_property_name);
+  if (rel.type === "dual_property" && synced) return { reverse: synced, why: null };
+  return { reverse: null, why: "one-way relation, so it can't be written from the related pages' side" };
+}
+
+type ReverseOutcome = "linked" | "already" | string;
+
+/**
+ * Add `targetId` to one related page's reverse relation, as a union. Returns
+ * "linked", "already" (nothing to do, e.g. on a step retry after the write
+ * landed), or a reason it could not. 429/5xx throw so the step retries; a 4xx
+ * is Notion refusing this write, and retrying would send it again.
+ */
+async function linkFromRelatedPage(
+  relatedId: string,
+  reverse: string,
+  targetId: string,
+): Promise<ReverseOutcome> {
+  const page = await readPage(relatedId);
+  if (!page) return "could not read the page";
+  if (page.gone) return "page is in the trash";
+  if (page.properties[reverse]?.type !== "relation") return `page has no "${reverse}" relation`;
+  const ids = await relationIds(page, reverse);
+  if (ids === null) return `could not read its full "${reverse}" list`;
+  if (ids.some((x) => sameId(x, targetId))) return "already";
+  if (ids.length + 1 > MAX_RELATION_ENTRIES) {
+    return `its "${reverse}" would exceed ${MAX_RELATION_ENTRIES} entries`;
+  }
+  const { rejected } = await patchPage(relatedId, {
+    [reverse]: { relation: [...ids, targetId].map((id) => ({ id })) },
+  });
+  return rejected ?? "linked";
+}
+
+/**
+ * Write every overflowing relation from the other side, one step per related
+ * page so a retry repeats only that page. Step ids carry indices, which the
+ * publish-time analyzer only allows inside a helper that takes `ctx`.
+ */
+async function writeOverflow(
+  ctx: any,
+  overflow: RelationOverflow[],
+  targetId: string,
+): Promise<{
+  copied: Array<{ property: string; how: string }>;
+  incomplete: Array<{ property: string; why: string }>;
+}> {
+  const copied: Array<{ property: string; how: string }> = [];
+  const incomplete: Array<{ property: string; why: string }> = [];
+  if (overflow.length === 0) return { copied, incomplete };
+
+  const reverses = await ctx.step("read-relation-schema", async () =>
+    reverseProperties(overflow.map((o) => o.property)),
+  );
+  for (let p = 0; p < overflow.length; p++) {
+    const o = overflow[p];
+    const rev = reverses[o.property];
+    if (!rev?.reverse) {
+      incomplete.push({
+        property: o.property,
+        why: `${o.targetCount + o.additions.length} entries is over Notion's ${MAX_RELATION_ENTRIES}-per-write limit, and ${rev?.why ?? "no reverse property found"}`,
+      });
+      continue;
+    }
+    let linked = 0;
+    let already = 0;
+    const failed: string[] = [];
+    for (let i = 0; i < o.additions.length; i++) {
+      const relatedId = o.additions[i];
+      const outcome: ReverseOutcome = await ctx.step(`reverse-link-${p}-${i}`, async () =>
+        linkFromRelatedPage(relatedId, rev.reverse as string, targetId),
+      );
+      if (outcome === "linked") linked++;
+      else if (outcome === "already") already++;
+      else failed.push(`${relatedId}: ${outcome}`);
+    }
+    if (linked + already > 0) {
+      copied.push({
+        property: o.property,
+        how: `union, +${linked + already} link(s) added from the related pages' "${rev.reverse}" side (over Notion's ${MAX_RELATION_ENTRIES}-per-write limit)`,
+      });
+    }
+    if (failed.length > 0) {
+      incomplete.push({
+        property: o.property,
+        why: `${failed.length} of ${o.additions.length} link(s) could not be added from the related side (${failed.slice(0, 3).join("; ")}${failed.length > 3 ? "; …" : ""})`,
+      });
+    }
+  }
+  return { copied, incomplete };
 }
 
 // --- Identity corroboration -------------------------------------------------
@@ -795,17 +956,23 @@ const workflow = defineDurable(
         throw new Error("could not re-read both pages before patching — retrying");
       }
       if (freshSource.gone || freshTarget.gone) {
-        return { patched: false, copied: [], skipped: [], reason: "a page went to the trash" };
+        return { patched: false, copied: [], skipped: [], overflow: [], reason: "a page went to the trash" };
       }
       const plan = await planMerge(freshSource, freshTarget);
       if (Object.keys(plan.patch).length === 0) {
-        return { patched: false, copied: plan.copied, skipped: plan.skipped, reason: "nothing to copy" };
+        return {
+          patched: false,
+          copied: plan.copied,
+          skipped: plan.skipped,
+          overflow: plan.overflow,
+          reason: plan.overflow.length > 0 ? null : "nothing to copy",
+        };
       }
       const { rejected } = await patchPage(targetId, plan.patch);
       if (rejected) {
-        return { patched: false, copied: [], skipped: plan.skipped, reason: null, rejected, patch: plan.patch };
+        return { patched: false, copied: [], skipped: plan.skipped, overflow: [], reason: null, rejected, patch: plan.patch };
       }
-      return { patched: true, copied: plan.copied, skipped: plan.skipped, reason: null };
+      return { patched: true, copied: plan.copied, skipped: plan.skipped, overflow: plan.overflow, reason: null };
     });
     if ("rejected" in result && result.rejected) {
       throw new Error(
@@ -826,19 +993,27 @@ const workflow = defineDurable(
       target.createdTime !== null &&
       source.createdTime < target.createdTime;
     const sourceGone = result.reason === "a page went to the trash";
+
+    // Relations too large for the PATCH: link them from the related side. Any
+    // link that can't be added keeps the source out of the trash.
+    const overflowResult = sourceGone
+      ? { copied: [], incomplete: [] }
+      : await writeOverflow(ctx, result.overflow ?? [], targetId);
+    const copiedAll = [...result.copied, ...overflowResult.copied];
     const hasContent = sourceGone
       ? null
       : await ctx.step("check-source-content", async () => hasPageContent(sourceId));
-    const relationLimit = result.skipped.find((item) =>
-      item.why.startsWith("relation union would exceed Notion's"),
-    );
+    const relationLimit = overflowResult.incomplete[0];
     const blocker = sourceGone
       ? "a page went to the trash during the merge"
       : archiveBlocker({
           hasContent,
           sourceOlder,
           mergeIncomplete: relationLimit
-            ? `${relationLimit.property} was not copied: ${relationLimit.why}`
+            ? `${relationLimit.property} was not fully copied: ${relationLimit.why}` +
+              (overflowResult.incomplete.length > 1
+                ? ` (and ${overflowResult.incomplete.slice(1).map((x) => x.property).join(", ")})`
+                : "")
             : null,
         });
     const commented = await ctx.step("comment-merged", async () =>
@@ -846,9 +1021,9 @@ const workflow = defineDurable(
         sourceId,
         targetId,
         "merged",
-        (result.copied.length > 0
+        (copiedAll.length > 0
           ? `Merged into ${targetId} (${verdict.reason}). Copied: ` +
-            `${result.copied.map((c) => `${c.property} (${c.how})`).join(", ")}. `
+            `${copiedAll.map((c) => `${c.property} (${c.how})`).join(", ")}. `
           : `Already merged into ${targetId} (${verdict.reason}) — the target had ` +
             `nothing left to take from this record. `) +
           (blocker
@@ -871,10 +1046,10 @@ const workflow = defineDurable(
     return {
       sourceId,
       targetId,
-      merged: result.patched,
+      merged: result.patched || overflowResult.copied.length > 0,
       reason: verdict.reason,
-      copied: result.copied,
-      skippedProperties: result.skipped,
+      copied: copiedAll,
+      skippedProperties: [...result.skipped, ...overflowResult.incomplete],
       sourceOlderThanTarget: sourceOlder,
       archived,
       archiveBlockedBy: blocker,
