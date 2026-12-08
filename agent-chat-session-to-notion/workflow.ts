@@ -75,19 +75,30 @@ function normalizeInput(rawInput: unknown): unknown {
   return v;
 }
 
-/** A bare ping of the public catch URL (browser open, curl, Zapier UI "test"):
- *  no keys, or only known wrapper keys whose values are empty. */
+/**
+ * True when the request carries no value at all, so it is a ping of the catch
+ * URL rather than an event: every leaf is "", null or undefined, and every
+ * object or array is empty once those are set aside. Key names don't matter:
+ * on 2026-12-08 ~27 catch hooks got `{"name":"","querystring":{}}` from
+ * Zapier's side, and a wrapper-key list let that through to a throw. Anything
+ * holding a real value (including `false` or `0`) is content, so a payload we
+ * can't read an id from still throws below.
+ */
 function isEmptyPing(raw: unknown): boolean {
-  if (raw === null || raw === undefined || raw === "") return true;
-  if (typeof raw !== "object") return false;
-  const WRAPPER_KEYS = new Set(["querystring", "headers", "params", "body", "query"]);
-  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
-    if (!WRAPPER_KEYS.has(key)) return false;
-    if (value === null || value === undefined || value === "") continue;
-    if (typeof value === "object" && Object.keys(value as object).length === 0) continue;
-    return false; // a wrapper with something in it — treat as a real event
+  if (raw === null || raw === undefined) return true;
+  if (typeof raw === "string") {
+    const s = raw.trim();
+    if (s === "") return true;
+    if (s[0] !== "{" && s[0] !== "[") return false;
+    try {
+      return isEmptyPing(JSON.parse(s));
+    } catch {
+      return false;
+    }
   }
-  return true;
+  if (Array.isArray(raw)) return raw.every(isEmptyPing);
+  if (typeof raw === "object") return Object.values(raw as Record<string, unknown>).every(isEmptyPing);
+  return false;
 }
 
 function firstString(...vals: unknown[]): string | null {
