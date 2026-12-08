@@ -106,16 +106,20 @@ function extractPageId(raw: unknown): string {
 /** True when the payload carries no event at all — see repo CLAUDE.md,
  *  "A webhook-triggered durable must SKIP on an empty payload". */
 function isEmptyPing(raw: unknown): boolean {
-  if (raw === null || raw === undefined || raw === "") return true;
-  if (typeof raw !== "object") return false;
-  const WRAPPER_KEYS = new Set(["querystring", "headers", "params", "body", "query"]);
-  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
-    if (!WRAPPER_KEYS.has(key)) return false;
-    if (value === null || value === undefined || value === "") continue;
-    if (typeof value === "object" && Object.keys(value as object).length === 0) continue;
-    return false; // a wrapper with something in it — treat as a real event
+  if (raw === null || raw === undefined) return true;
+  if (typeof raw === "string") {
+    const s = raw.trim();
+    if (s === "") return true;
+    if (s[0] !== "{" && s[0] !== "[") return false;
+    try {
+      return isEmptyPing(JSON.parse(s));
+    } catch {
+      return false;
+    }
   }
-  return true;
+  if (Array.isArray(raw)) return raw.every(isEmptyPing);
+  if (typeof raw === "object") return Object.values(raw as Record<string, unknown>).every(isEmptyPing);
+  return false;
 }
 
 /** Bare host out of a company's free-text `Website` (same rules as

@@ -194,27 +194,29 @@ function rollupSelect(prop: any): string {
 }
 
 /**
- * A catch URL is public and gets probed before it is wired up properly: pasting
- * it into a Notion button, hitting "test", or curling it to verify it is live
- * all deliver an empty body (`{"querystring":{}}`). These are not real events.
- * A payload that carries content but has no usable page id is a different thing
- * — a real event whose shape we failed to understand — and that still throws.
- *
- * "Empty" means no keys, or only the known webhook wrapper keys
- * (`querystring`, `headers`, `params`, `body`, `query`) whose values are empty.
- * A wrapper key with something in it is treated as content.
+ * True when the request carries no value at all, so it is a ping of the catch
+ * URL rather than an event: every leaf is "", null or undefined, and every
+ * object or array is empty once those are set aside. Key names don't matter:
+ * on 2026-12-08 ~27 catch hooks got `{"name":"","querystring":{}}` from
+ * Zapier's side, and a wrapper-key list let that through to a throw. Anything
+ * holding a real value (including `false` or `0`) is content, so a payload we
+ * can't read an id from still throws below.
  */
 function isEmptyPing(raw: unknown): boolean {
-  if (raw === null || raw === undefined || raw === "") return true;
-  if (typeof raw !== "object") return false;
-  const WRAPPER_KEYS = new Set(["querystring", "headers", "params", "body", "query"]);
-  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
-    if (!WRAPPER_KEYS.has(key)) return false;
-    if (value === null || value === undefined || value === "") continue;
-    if (typeof value === "object" && Object.keys(value as object).length === 0) continue;
-    return false; // a wrapper key with content — treat as a real event
+  if (raw === null || raw === undefined) return true;
+  if (typeof raw === "string") {
+    const s = raw.trim();
+    if (s === "") return true;
+    if (s[0] !== "{" && s[0] !== "[") return false;
+    try {
+      return isEmptyPing(JSON.parse(s));
+    } catch {
+      return false;
+    }
   }
-  return true;
+  if (Array.isArray(raw)) return raw.every(isEmptyPing);
+  if (typeof raw === "object") return Object.values(raw as Record<string, unknown>).every(isEmptyPing);
+  return false;
 }
 
 function extractCompanyData(raw: unknown): CompanyData {

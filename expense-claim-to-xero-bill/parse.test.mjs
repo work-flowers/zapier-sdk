@@ -69,10 +69,16 @@ function page(overrides = {}) {
 }
 
 test("empty pings skip; content never does", () => {
-  for (const v of [{}, null, "", { querystring: {} }, { body: "", headers: {} }]) {
+  // Every value empty is a ping, whatever the keys: the 2026-12-08 probe sent
+  // {"name":"","querystring":{}}, which the old wrapper-key list let through.
+  for (const v of [
+    {}, null, "", { querystring: {} }, { body: "", headers: {} },
+    { name: "", querystring: {} }, '{"name":"","querystring":{}}',
+    { data: {} }, { data: { id: "" } }, { items: [] }, { a: [null, { b: "  " }] },
+  ]) {
     assert.equal(t.isEmptyPing(t.normalizeInput(v)), true, JSON.stringify(v));
   }
-  for (const v of [{ unrelated: 1 }, { data: {} }, { data: { id: "" } }, { body: { id: "x" } }]) {
+  for (const v of [{ unrelated: 1 }, { body: { id: "x" } }, { name: "x" }, { flag: false }, { n: 0 }, { data: { id: "", x: [1] } }]) {
     assert.equal(t.isEmptyPing(t.normalizeInput(v)), false, JSON.stringify(v));
   }
 });
