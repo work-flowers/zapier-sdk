@@ -7,7 +7,7 @@
   "is_private": false,
   "retired": "2026-08-10 — deprecated the same day it was migrated: Dennis removed the fee property from the Proposals data source because it was superfluous, which confirms the staleness_flag below. The Notion sender was never repointed; the durable never ran on a live event. Disabled via disable-workflow (the catch URL survives a disable). The classic Zap 'Update Deal Value When Proposal Fee Updated' should still be disabled in the Zapier UI.",
   "trigger": {
-    "selected_api": "WebHookCLIAPI@1.1.1",
+    "selected_api": "WebHookCLIAPI@1.2.2",
     "action": "hook_v2",
     "authentication_id": null,
     "params": {},
