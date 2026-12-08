@@ -1,7 +1,7 @@
 {
   "name": "notion-blog-post-to-hero-image",
   "workflow_id": "019fffd7-8cfe-74dd-8b2a-db2d9519a86d",
-  "current_version_id": "01a255df-c1c1-7fad-b42f-3f52467f94a6",
+  "current_version_id": "01a255ec-0beb-70db-8b85-3b8f91fbad28",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/Ac2Pej0ma_rCl5MDIG-BYQ",
   "enabled": true,
   "is_private": false,

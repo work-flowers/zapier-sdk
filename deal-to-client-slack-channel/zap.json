@@ -1,7 +1,7 @@
 {
   "name": "deal-to-client-slack-channel",
   "workflow_id": "019feb0a-51c3-729c-9e8f-759eed70a2b2",
-  "current_version_id": "01a255de-f9b4-7ebf-b6b3-f36766f050cc",
+  "current_version_id": "01a255eb-84e4-7c1d-8284-2ae3d75822cf",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AcCtXqD8fx-eLcorQujkpQ",
   "enabled": true,
   "is_private": false,
@@ -39,7 +39,7 @@
     "@zapier/zapier-sdk": "0.115.1"
   },
   "created_at": "2026-08-10",
-  "version_created_at": "2026-12-08T13:36:46.427Z",
+  "version_created_at": "2026-12-08T13:50:28.499Z",
   "replaces_classic_zap": "Create Client Slack Channel from Notion",
   "cutover": {
     "notion_sender_repointed": "2026-08-10 — confirmed by Dennis. Not machine-verifiable: Notion automation/button config isn't exposed by the SDK CLI or MCP connector",

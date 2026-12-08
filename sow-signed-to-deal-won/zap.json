@@ -1,7 +1,7 @@
 {
   "name": "sow-signed-to-deal-won",
   "workflow_id": "019fff93-afb5-7bc2-9956-21cd2711e24d",
-  "current_version_id": "01a24500-331a-73ed-800e-45c92af21847",
+  "current_version_id": "01a255ed-0bf9-7fc9-acc0-d9e73eb32c20",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AZjwYOCHTMS6jx2Wmm_eGg",
   "enabled": true,
   "is_private": false,
@@ -30,7 +30,7 @@
     "@zapier/zapier-sdk": "0.115.1"
   },
   "created_at": "2026-08-14T09:21:36.695Z",
-  "version_created_at": "2026-12-05T06:59:31.071Z",
+  "version_created_at": "2026-12-08T13:52:08.540Z",
   "replaces_classic_zap": "SOW Signed -> Mark Deal as Won",
   "cutover": {
     "notion_sows_automation_repointed": "RETIRED 2026-12-04 with the SOWs database. Previously DONE — confirmed 2026-11-02: the Notion SOWs automation (32891b07-11ac-80a2-82c6-004def8c7cb8) posted the Sakana AI SOW to this webhook_url and DEAL-85 closed; its last run (CarTimes SOW-22) was 2026-12-04 05:07Z.",

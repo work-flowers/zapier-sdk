@@ -1,7 +1,7 @@
 {
   "name": "notion-companies-to-zapier-table",
   "workflow_id": "019f735e-b5fa-7bf1-be8b-82f35858b211",
-  "current_version_id": "01a255e0-0332-7b47-82ec-c9d228440342",
+  "current_version_id": "01a255ec-4b9b-7a63-9317-08ed6ecf39fc",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AXhKjw5csbTysoZ2vuOC1g",
   "enabled": true,
   "trigger": {
@@ -21,7 +21,7 @@
     "@zapier/zapier-sdk": "0.115.1"
   },
   "created_at": "2026-07-18T03:56:54.676Z",
-  "version_created_at": "2026-12-08T13:37:54.168Z",
+  "version_created_at": "2026-12-08T13:51:19.151Z",
   "description": "Mirror Notion Companies records into Zapier Table 01JM8PH8YM93A482M8BFZ6WKW6, keyed on Notion Page ID. Race-safe: webhook is a ping only; re-fetches page state, guards on last_edited_time, dedupes racing creates, reconciles after 20s. Skips empty pings of the catch URL. Source of truth: https://github.com/work-flowers/zapier-sdk/tree/main/notion-companies-to-zapier-table",
   "connections": {
     "notion_wf": "02b73654-15c8-85c3-b16a-07304d2beb17"

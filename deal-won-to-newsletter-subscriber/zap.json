@@ -1,7 +1,7 @@
 {
   "name": "deal-won-to-newsletter-subscriber",
   "workflow_id": "019febf8-3292-7656-81c7-1282de5e0937",
-  "current_version_id": "01a255df-19cd-7a0e-ae7a-ca4cb593a86e",
+  "current_version_id": "01a255eb-a63e-796d-986d-50f058d55090",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AewcWF109tWHfnuXqx79yw",
   "enabled": true,
   "is_private": false,
@@ -66,6 +66,6 @@
     "typecheck": "tsc --strict --skipLibCheck clean"
   },
   "created_at": "2026-08-10T13:58:00.000Z",
-  "version_created_at": "2026-12-08T13:36:54.468Z",
+  "version_created_at": "2026-12-08T13:50:36.827Z",
   "description": "Notion Deal Won webhook -> subscribe the deal's contact email(s) to the Buttondown newsletter."
 }

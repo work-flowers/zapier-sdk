@@ -1,7 +1,7 @@
 {
   "name": "expense-claim-to-xero-bill",
   "workflow_id": "01a116a3-c22f-75b3-b5d8-b59a927e753b",
-  "current_version_id": "01a255df-a1db-708d-bef0-3be5b9425009",
+  "current_version_id": "01a255eb-e7da-7031-acb4-3c4cce2cb0ae",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AbTAJSQ0PeEufWnhLrLbFg",
   "enabled": true,
   "is_private": false,

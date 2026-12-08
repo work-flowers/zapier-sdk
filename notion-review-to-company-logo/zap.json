@@ -1,7 +1,7 @@
 {
   "name": "notion-review-to-company-logo",
   "workflow_id": "01a07719-c174-780c-b700-5a9a8d342675",
-  "current_version_id": "01a255e0-a7cf-7dca-9ce2-003e0b6b0161",
+  "current_version_id": "01a255ec-c94e-769a-ac0f-57fc3ba3fb9d",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AV8iJGaTVUZlIQFfl-H5tQ",
   "enabled": true,
   "is_private": false,

@@ -1,7 +1,7 @@
 {
   "name": "deal-to-client-drive-folder",
   "workflow_id": "019feb0a-9bff-7eed-9854-1759e13c9921",
-  "current_version_id": "01a255de-d9dd-73a2-96b5-081b7f5d5332",
+  "current_version_id": "01a255eb-62fd-7893-ad3f-cb356e9143a1",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AZb42mCfzpuONIVt5cTYmg",
   "enabled": true,
   "is_private": false,
@@ -38,7 +38,7 @@
     "@zapier/zapier-sdk": "0.115.1"
   },
   "created_at": "2026-08-10",
-  "version_created_at": "2026-12-08T13:36:38.203Z",
+  "version_created_at": "2026-12-08T13:50:19.790Z",
   "replaces_classic_zap": "Create Google Drive Folder from Notion",
   "supersedes": "deal-won-set-up-client-workspace (source-only, never deployed)",
   "cutover": {
