@@ -26,7 +26,7 @@ src = src
     "const createExperimentalSdk = () => ({}); const createZapierApi = (_: unknown) => ({}); const ZAPIER_BASE_URL = '';",
   );
 if (src.includes("@zapier/")) throw new Error("unstubbed @zapier import left in source");
-src += "\nexport const __test = { extractAlert, signatureOf, titleOf, failureFromAlert, failureFromRun, pickRun, failingOperation, isEmptyPing, normalizeInput, normaliseMessage, alreadyCounted };\n";
+src += "\nexport const __test = { causeOf, extractAlert, signatureOf, titleOf, failureFromAlert, failureFromRun, pickRun, failingOperation, isEmptyPing, normalizeInput, normaliseMessage, alreadyCounted };\n";
 
 const tmp = join(dir, ".parse-under-test.ts");
 writeFileSync(tmp, src);
@@ -213,6 +213,89 @@ check("failingOperation takes the last non-completed operation", () => {
   ];
   assert.deepEqual(t.failingOperation(ops), { step: "check-page-access", cause: "Error: Notion page lookup failed (400)" });
   assert.deepEqual(t.failingOperation([]), { step: null, cause: null });
+});
+
+// --- 2026-12-09: renamed diagnosis emails, and causes behind StepExhaustedError
+check("'Needs your attention' (escalation) parses; deployment suffix is not part of the name", () => {
+  const { alert } = t.extractAlert(fixture("needs-attention.json"));
+  assert.equal(alert.kind, "needs_review");
+  assert.equal(alert.zapName, "zapier-partner-lead-status-to-notion");
+  assert.equal(alert.workflowId, "01a20cf1-4f69-7f23-9c7b-5dec40831032");
+});
+
+check("'Fix ready for review' parses like 'Needs review'; 'Fix applied' is not an alert", () => {
+  const ready = fixture("needs-review.json");
+  ready.subject = "Fix ready for review: drive-invoice-to-xero";
+  const { alert } = t.extractAlert(ready);
+  assert.equal(alert.kind, "needs_review");
+  assert.equal(alert.zapName, "drive-invoice-to-xero");
+  const applied = fixture("needs-review.json");
+  applied.subject = "Fix applied: drive-invoice-to-xero";
+  applied.body_plain = applied.body_plain.replace(/agma_approval_request/g, "agma_fix_applied");
+  assert.ok("skip" in t.extractAlert(applied));
+});
+
+check("renamed diagnosis emails for this Zap itself are skipped", () => {
+  for (const subject of [
+    "Needs your attention: zapier-error-email-to-triage",
+    "Fix ready for review: zapier-error-email-to-triage",
+  ]) {
+    const f = fixture("needs-attention.json");
+    f.subject = subject;
+    f.body_plain = "nothing parseable";
+    assert.deepEqual(t.extractAlert(f), { skip: "self-alert" }, subject);
+  }
+});
+
+// The xero-invoice-alerts run of 2026-12-09, as the runs API returned it (trimmed).
+const XERO_WF = "019fd4cc-6d23-7aa4-964a-ddc6cf489a1b";
+const actionNotFoundRun = {
+  id: "01a25851-0e30-7314-97ca-39cde72ddb11", kind: "live", status: "failed",
+  durable_run_id: "01a25851-0e30-7314-97ca-39cde72ddb11",
+  created_at: "2026-12-09T01:00:36.931Z", updated_at: "2026-12-09T01:03:26.580Z",
+  error: {
+    code: "execution_failed",
+    message: 'Step "fetch-invoices" exhausted all retry attempts.',
+    details: {
+      code: "user", name: "StepExhaustedError",
+      message: 'Step "fetch-invoices" exhausted all retry attempts.',
+      cause: {
+        code: "ZAPIER_VALIDATION_ERROR", name: "ZapierValidationError", statusCode: 400,
+        message: "The action you are trying to use cannot be found.",
+        errors: [{ code: "action_not_found", status: 400, title: "Action Not Found" }],
+      },
+    },
+  },
+};
+
+check("causeOf prefers the API error code, then code, then name", () => {
+  assert.equal(t.causeOf(actionNotFoundRun.error.details.cause), "action_not_found: The action you are trying to use cannot be found.");
+  assert.equal(t.causeOf({ code: "X", message: "m" }), "X: m");
+  assert.equal(t.causeOf({ name: "Error", message: "boom" }), "Error: boom");
+  assert.equal(t.causeOf(null), null);
+  assert.equal(t.causeOf({}), null);
+});
+
+check("a StepExhaustedError's cause is part of its signature, so causes don't share a ticket", () => {
+  const f = t.failureFromRun(actionNotFoundRun);
+  assert.equal(
+    t.signatureOf(XERO_WF, f),
+    `${XERO_WF} · StepExhaustedError · Step "fetch-invoices" exhausted all retry attempts. ← action_not_found: The action you are trying to use cannot be found.`,
+  );
+  const other = structuredClone(actionNotFoundRun);
+  other.error.details.cause = { name: "Error", message: "Xero 429 rate limit for tenant 1a2b3c4d-1111-4222-8333-944445555666" };
+  const sigOther = t.signatureOf(XERO_WF, t.failureFromRun(other));
+  assert.notEqual(sigOther, t.signatureOf(XERO_WF, f));
+  assert.ok(sigOther.endsWith("← Error: Xero 429 rate limit for tenant <id>"), sigOther);
+  f.failingStep = "fetch-invoices";
+  assert.equal(t.titleOf("xero-invoice-alerts", f), "xero-invoice-alerts · StepExhaustedError in fetch-invoices");
+  assert.ok(f.message.includes("action_not_found"), "the ticket's Error Message shows the cause");
+});
+
+check("a long step message can't push the cause out of the signature", () => {
+  const long = structuredClone(actionNotFoundRun);
+  long.error.details.message = `Step "${"x".repeat(200)}" exhausted all retry attempts.`;
+  assert.ok(t.signatureOf(XERO_WF, t.failureFromRun(long)).includes("← action_not_found"));
 });
 
 console.log(`\n${passed} checks passed`);

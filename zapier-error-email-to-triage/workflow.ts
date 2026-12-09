@@ -153,11 +153,23 @@ type AlertKind = "error" | "couldnt_run" | "needs_review";
  *  2026-11-19, "Needs review: <zap>" when Zapier's automatic diagnosis has
  *  looked at a failed run and wants a fix approved. That email REPLACED the
  *  "had an error" one for its run (drive-invoice-to-xero, 2026-11-19), so it is
- *  the only alert some failures get. */
+ *  the only alert some failures get.
+ *
+ *  By 2026-12-08 Zapier had renamed the diagnosis emails: "Fix ready for
+ *  review: <zap>" (a fix awaits approval, `agma_approval_request`) and "Needs
+ *  your attention: <zap>[ · <deployment>]" (Zapier could not fix it,
+ *  `agma_escalation`). The latter was the ONLY alert for a
+ *  zapier-partner-lead-status-to-notion failure on 2026-12-09, so it went
+ *  unticketed until it was added here. A multi-deployment Zap's subject carries
+ *  the deployment after " · ", which is not part of the Zap name.
+ *  "Fix applied: <zap>" (`agma_fix_applied`) is not a failure alert: the run it
+ *  fixed already had its own alert. */
 const SUBJECT_PATTERNS: Array<[RegExp, AlertKind]> = [
   [/^Your Zap "(.+)" had an error$/, "error"],
   [/^Your Zap "(.+)" couldn['’]t run$/, "couldnt_run"],
-  [/^Needs review: (.+)$/, "needs_review"],
+  [/^Needs review: (.+?)(?: · .+)?$/, "needs_review"],
+  [/^Fix ready for review: (.+?)(?: · .+)?$/, "needs_review"],
+  [/^Needs your attention: (.+?)(?: · .+)?$/, "needs_review"],
 ];
 
 const ERROR_TYPE_LABEL: Record<AlertKind, string> = {
@@ -311,12 +323,23 @@ function failureFromAlert(alert: Alert): Failure {
 
 /** The worker's `errorType` / `errorMessage`: `details.name` is the useful one
  *  (`StepExhaustedError`, `DeterminismViolation`); the outer code
- *  (`execution_failed`, `upstream_rejected`) is the fallback. */
+ *  (`execution_failed`, `upstream_rejected`) is the fallback.
+ *
+ *  A `StepExhaustedError` names only the step ("Step "x" exhausted all retry
+ *  attempts."), so every cause on that step used to share one ticket. On
+ *  2026-12-09 a Zapier-side `action_not_found` on xero-invoice-alerts'
+ *  fetch-invoices landed as the 9th occurrence of an unrelated ticket marked
+ *  Won't fix, where nobody would look. The run row carries the step's last
+ *  error under `details.cause`, so its code and message are appended: a new
+ *  cause gets a new ticket, and a Won't-fix verdict keeps covering only the
+ *  cause it was made for. */
 function failureFromRun(run: any): Failure {
   const e = run?.error ?? {};
+  const base = firstString(e?.details?.message, e?.message) ?? "";
+  const cause = causeOf(e?.details?.cause);
   return {
     errorType: firstString(e?.details?.name, e?.code) ?? "unknown",
-    message: firstString(e?.details?.message, e?.message) ?? "",
+    message: cause ? `${base}${CAUSE_SEPARATOR}${cause}` : base,
     failingStep: null,
     runId: firstString(run?.id),
     durableRunId: firstString(run?.durable_run_id),
@@ -324,8 +347,31 @@ function failureFromRun(run: any): Failure {
   };
 }
 
+/** `<code>: <message>` for a step's final error, e.g. `action_not_found: The
+ *  action you are trying to use cannot be found.` The most specific code wins:
+ *  the API's own `errors[0].code`, then the error's `code`, then its `name`. */
+function causeOf(cause: any): string | null {
+  if (!cause || typeof cause !== "object") return null;
+  const code = firstString(
+    Array.isArray(cause.errors) ? cause.errors[0]?.code : null,
+    cause.code,
+    cause.name,
+  );
+  const message = firstString(cause.message);
+  if (!code && !message) return null;
+  return [code, message].filter(Boolean).join(": ");
+}
+
+/** The cause half of a run's message gets its own budget, so a long step name
+ *  can't push the cause out of the signature. */
+const CAUSE_SEPARATOR = " Cause: ";
+
 function signatureOf(workflowId: string, f: Failure): string {
-  const normalised = normaliseMessage(f.message).slice(0, SIGNATURE_MESSAGE_MAX) || "-";
+  const at = f.message.indexOf(CAUSE_SEPARATOR);
+  const head = at >= 0 ? f.message.slice(0, at) : f.message;
+  const cause = at >= 0 ? f.message.slice(at + CAUSE_SEPARATOR.length) : "";
+  let normalised = normaliseMessage(head).slice(0, SIGNATURE_MESSAGE_MAX) || "-";
+  if (cause) normalised += ` ← ${normaliseMessage(cause).slice(0, SIGNATURE_MESSAGE_MAX)}`;
   return [workflowId, f.errorType, normalised].join(" · ");
 }
 
