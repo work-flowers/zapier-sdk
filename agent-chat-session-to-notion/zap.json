@@ -1,7 +1,7 @@
 {
   "name": "agent-chat-session-to-notion",
   "workflow_id": "01a03cdd-a9f7-72be-a1b5-dd45f0b14ffe",
-  "current_version_id": "01a25618-5d7d-75de-a512-a3b04554d97a",
+  "current_version_id": "01a258cc-f6ec-727f-b8ab-76c248294a8d",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/ATlmsO3syDeDn2pxUiKcsw",
   "enabled": true,
   "is_private": false,
