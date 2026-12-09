@@ -30,6 +30,15 @@ on:
   pull_request:
     types: [closed]
     branches: [main]
+  # Re-run the publish for an already-merged PR, e.g. after a transient Zapier
+  # error stopped it partway. Already-published deployments are no-ops (their
+  # zap.json pins now match what is live); changed source republishes again.
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: "Number of the merged PR to publish"
+        required: true
+        type: string
 
 # Serialize publishes so two publish jobs can't race on pushing zap.json to main.
 # A merge that lands mid-publish is handled by the rebase-and-retry sync-back.
@@ -40,7 +49,7 @@ concurrency:
 jobs:
   # ── 1. Detect + report (ungated, no secrets) ────────────────────────────────
   detect:
-    if: github.event.pull_request.merged == true
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -62,10 +71,22 @@ jobs:
         id: files
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
+        # The REST files endpoint, paged by hand. `gh pr view --json files`
+        # returns at most 100 files, which silently dropped 28 of the 81 Zaps
+        # in PR #374's SDK bump (2026-12-09). The endpoint itself caps at 3,000.
         run: |
-          gh pr view "$PR_NUMBER" --json files --jq '.files[].path' > changed.txt
-          echo "Changed files:"; cat changed.txt
+          [[ "$PR_NUMBER" =~ ^[0-9]+$ ]] || { echo "::error::pr_number must be a number"; exit 1; }
+          if [ "$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq .merged)" != "true" ]; then
+            echo "::error::PR #${PR_NUMBER} is not merged"; exit 1
+          fi
+          : > changed.txt
+          for page in $(seq 1 30); do
+            batch="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/files?per_page=100&page=${page}" --jq '.[].filename')"
+            [ -z "$batch" ] && break
+            printf '%s\n' "$batch" >> changed.txt
+          done
+          echo "Changed files ($(wc -l < changed.txt)):"; cat changed.txt
 
       - name: Report affected Zaps
         run: |
@@ -91,7 +112,7 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
         run: gh pr comment "$PR_NUMBER" --body-file report.md
 
   # ── 2. Publish (runs automatically — merging the PR is the approval) ─────────
@@ -114,8 +135,22 @@ jobs:
       - name: List changed files
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-        run: gh pr view "$PR_NUMBER" --json files --jq '.files[].path' > changed.txt
+          PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
+        # The REST files endpoint, paged by hand. `gh pr view --json files`
+        # returns at most 100 files, which silently dropped 28 of the 81 Zaps
+        # in PR #374's SDK bump (2026-12-09). The endpoint itself caps at 3,000.
+        run: |
+          [[ "$PR_NUMBER" =~ ^[0-9]+$ ]] || { echo "::error::pr_number must be a number"; exit 1; }
+          if [ "$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq .merged)" != "true" ]; then
+            echo "::error::PR #${PR_NUMBER} is not merged"; exit 1
+          fi
+          : > changed.txt
+          for page in $(seq 1 30); do
+            batch="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/files?per_page=100&page=${page}" --jq '.[].filename')"
+            [ -z "$batch" ] && break
+            printf '%s\n' "$batch" >> changed.txt
+          done
+          echo "Changed files: $(wc -l < changed.txt)"
 
       - name: Publish affected Zaps and sync zap.json
         env:
@@ -137,7 +172,7 @@ jobs:
       - name: Commit the sync-back
         if: ${{ !cancelled() }}
         env:
-          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
         run: |
           if git diff --quiet -- '**/zap.json'; then
             echo "Nothing to sync back."
