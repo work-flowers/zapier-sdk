@@ -13,7 +13,11 @@ const KEY_FIELD = "ID";
 const NAME_FIELD = "Name";
 const PARENT_FIELD = "Parent ID";
 
-const InputSchema = z.unknown();
+// z.unknown() on purpose: a payload can arrive as a (double-encoded) string, so
+// nothing may be rejected before normalizeInput runs. The cast only satisfies
+// @zapier/zapier-durable >= 0.15, whose inputSchema type wants an object
+// result; at run time z.unknown() still accepts every input unchanged.
+const InputSchema = z.unknown() as unknown as z.ZodType<Record<string, unknown>>;
 
 type Outcome =
   | { skipped: string; driveId?: string; name?: string }

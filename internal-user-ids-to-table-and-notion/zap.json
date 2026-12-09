@@ -95,9 +95,9 @@
   "connections": {
     "notion_wf": "02b73654-15c8-85c3-b16a-07304d2beb17"
   },
-  "zapier_durable_version": "0.9.1",
+  "zapier_durable_version": "0.18.3",
   "dependencies": {
-    "@zapier/zapier-sdk": "0.86.0"
+    "@zapier/zapier-sdk": "0.130.3"
   },
   "table": {
     "id": "01JM3J9SG5X6S8GBSSC8AS28AT",

@@ -31,9 +31,9 @@
     "01JM8PH8YM93A482M8BFZ6WKW6": "Company IDs — read only. Rows with a Harvest Client ID are clients; their Domain decides whether a guest is from that client. Maintained by notion-companies-to-zapier-table.",
     "01K8A2KV9X1W95GAB6Y69D7G4C": "Harvest Projects (New) — read only, filtered on client_id. A single active row with a numeric project_id is the project cache. Maintained by harvest-new-project-to-zapier-table, harvest-project-status-to-zapier-table and notion-project-to-harvest-client-project."
   },
-  "zapier_durable_version": "0.14.1",
+  "zapier_durable_version": "0.18.3",
   "dependencies": {
-    "@zapier/zapier-sdk": "0.115.1"
+    "@zapier/zapier-sdk": "0.130.3"
   },
   "enabled_note": "Enabled by hand with enable-workflow on 2026-10-26, after shipping parked. external_reference was probed live first (see README)."
 }

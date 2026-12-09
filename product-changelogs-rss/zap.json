@@ -34,10 +34,10 @@
     "product_changelogs_datasource": "6d311e8f-6533-4dbe-8c86-6c7581b58942"
   },
   "dependencies": {
-    "zod": "4.3.6",
-    "@zapier/zapier-sdk": "0.119.6"
+    "zod": "4.6.7",
+    "@zapier/zapier-sdk": "0.130.3"
   },
-  "zapier_durable_version": "0.15.0",
+  "zapier_durable_version": "0.18.3",
   "replaces": {
     "workflow_id": "01a1aea0-1d78-7532-84b4-7418bfce4c87",
     "note": "The original product-changelogs-rss, created private on 2026-11-06 through Zapier MCP drafts with its source in work-flowers/notion-workers scripts/changelog-zap. Visibility can't be changed after creation, so it is recreated here account-visible (repo rule 7). The new one went live 2026-12-05 07:03Z; the old one was disabled and deleted minutes later, with no run on either in between, so no item was written twice.",

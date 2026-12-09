@@ -21,10 +21,10 @@
   "connectionless_apps": {
     "TableCLIAPI": "find_record / create_record — Zapier Tables auth is automatic, no connection and no task cost"
   },
-  "zapier_durable_version": "0.10.1",
+  "zapier_durable_version": "0.18.3",
   "dependencies": {
-    "zod": "4.4.3",
-    "@zapier/zapier-sdk": "0.91.0"
+    "zod": "4.6.7",
+    "@zapier/zapier-sdk": "0.130.3"
   },
   "dependencies_note": "dayjs is deliberately gone — the UI migration pulled it in for a 40-line generated date shim that the rewrite replaces with a fixed-offset one-liner.",
   "external_ids": {

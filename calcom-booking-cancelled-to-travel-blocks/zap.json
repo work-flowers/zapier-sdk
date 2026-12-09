@@ -23,9 +23,9 @@
     "gcal_wf": "02a752ba-ba43-86d2-b9f7-dc031d6d1aa5"
   },
   "connections_note": "gcal_wf is the work.flowers Google Calendar connection ('Google Calendar dennis@work.flowers') — where the travel blocks live.",
-  "zapier_durable_version": "0.14.1",
+  "zapier_durable_version": "0.18.3",
   "dependencies": {
-    "@zapier/zapier-sdk": "0.115.1"
+    "@zapier/zapier-sdk": "0.130.3"
   },
   "description": "Cal.com booking cancelled for the in-person event type (slug in-person) -> find the travel blocks calcom-booking-created-to-travel-blocks put on dennis@work.flowers (by the 'cal-booking-uid:' line in their description) and delete them."
 }

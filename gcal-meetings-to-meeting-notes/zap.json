@@ -62,10 +62,10 @@
     "notion_wf": "02b73654-15c8-85c3-b16a-07304d2beb17"
   },
   "connections_note": "gcal_wf is the work.flowers Google Calendar connection (the one gcal-block-sweep and gcal-event-updated-to-meeting-note use); the search passes calendarid `primary`, so the address never appears in source. notion_pat is an API by Zapier connection (created 2026-11-17) holding Dennis's Notion personal access token as a Bearer token, called with sdk.fetch. It is NOT the NotionCLIAPI connection: POST /v1/meeting_notes answers that one 403 restricted_resource, \"This tool is not available to user_owned_guest_bot actors\" (probed 2026-11-17 through the Notion app's API Request (Beta) action, for both the create and the link endpoint). notion_wf is the work.flowers Notion connection (NotionCLIAPI), used only by the reschedule path to read and PATCH a note's page, as the retired gcal-event-updated-to-meeting-note did.",
-  "zapier_durable_version": "0.17.0",
+  "zapier_durable_version": "0.18.3",
   "dependencies": {
-    "zod": "4.4.3",
-    "@zapier/zapier-sdk": "0.126.0"
+    "zod": "4.6.7",
+    "@zapier/zapier-sdk": "0.130.3"
   },
   "version_pinning_note": "@zapier/zapier-durable 0.17.0 (2026-11-06) and @zapier/zapier-sdk 0.126.0 (2026-11-15) were the newest releases at least 24h old at build time; zod 4.4.3 matches the rest of the repo.",
   "tables": {

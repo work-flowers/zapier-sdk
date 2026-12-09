@@ -3,8 +3,8 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@zapier/zapier-durable": "0.14.1",
-    "@zapier/zapier-sdk": "0.115.1"
+    "@zapier/zapier-durable": "0.18.3",
+    "@zapier/zapier-sdk": "0.130.3"
   },
   "devDependencies": {
     "typescript": "latest"

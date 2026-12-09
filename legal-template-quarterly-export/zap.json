@@ -42,8 +42,8 @@
     "archive_folder_path": "Finance and Legal / Legal Template Archive",
     "note": "One subfolder per run, named YYYY-MM-DD (Singapore date). Never the Signed Agreements folder, which drive-signed-agreement-to-notion watches."
   },
-  "zapier_durable_version": "0.17.0",
+  "zapier_durable_version": "0.18.3",
   "dependencies": {
-    "@zapier/zapier-sdk": "0.126.0"
+    "@zapier/zapier-sdk": "0.130.3"
   }
 }

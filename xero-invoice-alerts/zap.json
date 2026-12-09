@@ -150,11 +150,11 @@
     }
   },
   "app_versions_note": "Carried over verbatim from the retired Zaps so the Slack and Gmail actions behave identically. XeroCLIAPI is deliberately NOT pinned, matching drive-invoice-to-xero, which also calls Xero via runAction with app_versions omitted for that app.",
-  "zapier_durable_version": "0.14.1",
+  "zapier_durable_version": "0.18.3",
   "dependencies_note": "Bumped 2026-12-05 from durable 0.12.3 / SDK 0.93.0 to durable 0.14.1 / SDK 0.115.1 (Zapier refuses publishes below SDK 0.107.0), so the Notion API 2026-12-01 bump can publish.",
   "dependencies": {
-    "zod": "4.4.3",
-    "@zapier/zapier-sdk": "0.115.1"
+    "zod": "4.6.7",
+    "@zapier/zapier-sdk": "0.130.3"
   },
   "version_pinning_note": "Matches the three Zaps this replaced, which were published 2026-08-04 on these pins and are therefore well past the runtime's 24h minimum-release-age gate (`pnpm install --config.minimumReleaseAge=1440` fails at RUN time, not publish, on a dependency younger than a day).",
   "replaces": {

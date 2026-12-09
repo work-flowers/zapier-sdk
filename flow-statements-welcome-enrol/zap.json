@@ -28,9 +28,9 @@
   },
   "zapier_autofix_note": "Version 01a23f76-ca54-75eb-8aca-a64c62f4c79f (2026-12-04 05:11Z) was published by Zapier's auto-fix from the editor, not by this repo's pipeline, after the first confirmation on Buttondown app 2.0.9 failed: 2.0.9 renamed the payload's email_address to email and type to subscriber_type. The repo was synced to it afterwards; source and metadata are unchanged from what Zapier published.",
   "enabled_note": "Enabled by hand with enable-workflow on 2026-10-24 (sender first, then enrol), after both had shipped parked.",
-  "zapier_durable_version": "0.14.1",
+  "zapier_durable_version": "0.18.3",
   "dependencies": {
-    "zod": "4.4.3",
-    "@zapier/zapier-sdk": "0.115.1"
+    "zod": "4.6.7",
+    "@zapier/zapier-sdk": "0.130.3"
   }
 }

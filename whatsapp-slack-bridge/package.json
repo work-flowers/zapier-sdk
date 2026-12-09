@@ -6,8 +6,8 @@
     "build": "tsc --target es2022 --module nodenext --moduleResolution nodenext --skipLibCheck --noEmit --noUnusedLocals --allowImportingTsExtensions workflow.inbound.ts workflow.outbound.ts workflow.status.ts"
   },
   "dependencies": {
-    "@zapier/zapier-sdk": "0.91.0",
-    "@zapier/zapier-durable": "0.11.0"
+    "@zapier/zapier-sdk": "0.130.3",
+    "@zapier/zapier-durable": "0.18.3"
   },
   "devDependencies": {
     "typescript": "latest"

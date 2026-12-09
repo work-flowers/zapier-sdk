@@ -38,10 +38,10 @@
   "tables": {
     "01JM8PH8YM93A482M8BFZ6WKW6": "[Table] Company IDs — READ ONLY here (every row whose f14 Notion Page ID is set, the classic Zap's filter). Owned by notion-companies-to-zapier-table. Table reads consume no Zapier tasks."
   },
-  "zapier_durable_version": "0.12.5",
+  "zapier_durable_version": "0.18.3",
   "dependencies": {
-    "zod": "4.4.3",
-    "@zapier/zapier-sdk": "0.97.1"
+    "zod": "4.6.7",
+    "@zapier/zapier-sdk": "0.130.3"
   },
   "created_at": "2026-08-22",
   "version_created_at": null,

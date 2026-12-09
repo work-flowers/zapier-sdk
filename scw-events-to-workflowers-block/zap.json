@@ -29,10 +29,10 @@
   },
   "connections_note": "gcal_wf is the work.flowers Google Calendar connection ('Google Calendar dennis@work.flowers') — the DESTINATION this workflow creates/updates/deletes mirror events on. Same id gcal-event-updated-to-meeting-note carries on its trigger. `gcal_scw` (dchiuten@securecodewarrior.com) is read-only here: it is the same credential as the trigger, bound as an alias since 2026-10-31 so mirrorSeries can call Google's events.instances for a series master.",
   "dependencies_note": "Bumped 2026-11-27 to durable 0.14.1 / SDK 0.115.1 (Zapier refuses publishes below SDK 0.107.0). PR #337's publish run stopped before reaching this Zap (a connections note in gws-new-user-provisioning was sent as a connection id); shipped by the follow-up PR. PR #339's run then stopped at notion-contact-to-newsletter-subscriber on an open, never-edited editor draft from 2026-08-10; that draft and one on notion-page-deleted-to-zapier-tables were discarded 2026-11-27 with Dennis's approval, and the following PR shipped the rest. PR #341's run stopped at notion-review-to-company-logo (publish-time `hardcoded-credential` on its logo.dev publishable key), so this Zap shipped in the next PR.",
-  "zapier_durable_version": "0.14.1",
+  "zapier_durable_version": "0.18.3",
   "dependencies": {
-    "zod": "4.4.3",
-    "@zapier/zapier-sdk": "0.115.1"
+    "zod": "4.6.7",
+    "@zapier/zapier-sdk": "0.130.3"
   },
   "tables": {
     "01M13QPJ5GRJV33096MBNSN1Q5": "GCal Sync Map — source occurrence id -> mirror event id, both directions. SHARED with workflowers-events-to-scw-busy and gcal-block-sweep: it is the loop guard (an incoming event id found in Mirror Event ID is the sync's own output), the update/delete target map, and the change detector. Columns: Source Event ID (f1), Mirror Event ID (f2), Direction (f3, scw_to_wf|wf_to_scw), Status (f4, active|deleted), Start (f5), End (f6), Summary (f7), Source Updated (f8)."

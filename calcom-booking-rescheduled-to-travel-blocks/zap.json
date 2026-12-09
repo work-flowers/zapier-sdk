@@ -24,9 +24,9 @@
     "calcom": "02f2779c-90cf-8f52-a8d5-d507cedec73e"
   },
   "connections_note": "gcal_wf is the work.flowers Google Calendar connection ('Google Calendar dennis@work.flowers') — where the travel blocks live. calcom is the same Cal.com connection as the trigger, bound so sdk.fetch can read rescheduledFromUid off GET /v2/bookings/{uid}.",
-  "zapier_durable_version": "0.14.1",
+  "zapier_durable_version": "0.18.3",
   "dependencies": {
-    "@zapier/zapier-sdk": "0.115.1"
+    "@zapier/zapier-sdk": "0.130.3"
   },
   "description": "Cal.com booking rescheduled for the in-person event type (slug in-person) -> delete the ORIGINAL booking's travel blocks on dennis@work.flowers and create fresh ones keyed to the new booking uid. The trigger payload carries only the new uid, so the original is read from the Cal.com API (rescheduledFromUid)."
 }

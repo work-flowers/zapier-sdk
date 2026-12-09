@@ -94,10 +94,10 @@
       "miss_note": "Since 2026-11-02 a miss falls back to querying Agreement Pipeline for a row whose `eSignatures contract` contains the contract id (all four agreement databases until TKT-1092). One match is used and its mapping row backfilled; more than one throws; none skips with no-mapping-row."
     }
   },
-  "zapier_durable_version": "0.14.1",
+  "zapier_durable_version": "0.18.3",
   "dependencies": {
-    "@zapier/zapier-sdk": "0.115.1",
-    "zod": "4.4.3"
+    "@zapier/zapier-sdk": "0.130.3",
+    "zod": "4.6.7"
   },
   "live_runs": {
     "note": "Verified 2026-08-04 with `run-durable`.",

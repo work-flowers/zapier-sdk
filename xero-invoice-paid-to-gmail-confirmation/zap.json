@@ -24,10 +24,10 @@
     "gmail_wf": "02dc1dc2-a395-8c45-8534-f6372752bb8c"
   },
   "connections_note": "gmail_wf is the shared `dennis@work.flowers` connection (GoogleMailV2CLIAPI@2.14.0), matching the classic Zap's Gmail step version. The other Gmail connection in the account, `Gmail dennis@work.flowers` (02a57b11-…), is pinned to GoogleMailV2CLIAPI@1.1.12 and is the one gmail-attachments-to-drive-by-type uses on its trigger — do not swap them.",
-  "zapier_durable_version": "0.10.1",
+  "zapier_durable_version": "0.18.3",
   "dependencies": {
-    "zod": "4.4.3",
-    "@zapier/zapier-sdk": "0.91.0"
+    "zod": "4.6.7",
+    "@zapier/zapier-sdk": "0.130.3"
   },
   "version_pinning_note": "Matches every other Durable in this repo. All three are the newest versions published at least 24h before build time, which is what the Vercel sandbox's `pnpm install --config.minimumReleaseAge=1440` requires.",
   "tasks_per_run": {
