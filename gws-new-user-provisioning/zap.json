@@ -1,16 +1,17 @@
 {
   "name": "gws-new-user-provisioning",
   "workflow_id": "019fffce-3baf-77e8-9a5a-08a71c784df5",
-  "current_version_id": "01a21c16-ace5-7768-82c6-cea89b97ad3d",
+  "current_version_id": "01a23661-f0a8-71ca-9783-4ab4068fb88e",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/ATl2628ACmtobpCq5G48Qw",
   "enabled": true,
   "is_private": false,
   "trigger": {
-    "selected_api": "GoogleWorkspaceAdminCLIAPI@2.8.3",
+    "selected_api": "GoogleWorkspaceAdminCLIAPI@2.8.5",
     "action": "list_users",
     "authentication_id": "02a62089-aec4-80bd-859f-f24f89b65429",
     "params": {},
     "status": "active",
+    "selected_api_note": "Zapier republished this Zap itself on 2026-12-02 (creation_client null) to move the trigger from GoogleWorkspaceAdminCLIAPI@2.8.3, now deprecated, to 2.8.5. Synced here 2026-12-09 after the SDK-bump publish was refused for trying to downgrade it.",
     "trigger_note": "Polling trigger — fires when a new Google Workspace user is created. Polling triggers never backfill: the watermark is set on activation, so users created while this workflow is disabled are missed (the classic Zap covers that window until cutover)."
   },
   "connections": {
@@ -26,7 +27,7 @@
     "@zapier/zapier-sdk": "0.130.3"
   },
   "created_at": "2026-08-14",
-  "version_created_at": "2026-11-27T08:19:39.064Z",
+  "version_created_at": "2026-12-02T10:51:58.445Z",
   "replaces_classic_zap": "New Google Workspace Account -> Provision Standard Accounts",
   "cutover": {
     "classic_zap_disabled": "2026-08-14 — confirmed by Dennis. Not machine-verifiable: classic Zaps are exposed by neither the SDK CLI nor the MCP connector",
