@@ -1,5 +1,9 @@
 // Source of truth: https://github.com/work-flowers/zapier-sdk/tree/main/internal-user-ids-to-table-and-notion
 // Deployed as `internal-user-ids-zapier`. Published as `workflow.ts` alongside `sync.ts`.
-import { defineUserIdSync } from "./sync.ts";
+import { defineDurable } from "@zapier/zapier-durable";
+import { runUserIdSync } from "./sync.ts";
 
-export default defineUserIdSync("zapier");
+// The name must be a string literal here, not built in sync.ts (see there).
+export default defineDurable("internal-user-ids-zapier", async (ctx, rawInput) =>
+  runUserIdSync(ctx, "zapier", rawInput),
+);
