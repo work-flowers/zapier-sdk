@@ -1,7 +1,7 @@
 {
   "name": "calcom-booking-rescheduled-to-travel-blocks",
   "workflow_id": "01a15969-25f3-796e-ba86-255130a78974",
-  "current_version_id": "01a15969-3a4c-7869-8535-7ac9d65553b3",
+  "current_version_id": "01a258d2-a750-769c-83d9-24b523aaad5f",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AUUnEBa5I3nGm7xEwttqGA",
   "enabled": true,
   "is_private": false,

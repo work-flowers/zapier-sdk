@@ -5,7 +5,7 @@
     {
       "name": "sweep",
       "workflow_id": "01a1e771-27c3-7dbf-9d8a-bf8b000b610f",
-      "current_version_id": "01a244fc-feae-7b69-8ed6-507f41b76b5d",
+      "current_version_id": "01a258d6-173b-785e-8ad5-7b5ff5bd63c0",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AtDCau9HyvMhwRTx_5QyFbU",
       "enabled": true,
       "trigger": {
@@ -32,7 +32,7 @@
     {
       "name": "calendar-event",
       "workflow_id": "01a1e771-7b79-792a-b8e8-fb57ea4430fc",
-      "current_version_id": "01a244fd-2901-795c-894c-fbfde829ff66",
+      "current_version_id": "01a258d6-46f5-7910-b3c1-dab4678206e6",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AjswR9pGq_7ndsTBE5V8uiw",
       "enabled": true,
       "trigger": {

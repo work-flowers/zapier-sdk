@@ -1,7 +1,7 @@
 {
   "name": "flow-statements-welcome-sender",
   "workflow_id": "01a16861-a9b3-7273-b340-6021abe2d66a",
-  "current_version_id": "01a21b9e-1797-755e-a07a-ca4f6a088176",
+  "current_version_id": "01a258d5-7c84-7454-8847-be91984533b5",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/ASYlNr6VP-QQvHS-NBx02A",
   "enabled": true,
   "is_private": false,
