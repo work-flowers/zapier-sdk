@@ -47,7 +47,7 @@ source files: its own entry renamed to `workflow.ts`, plus `sync.ts` verbatim.
 
 | File | Role |
 |---|---|
-| `sync.ts` | All logic. Exports `defineUserIdSync(source)`. |
+| `sync.ts` | All logic. Exports `runUserIdSync(ctx, source, rawInput)`; each entry file wraps it in `defineDurable` with a literal name, which the publish-time analyzer requires. |
 | `workflow.<source>.ts` | Five-line entry; published as `workflow.ts`. |
 
 **Why not one self-detecting `workflow.ts`?** The durable `ctx` exposes no

@@ -10,7 +10,6 @@
 // `new_user` and Zapier Manager's `team_member` both look like `{ id, email }`.
 // Guessing wrong writes a Harvest ID into the Zapier column, so the source is
 // stated explicitly instead.
-import { defineDurable } from "@zapier/zapier-durable";
 import { createZapierSdk } from "@zapier/zapier-sdk";
 
 const sdk = createZapierSdk();
@@ -176,183 +175,183 @@ function notionPlainText(prop: any): string {
  * anyone not yet in the Notion workspace) is a clean no-op on the Notion side:
  * the Table is still updated, and the link heals on a later run.
  */
-export function defineUserIdSync(source: Source) {
+// Each entry file calls defineDurable itself, with a string-literal name, and
+// hands its body to runUserIdSync. The publish-time analyzer only looks for
+// defineDurable in /workflow.ts, so the factory this used to be published as
+// `missing-define-durable` (refused 2026-12-09; esignatures-status-to-notion
+// uses the same pattern).
+export async function runUserIdSync(ctx: any, source: Source, rawInput: unknown) {
   const spec = SOURCES[source];
 
-  return defineDurable<unknown, unknown>(
-    `internal-user-ids-${source}`,
-    async (ctx, rawInput) => {
-      const payload = normalizeInput(rawInput) as any;
-      const { email: rawEmail, userId: rawUserId, skip } = spec.extract(payload);
+  const payload = normalizeInput(rawInput) as any;
+  const { email: rawEmail, userId: rawUserId, skip } = spec.extract(payload);
 
-      if (skip) {
-        console.log(`skipping: ${skip}`);
-        return { skipped: true, reason: skip, source };
-      }
+  if (skip) {
+    console.log(`skipping: ${skip}`);
+    return { skipped: true, reason: skip, source };
+  }
 
-      const email = cleanEmail(rawEmail);
-      const userId = str(rawUserId);
-      // An empty/malformed payload (e.g. a manual "test" run from the Zapier
-      // UI) exits as a clean no-op, not a failed run.
-      if (!email || !userId) {
-        const reason = !email ? "no valid email in payload" : "no user id in payload";
-        console.log(`skipping: ${reason}`);
-        return { skipped: true, reason, source };
-      }
+  const email = cleanEmail(rawEmail);
+  const userId = str(rawUserId);
+  // An empty/malformed payload (e.g. a manual "test" run from the Zapier
+  // UI) exits as a clean no-op, not a failed run.
+  if (!email || !userId) {
+    const reason = !email ? "no valid email in payload" : "no user id in payload";
+    console.log(`skipping: ${reason}`);
+    return { skipped: true, reason, source };
+  }
 
-      // --- 1. Upsert the Zapier Table row ---------------------------------
-      const hit = await ctx.step("find-table-row", async () =>
-        sdk.listTableRecords({
-          table: USER_ID_TABLE,
-          keyMode: "names",
-          filters: [{ fieldKey: "Email", operator: "exact", value: email }],
-          pageSize: 1,
-        }),
-      );
-      let row = hit?.data?.[0] ?? null;
-
-      if (!row) {
-        const created = await ctx.step("create-table-row", async () =>
-          sdk.createTableRecords({
-            table: USER_ID_TABLE,
-            keyMode: "names",
-            // Only Email + this source's ID. `Active`, `First Name` etc. have
-            // no source Zap and are curated by hand — don't invent values.
-            records: [{ data: { Email: email, [spec.tableColumn]: userId } }],
-          }),
-        );
-        row = firstResult(created);
-      } else if (str(row.data?.[spec.tableColumn]) !== userId) {
-        await ctx.step("update-table-row", async () =>
-          sdk.updateTableRecords({
-            table: USER_ID_TABLE,
-            keyMode: "names",
-            records: [{ id: row!.id, data: { [spec.tableColumn]: userId } }],
-          }),
-        );
-      }
-
-      const rowData: Record<string, unknown> = { ...(row?.data ?? {}) };
-      rowData[spec.tableColumn] = userId;
-
-      // --- 2. Resolve the Notion People page ------------------------------
-      // Cheapest first: the id cached on the Table row. Then the Person
-      // relation, via the Notion user id (which this source may have just
-      // supplied).
-      let peoplePageId = str(rowData[PEOPLE_PAGE_ID_COLUMN]);
-      const notionUserId =
-        source === "notion" ? userId : str(rowData[NOTION_USER_ID_COLUMN]);
-      const freshlyLinked = !peoplePageId;
-
-      if (!peoplePageId && notionUserId) {
-        const found = await ctx.step("find-people-page", async () =>
-          sdk.runAction({
-            appKey: NOTION_APP_KEY,
-            actionType: "search",
-            actionKey: "query_database_advanced",
-            connection: NOTION_CONNECTION,
-            inputs: {
-              datasource: PEOPLE_DS,
-              query_json: JSON.stringify({
-                filter: { property: "Person", people: { contains: notionUserId } },
-                page_size: 1,
-              }),
-            },
-          }),
-        );
-        peoplePageId = str(firstResult(found)?.id);
-      }
-
-      if (!peoplePageId) {
-        // No Notion People row for this person yet. The Table is already
-        // correct; the mirror heals once they appear in the workspace and the
-        // Notion `new_user` durable links them.
-        const reason = notionUserId
-          ? "no People row matches this Notion user"
-          : "no Notion user id known for this email";
-        console.log(`table updated; skipping People mirror: ${reason}`);
-        return { source, email, userId, tableRowId: row?.id ?? null, peopleSynced: false, reason };
-      }
-
-      // --- 3. Mirror onto the People page ---------------------------------
-      // On a fresh link, push every ID the Table already knows — this is what
-      // backfills someone who predates their Notion account. Afterwards only
-      // this source's column needs writing.
-      const columnsToMirror = freshlyLinked
-        ? Object.keys(COLUMN_TO_PROPERTY)
-        : [spec.tableColumn];
-
-      const desired: Record<string, string> = {};
-      for (const column of columnsToMirror) {
-        const value = str(rowData[column]);
-        if (value) desired[COLUMN_TO_PROPERTY[column]] = value;
-      }
-      if (notionUserId) desired[COLUMN_TO_PROPERTY[NOTION_USER_ID_COLUMN]] = notionUserId;
-
-      // Read the page first so an unchanged value costs no write. Notion's
-      // update action is not free, and these triggers can re-fire on replay.
-      const current = await ctx.step("read-people-page", async () =>
-        sdk.runAction({
-          appKey: NOTION_APP_KEY,
-          actionType: "search",
-          actionKey: "get_page_or_database_item_by_id",
-          connection: NOTION_CONNECTION,
-          inputs: { page_id: peoplePageId },
-        }),
-      );
-      const currentProps = firstResult(current)?.properties ?? {};
-
-      const changed: Record<string, string> = {};
-      for (const [property, value] of Object.entries(desired)) {
-        if (notionPlainText(currentProps[property]) !== value) changed[property] = value;
-      }
-
-      if (Object.keys(changed).length > 0) {
-        await ctx.step("update-people-page", async () =>
-          sdk.runAction({
-            appKey: NOTION_APP_KEY,
-            actionType: "write",
-            actionKey: "update_database_item",
-            connection: NOTION_CONNECTION,
-            inputs: {
-              datasource: PEOPLE_DS,
-              page: peoplePageId,
-              ...Object.fromEntries(
-                Object.entries(changed).map(([p, v]) => [`properties|||${p}|||rich_text`, v]),
-              ),
-            },
-          }),
-        );
-      }
-
-      // --- 4. Cache the join back onto the Table row ----------------------
-      const cache: Record<string, string> = {};
-      if (str(rowData[PEOPLE_PAGE_ID_COLUMN]) !== peoplePageId) {
-        cache[PEOPLE_PAGE_ID_COLUMN] = peoplePageId;
-      }
-      if (notionUserId && str(rowData[NOTION_USER_ID_COLUMN]) !== notionUserId) {
-        cache[NOTION_USER_ID_COLUMN] = notionUserId;
-      }
-      if (Object.keys(cache).length > 0 && row?.id) {
-        await ctx.step("cache-people-link", async () =>
-          sdk.updateTableRecords({
-            table: USER_ID_TABLE,
-            keyMode: "names",
-            records: [{ id: row!.id, data: cache }],
-          }),
-        );
-      }
-
-      return {
-        source,
-        email,
-        userId,
-        tableRowId: row?.id ?? null,
-        peoplePageId,
-        peopleSynced: true,
-        freshlyLinked,
-        propertiesWritten: Object.keys(changed),
-      };
-    },
+  // --- 1. Upsert the Zapier Table row ---------------------------------
+  const hit = await ctx.step("find-table-row", async () =>
+    sdk.listTableRecords({
+      table: USER_ID_TABLE,
+      keyMode: "names",
+      filters: [{ fieldKey: "Email", operator: "exact", value: email }],
+      pageSize: 1,
+    }),
   );
+  let row = hit?.data?.[0] ?? null;
+
+  if (!row) {
+    const created = await ctx.step("create-table-row", async () =>
+      sdk.createTableRecords({
+        table: USER_ID_TABLE,
+        keyMode: "names",
+        // Only Email + this source's ID. `Active`, `First Name` etc. have
+        // no source Zap and are curated by hand — don't invent values.
+        records: [{ data: { Email: email, [spec.tableColumn]: userId } }],
+      }),
+    );
+    row = firstResult(created);
+  } else if (str(row.data?.[spec.tableColumn]) !== userId) {
+    await ctx.step("update-table-row", async () =>
+      sdk.updateTableRecords({
+        table: USER_ID_TABLE,
+        keyMode: "names",
+        records: [{ id: row!.id, data: { [spec.tableColumn]: userId } }],
+      }),
+    );
+  }
+
+  const rowData: Record<string, unknown> = { ...(row?.data ?? {}) };
+  rowData[spec.tableColumn] = userId;
+
+  // --- 2. Resolve the Notion People page ------------------------------
+  // Cheapest first: the id cached on the Table row. Then the Person
+  // relation, via the Notion user id (which this source may have just
+  // supplied).
+  let peoplePageId = str(rowData[PEOPLE_PAGE_ID_COLUMN]);
+  const notionUserId =
+    source === "notion" ? userId : str(rowData[NOTION_USER_ID_COLUMN]);
+  const freshlyLinked = !peoplePageId;
+
+  if (!peoplePageId && notionUserId) {
+    const found = await ctx.step("find-people-page", async () =>
+      sdk.runAction({
+        appKey: NOTION_APP_KEY,
+        actionType: "search",
+        actionKey: "query_database_advanced",
+        connection: NOTION_CONNECTION,
+        inputs: {
+          datasource: PEOPLE_DS,
+          query_json: JSON.stringify({
+            filter: { property: "Person", people: { contains: notionUserId } },
+            page_size: 1,
+          }),
+        },
+      }),
+    );
+    peoplePageId = str(firstResult(found)?.id);
+  }
+
+  if (!peoplePageId) {
+    // No Notion People row for this person yet. The Table is already
+    // correct; the mirror heals once they appear in the workspace and the
+    // Notion `new_user` durable links them.
+    const reason = notionUserId
+      ? "no People row matches this Notion user"
+      : "no Notion user id known for this email";
+    console.log(`table updated; skipping People mirror: ${reason}`);
+    return { source, email, userId, tableRowId: row?.id ?? null, peopleSynced: false, reason };
+  }
+
+  // --- 3. Mirror onto the People page ---------------------------------
+  // On a fresh link, push every ID the Table already knows — this is what
+  // backfills someone who predates their Notion account. Afterwards only
+  // this source's column needs writing.
+  const columnsToMirror = freshlyLinked
+    ? Object.keys(COLUMN_TO_PROPERTY)
+    : [spec.tableColumn];
+
+  const desired: Record<string, string> = {};
+  for (const column of columnsToMirror) {
+    const value = str(rowData[column]);
+    if (value) desired[COLUMN_TO_PROPERTY[column]] = value;
+  }
+  if (notionUserId) desired[COLUMN_TO_PROPERTY[NOTION_USER_ID_COLUMN]] = notionUserId;
+
+  // Read the page first so an unchanged value costs no write. Notion's
+  // update action is not free, and these triggers can re-fire on replay.
+  const current = await ctx.step("read-people-page", async () =>
+    sdk.runAction({
+      appKey: NOTION_APP_KEY,
+      actionType: "search",
+      actionKey: "get_page_or_database_item_by_id",
+      connection: NOTION_CONNECTION,
+      inputs: { page_id: peoplePageId },
+    }),
+  );
+  const currentProps = firstResult(current)?.properties ?? {};
+
+  const changed: Record<string, string> = {};
+  for (const [property, value] of Object.entries(desired)) {
+    if (notionPlainText(currentProps[property]) !== value) changed[property] = value;
+  }
+
+  if (Object.keys(changed).length > 0) {
+    await ctx.step("update-people-page", async () =>
+      sdk.runAction({
+        appKey: NOTION_APP_KEY,
+        actionType: "write",
+        actionKey: "update_database_item",
+        connection: NOTION_CONNECTION,
+        inputs: {
+          datasource: PEOPLE_DS,
+          page: peoplePageId,
+          ...Object.fromEntries(
+            Object.entries(changed).map(([p, v]) => [`properties|||${p}|||rich_text`, v]),
+          ),
+        },
+      }),
+    );
+  }
+
+  // --- 4. Cache the join back onto the Table row ----------------------
+  const cache: Record<string, string> = {};
+  if (str(rowData[PEOPLE_PAGE_ID_COLUMN]) !== peoplePageId) {
+    cache[PEOPLE_PAGE_ID_COLUMN] = peoplePageId;
+  }
+  if (notionUserId && str(rowData[NOTION_USER_ID_COLUMN]) !== notionUserId) {
+    cache[NOTION_USER_ID_COLUMN] = notionUserId;
+  }
+  if (Object.keys(cache).length > 0 && row?.id) {
+    await ctx.step("cache-people-link", async () =>
+      sdk.updateTableRecords({
+        table: USER_ID_TABLE,
+        keyMode: "names",
+        records: [{ id: row!.id, data: cache }],
+      }),
+    );
+  }
+
+  return {
+    source,
+    email,
+    userId,
+    tableRowId: row?.id ?? null,
+    peoplePageId,
+    peopleSynced: true,
+    freshlyLinked,
+    propertiesWritten: Object.keys(changed),
+  };
 }
