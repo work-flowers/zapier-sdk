@@ -732,6 +732,7 @@ function extractFile(payload: unknown): {
   fileRef: string;
   originalFilename: string | null;
   trashed: boolean;
+  md5: string | null;
 } | null {
   if (!payload || typeof payload !== "object") return null;
   const p = payload as Record<string, any>;
@@ -745,7 +746,87 @@ function extractFile(payload: unknown): {
     fileRef,
     originalFilename: firstString(p.originalFilename),
     trashed: Boolean(p.labels?.trashed || p.explicitlyTrashed),
+    md5: (firstString(p.md5Checksum) ?? "").toLowerCase() || null,
   };
+}
+
+// --- Repeat-file guard ------------------------------------------------------
+//
+// A byte-identical PDF dropped into the folder again (the same email filed
+// twice, a test re-sent) used to cost 4 tasks before the Xero duplicate-bill
+// check stopped it: both AI reads, the rename and the Xero lookup. On
+// 2026-12-09 four copies of one Knoxx test PDF cost 19 tasks. Drive's
+// md5Checksum identifies the bytes, so the run looks it up in a Zapier Table
+// (free) before any paid step and stops there.
+//
+// A row is written only once a run reaches a finished outcome (attached,
+// duplicate-bill-skipped, draft-bill-created), so a run that failed half-way
+// does not block its retry. Two copies landing within the same ~40 s can both
+// miss the lookup; the Xero duplicate-bill check still stops the second bill.
+// To make a file process again (say a wrong bill was deleted and the PDF
+// re-dropped), delete its row in the Table.
+
+/** One row per finished invoice file. Key `md5_checksum`. */
+const PROCESSED_FILES_TABLE = "01M9EKGA2TJ48QWVQKTJ3WAZQT";
+
+async function findProcessedFile(
+  ctx: { step<T>(name: string, run: () => Promise<T>): Promise<T> },
+  md5: string,
+): Promise<{ fileName: string | null; outcome: string | null; processedOn: string | null } | null> {
+  return ctx.step("find-processed-file", async () => {
+    try {
+      const found = await sdk.listTableRecords({
+        table: PROCESSED_FILES_TABLE,
+        keyMode: "names",
+        filters: [{ fieldKey: "md5_checksum", operator: "exact", value: md5 }],
+        pageSize: 1,
+      });
+      const row = ((found?.data ?? []) as any[])[0];
+      if (!row) return null;
+      const d = (row?.data ?? {}) as Record<string, unknown>;
+      return {
+        fileName: firstString(d.file_name),
+        outcome: firstString(d.outcome),
+        processedOn: firstString(d.processed_on),
+      };
+    } catch (err) {
+      // An unreadable Table must not stop a real invoice: fall through to the
+      // paid path, whose Xero duplicate-bill check still guards the ledger.
+      console.log(`WARNING: processed-files lookup failed, processing anyway: ${String(err)}`);
+      return null;
+    }
+  });
+}
+
+async function recordProcessedFile(
+  ctx: { step<T>(name: string, run: () => Promise<T>): Promise<T> },
+  args: { md5: string | null; fileId: string; fileName: string; outcome: string; today: string },
+): Promise<boolean> {
+  if (!args.md5) return false;
+  return ctx.step("record-processed-file", async () => {
+    try {
+      await sdk.createTableRecords({
+        table: PROCESSED_FILES_TABLE,
+        keyMode: "names",
+        records: [
+          {
+            data: {
+              md5_checksum: args.md5,
+              file_id: args.fileId,
+              file_name: args.fileName,
+              outcome: args.outcome,
+              processed_on: args.today,
+            },
+          },
+        ],
+      });
+      return true;
+    } catch (err) {
+      // Bookkeeping must never cost an outcome that has already landed.
+      console.log(`WARNING: could not record processed file ${args.fileName}: ${String(err)}`);
+      return false;
+    }
+  });
 }
 
 // --- Vendor payment details -------------------------------------------------
@@ -1617,6 +1698,18 @@ const workflow = defineDurable<Record<string, unknown>, unknown>(
       return { skipped: true, reason: "file is in the trash", file: file.title };
     }
 
+    // Same bytes already processed? Free Table read, before any paid step.
+    if (file.md5) {
+      const seen = await findProcessedFile(ctx, file.md5);
+      if (seen) {
+        console.log(
+          `skipping ${file.title}: identical file already processed as "${seen.fileName}" ` +
+            `(${seen.outcome}, ${seen.processedOn}). Delete its row in Table ${PROCESSED_FILES_TABLE} to reprocess.`,
+        );
+        return { skipped: true, reason: "identical file already processed", file: file.title, previous: seen };
+      }
+    }
+
     // 1. Read the invoice. ONE call returns the header and the line items; the
     //    classic Zap used two, the second only on the create-a-bill branch.
     const completion = await ctx.step("extract-invoice", async () =>
@@ -1786,29 +1879,38 @@ const workflow = defineDurable<Record<string, unknown>, unknown>(
     // never reasons about the header can still tell the vendor's remittance
     // block from ours, which most invoices also print.
     //
-    // Placed here so BOTH outcomes that write a vendor row share one call: the
-    // already-paid branch below and the create-bill branch further down. The
-    // duplicate-bill guard in between returns without using it, so a redelivered
-    // PDF spends this task for nothing — rare enough to be worth the simplicity
-    // of a single call site.
-    const paymentCompletion = await ctx.step("extract-payment-details", async () =>
-      sdk.runAction({
-        appKey: AI_APP_KEY,
-        actionType: "write",
-        actionKey: "get_completion",
-        inputs: {
-          authentication_id: AI_AUTHENTICATION,
-          model_id: AI_MODEL,
-          isOutputArray: false,
-          instructions: PAYMENT_PROMPT,
-          inputFields: { Invoice: file.fileRef, Vendor: header.vendor },
-          inputFieldConfig_Invoice_isFileUrl: true,
-          outputFields: PAYMENT_OUTPUT_FIELDS,
-        },
-      }),
-    );
-    const paymentRaw = firstResult(paymentCompletion)?.result ?? firstResult(paymentCompletion) ?? {};
-    const payment = extractPaymentDetails(paymentRaw);
+    // Run on demand, not here: the already-paid branch below calls it, and the
+    // create-bill branch calls it only AFTER the duplicate-bill guard, so a
+    // re-sent invoice that Xero already holds no longer pays for this read.
+    const extractPayment = async (): Promise<PaymentDetails> => {
+      const paymentCompletion = await ctx.step("extract-payment-details", async () =>
+        sdk.runAction({
+          appKey: AI_APP_KEY,
+          actionType: "write",
+          actionKey: "get_completion",
+          inputs: {
+            authentication_id: AI_AUTHENTICATION,
+            model_id: AI_MODEL,
+            isOutputArray: false,
+            instructions: PAYMENT_PROMPT,
+            inputFields: { Invoice: file.fileRef, Vendor: header.vendor },
+            inputFieldConfig_Invoice_isFileUrl: true,
+            outputFields: PAYMENT_OUTPUT_FIELDS,
+          },
+        }),
+      );
+      const paymentRaw = firstResult(paymentCompletion)?.result ?? firstResult(paymentCompletion) ?? {};
+      return extractPaymentDetails(paymentRaw);
+    };
+    const paymentSummary = (payment: PaymentDetails) => ({
+      method: payment.method,
+      rails: [
+        payment.accountNumber || payment.iban ? "bank" : null,
+        payment.payNowIdentifier ? "paynow" : null,
+      ].filter(Boolean),
+      bankCountryCode: payment.bankCountryCode,
+      legalType: payment.legalType,
+    });
 
     // Pure read of the completion already in hand, hoisted above the branch so
     // the already-paid path can write a vendor row too. Costs nothing.
@@ -1817,15 +1919,6 @@ const workflow = defineDurable<Record<string, unknown>, unknown>(
     const base = {
       file: { id: file.id, title: file.title, originalFilename: file.originalFilename, renamedTo: newName },
       invoice: header,
-      payment: {
-        method: payment.method,
-        rails: [
-          payment.accountNumber || payment.iban ? "bank" : null,
-          payment.payNowIdentifier ? "paynow" : null,
-        ].filter(Boolean),
-        bankCountryCode: payment.bankCountryCode,
-        legalType: payment.legalType,
-      },
       renameOk: Boolean(firstResult(renamed)),
       candidatesConsidered: candidates.length,
       tableStale,
@@ -1840,6 +1933,7 @@ const workflow = defineDurable<Record<string, unknown>, unknown>(
 
     // 4a. Already paid — attach the invoice to the transaction and stop.
     if (match) {
+      const payment = await extractPayment();
       const attached = await ctx.step("attach-to-bank-transaction", async () =>
         sdk.runAction({
           appKey: XERO_APP_KEY,
@@ -1874,8 +1968,17 @@ const workflow = defineDurable<Record<string, unknown>, unknown>(
           })
         : { outcome: "skipped" as const, reason: "bank transaction carries no contact id" };
       logVendorPaymentRow(paidRow, match.contactName, newName);
+      const recorded = await recordProcessedFile(ctx, {
+        md5: file.md5,
+        fileId: file.id,
+        fileName: newName,
+        outcome: "attached-to-existing-transaction",
+        today,
+      });
       return {
         ...base,
+        payment: paymentSummary(payment),
+        processedFileRecorded: recorded,
         outcome: "attached-to-existing-transaction",
         bankTransaction: match,
         attachmentOk: Boolean(firstResult(attached)),
@@ -1918,9 +2021,18 @@ const workflow = defineDurable<Record<string, unknown>, unknown>(
           `skipping bill creation: Xero already has bill ${header.invoiceNumber} ` +
             `(${duplicateOf.status}) for ${header.vendor}`,
         );
-        return { ...base, outcome: "duplicate-bill-skipped", duplicateOf };
+        const recorded = await recordProcessedFile(ctx, {
+          md5: file.md5,
+          fileId: file.id,
+          fileName: newName,
+          outcome: "duplicate-bill-skipped",
+          today,
+        });
+        return { ...base, processedFileRecorded: recorded, outcome: "duplicate-bill-skipped", duplicateOf };
       }
     }
+
+    const payment = await extractPayment();
 
     // 4c. Resolve the vendor to a Xero contact, and create or top up that
     //     contact before the bill is raised. See vendor-contact-design.md.
@@ -2251,6 +2363,7 @@ const workflow = defineDurable<Record<string, unknown>, unknown>(
       );
       return {
         ...base,
+        payment: paymentSummary(payment),
         contact: contactReport,
         vendorPaymentRow: vendorRow,
         outcome: "currency-not-supported",
@@ -2263,8 +2376,17 @@ const workflow = defineDurable<Record<string, unknown>, unknown>(
       `created draft bill for ${billContactName} ${header.currency} ${header.total} ` +
         `(${lines.length} line(s), ${lineSource}, ${effectiveBasis}/${taxType})`,
     );
+    const recorded = await recordProcessedFile(ctx, {
+      md5: file.md5,
+      fileId: file.id,
+      fileName: newName,
+      outcome: "draft-bill-created",
+      today,
+    });
     return {
       ...base,
+      payment: paymentSummary(payment),
+      processedFileRecorded: recorded,
       contact: contactReport,
       vendorPaymentRow: vendorRow,
       outcome: "draft-bill-created",
