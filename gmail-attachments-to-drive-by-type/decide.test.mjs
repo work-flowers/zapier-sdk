@@ -323,6 +323,32 @@ check("no to/cc at all -> not blocked by recipient",
   mail(undefined, undefined),
   null);
 
+// --- client sender domains --------------------------------------------------
+// 2026-12-09: Knoxx's procurement agent mailed PO 1773 docs straight to Dennis.
+const fromMail = (from) => blockReason(extractEmail({ id: "m2", subject: "PO 1773 shipping documents", from,
+  to: { names: ["Dennis"], emails: ["dennis@work.flowers"] }, cc: { names: [], emails: [] }, labels: ["INBOX"], ...pdf }));
+check("procurement agent sender -> blocked",
+  fromMail({ email: "procurement@agent.knoxxfoods.com" }),
+  "blocked sender domain agent.knoxxfoods.com");
+check("agent sender, mixed case -> blocked",
+  fromMail({ email: "Procurement@Agent.KnoxxFoods.com" }),
+  "blocked sender domain agent.knoxxfoods.com");
+check("subdomain of the agent domain -> blocked",
+  fromMail({ email: "x@eu.agent.knoxxfoods.com" }),
+  "blocked sender domain agent.knoxxfoods.com");
+check("from as a bare string -> blocked",
+  fromMail("procurement@agent.knoxxfoods.com"),
+  "blocked sender domain agent.knoxxfoods.com");
+check("plain knoxxfoods.com person -> not blocked",
+  fromMail({ email: "minnie@knoxxfoods.com" }),
+  null);
+check("lookalike domain -> not blocked",
+  fromMail({ email: "a@notagent.knoxxfoods.com" }),
+  null);
+check("agent domain only in the local part -> not blocked",
+  fromMail({ email: "agent.knoxxfoods.com@example.com" }),
+  null);
+
 // -------------------------------------------------------------------------------
 if (failures > 0) {
   console.error(`\n${failures}/${count} assertions FAILED`);

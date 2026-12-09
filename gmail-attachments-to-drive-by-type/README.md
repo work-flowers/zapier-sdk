@@ -17,7 +17,7 @@ Type"* (Gmail trigger → filters → Files by Zapier → AI classifier → Path
 1. **Trigger** — Gmail *New Email Matching Search*, one run per **email** (not per attachment).
    The search query pre-filters; see [Trigger query](#trigger-query).
 2. **Skip gates** (plain code, no task cost) — drop the email entirely if it carries a `SENT`
-   or `DRAFT` label, comes from a blocked sender, is addressed (To or Cc) to a blocked client
+   or `DRAFT` label, comes from a blocked sender or sender domain, is addressed (To or Cc) to a blocked client
    mailing list, matches a blocked subject phrase, or has no PDF attachments. Mostly carried over
    from the classic Zap's "A bunch of filters" step; the mailing-list gate was added 2026-11-26 —
    see [Client mailing lists](#client-mailing-lists).
@@ -38,7 +38,7 @@ Type"* (Gmail trigger → filters → Files by Zapier → AI classifier → Path
 
 ```mermaid
 flowchart TD
-    T["📧 Gmail: New Email Matching Search<br/><i>one run per email</i>"] --> G{"Skip gates<br/>SENT/DRAFT · blocked sender<br/>client mailing list · blocked subject · no PDFs"}
+    T["📧 Gmail: New Email Matching Search<br/><i>one run per email</i>"] --> G{"Skip gates<br/>SENT/DRAFT · blocked sender or domain<br/>client mailing list · blocked subject · no PDFs"}
     G -- blocked --> X["⏹ skip email"]
     G -- ok --> E["Files by Zapier<br/>text_from_file_new<br/><i>one per PDF</i>"]
     E --> AI["🤖 Jev (TypeSafe) via API by Zapier<br/><b>ONE call, all attachments + email context</b><br/>→ category · paid · superseded-by-receipt<br/>· auto-paid · lapsed <i>(probabilities)</i>"]
@@ -198,11 +198,11 @@ siblings that were actually read.
 ## Trigger query
 
 ```
-has:attachment filename:pdf -in:sent -in:drafts -in:chats -in:trash -in:spam -from:no-reply.1tdl9c@zapiermail.com -list:procurement@knoxxfoods.com
+has:attachment filename:pdf -in:sent -in:drafts -in:chats -in:trash -in:spam -from:no-reply.1tdl9c@zapiermail.com -list:procurement@knoxxfoods.com -from:agent.knoxxfoods.com
 ```
 
 This narrows what Gmail polls. It is **not** the authoritative filter — Gmail's phrase matching
-is fuzzy, so every exclusion is re-checked in code (`BLOCKED_SENDERS`, `BLOCKED_RECIPIENTS`, `BLOCKED_SUBJECTS`,
+is fuzzy, so every exclusion is re-checked in code (`BLOCKED_SENDERS`, `BLOCKED_SENDER_DOMAINS`, `BLOCKED_RECIPIENTS`, `BLOCKED_SUBJECTS`,
 `BLOCKED_LABELS` in `workflow.ts`). The trigger fires on all folders including sent mail unless
 excluded, hence `-in:sent -in:drafts`.
 
@@ -229,6 +229,27 @@ Two layers keep it out:
 Only mail **addressed to the group** is filtered. A Knoxx supplier writing to Dennis directly,
 without the group, still goes through the classifier — as does a genuine workFlowers bill, which
 never goes to that list. To add another client list, add it to both places.
+
+### Client sender domains
+
+Some client systems mail Dennis **directly**, so the list gate above never sees them.
+`agent.knoxxfoods.com` is Knoxx's procurement agent. On 2026-12-09 `procurement@agent.knoxxfoods.com`
+sent PO 1773 shipping documents straight To Dennis; `EDOC-1773.pdf` classified as an `Invoice`,
+was filed to Invoices, and became draft bill `SYIE26-046` (Baoding Sanyuan, 16,526.40 USD) in our
+Xero. Three later test emails filed three more copies.
+
+Two layers keep it out, the same way as the lists:
+
+- **Trigger query** — `-from:agent.knoxxfoods.com`. Gmail matches the sender's domain, so
+  these emails never start a run and cost nothing.
+- **Code** — `BLOCKED_SENDER_DOMAINS` in `workflow.ts`, matched case-insensitively against the
+  From address's domain and its subdomains (`x@agent.knoxxfoods.com` and `x@eu.agent.knoxxfoods.com`
+  skip; `x@knoxxfoods.com` and `x@notagent.knoxxfoods.com` do not). Skips with
+  `blocked sender domain agent.knoxxfoods.com`, before any app action, so it is free.
+
+Only the agent's domain is blocked, not all of `knoxxfoods.com`: a Knoxx person writing to Dennis
+directly still goes through the classifier. To block another client system, add its domain to both
+places.
 
 Blocked subject phrases, carried over from the classic Zap:
 
