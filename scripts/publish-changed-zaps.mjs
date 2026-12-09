@@ -118,22 +118,42 @@ function sdkArgs(rest) {
 // actual complaint left on err.stderr — so failures rethrow the captured
 // stderr/stdout instead, or the 2026-09-01 sweep publish failure repeats with
 // nothing in the log but the command that failed.
+//
+// A transient server answer is retried, matched narrowly: Zapier's
+// `ZAPIER_API_ERROR` whose message asks for a retry ("Couldn't validate the
+// trigger configuration right now. Please retry."). That one is refused before
+// any version is created, so retrying cannot double-publish. It stopped PR
+// #374's 81-Zap publish run on the sixth Zap (2026-12-09).
+export function isRetryableSdkFailure(output) {
+  return /"code":\s*"ZAPIER_API_ERROR"/.test(output) && /Please retry/i.test(output);
+}
+
+const SDK_RETRY_DELAYS_MS = [15_000, 45_000];
+
 function sdk(rest) {
   let raw;
-  try {
-    raw = execFileSync("npx", sdkArgs(rest), {
-      cwd: REPO_ROOT,
-      encoding: "utf8",
-      maxBuffer: 64 * 1024 * 1024,
-    });
-  } catch (err) {
-    const stderr = (err.stderr ?? "").toString().trim();
-    const stdout = (err.stdout ?? "").toString().trim();
-    const detail = [stderr, stdout].filter(Boolean).join("\n--- stdout ---\n").slice(0, 4000);
-    fail(
-      `zapier-sdk ${rest[0]} failed (exit ${err.status ?? "?"})` +
-        (detail ? `:\n${detail}` : ` — no stderr/stdout captured: ${String(err.message).slice(0, 300)}`),
-    );
+  for (let attempt = 0; ; attempt++) {
+    try {
+      raw = execFileSync("npx", sdkArgs(rest), {
+        cwd: REPO_ROOT,
+        encoding: "utf8",
+        maxBuffer: 64 * 1024 * 1024,
+      });
+      break;
+    } catch (err) {
+      const stderr = (err.stderr ?? "").toString().trim();
+      const stdout = (err.stdout ?? "").toString().trim();
+      if (attempt < SDK_RETRY_DELAYS_MS.length && isRetryableSdkFailure(stdout)) {
+        process.stderr.write(`zapier-sdk ${rest[0]}: transient error, retrying in ${SDK_RETRY_DELAYS_MS[attempt] / 1000}s\n`);
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, SDK_RETRY_DELAYS_MS[attempt]);
+        continue;
+      }
+      const detail = [stderr, stdout].filter(Boolean).join("\n--- stdout ---\n").slice(0, 4000);
+      fail(
+        `zapier-sdk ${rest[0]} failed (exit ${err.status ?? "?"})` +
+          (detail ? `:\n${detail}` : ` — no stderr/stdout captured: ${String(err.message).slice(0, 300)}`),
+      );
+    }
   }
   return JSON.parse(raw);
 }
