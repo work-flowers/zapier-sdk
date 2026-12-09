@@ -9,7 +9,7 @@ It replaces the `errorsDelta` sync in the notion-workers `zapier-durables-docs` 
 Gmail **New Email Matching Search** on dennis@work.flowers:
 
 ```
-from:notifications@mail.zapier.com subject:("had an error" OR "couldn't run" OR "Needs review") -subject:"zapier-error-email-to-triage"
+from:notifications@mail.zapier.com subject:("had an error" OR "couldn't run" OR "Needs review" OR "Needs your attention" OR "Fix ready for review") -subject:"zapier-error-email-to-triage"
 ```
 
 **This Zap never processes its own alerts.** On 2026-10-26 Zapier's platform-wide daily compute-spend limit (`compute_spend_global_exceeded`) stopped runs from starting. Each unstarted run sent a `couldn't run` email, and each email triggered another unstarted run, about 16 runs a minute until the Zap was disabled. An unstarted run never reaches the code, so the exclusion has to be in the Gmail query. `extractAlert()` also skips an alert naming this Zap or its workflow id (`skipped: self-alert`), which covers a run that starts and fails the same way every time. Zapier's email to the owner remains the alert for this Zap's own failures.
@@ -20,11 +20,17 @@ Zapier sends three alert subjects for Code Zaps, and all are ticketed:
 |---|---|
 | `Your Zap "<name>" had an error` | the run failed in our code |
 | `Your Zap "<name>" couldn't run` | a Zapier-side failure (the 2026-09-15 outage, `upstream_rejected`) |
-| `Needs review: <name>` | Zapier's automatic diagnosis looked at a failed run and wants a fix approved in the editor |
+| `Needs review: <name>` | Zapier's automatic diagnosis looked at a failed run and wants a fix approved in the editor (the 2026-11 name) |
+| `Fix ready for review: <name>` | the same email, renamed by 2026-12-08 (`agma_approval_request`) |
+| `Needs your attention: <name>[ · <deployment>]` | Zapier's diagnosis could not fix the run (`agma_escalation`), renamed by 2026-12-08. Can be the only alert a failure gets |
+
+`Fix applied: <name>` (`agma_fix_applied`) is not ticketed: it reports a fix Zapier published itself, for a run that already had its own alert. Such a fix changes the live Zap outside this repo, so it is worth reading when it arrives.
 
 The search only narrows what Gmail polls. `extractAlert()` re-checks the exact sender and subject shape.
 
 ### `Needs review` alerts (since 2026-11-19)
+
+Everything here applies to all three diagnosis subjects. **`Needs your attention` was missed until 2026-12-09:** it was the only alert for that morning's zapier-partner-lead-status-to-notion failure, and the Gmail search didn't match it, so no ticket was made. A multi-deployment Zap's subject ends in ` · <deployment>` (`· daily sweep`), which is dropped from the Zap name.
 
 **This email can replace the `had an error` one.** On 2026-11-19 a drive-invoice-to-xero run failed (`StepExhaustedError`, Xero `Email address must be valid`). Its only alert was `Needs review: drive-invoice-to-xero`, three minutes later, so no ticket was made until the subject was added here.
 
@@ -79,6 +85,8 @@ Steps 2 and 3 are enrichment. If either fails or finds nothing, the ticket is st
 
 One ticket per **signature**: `<workflow id> · <error type> · <normalised message>`. The normalisation is ported from the worker's `normaliseMessage` and strips ids, timestamps, semver and appended JSON dumps, so a recurring fault lands on one ticket.
 
+**A step's cause is part of the message (since 2026-12-09).** A `StepExhaustedError` only says `Step "x" exhausted all retry attempts.`, so every cause on one step used to share a ticket. On 2026-12-09 a Zapier-side `action_not_found` on xero-invoice-alerts' `fetch-invoices` became the 9th occurrence of an old ticket marked `Won't fix`, where nobody would see it. The run row carries the step's last error under `error.details.cause`, so its code (the API's `errors[0].code`, else `code`, else `name`) and message are appended: the message becomes `Step "fetch-invoices" exhausted all retry attempts. Cause: action_not_found: The action you are trying to use cannot be found.` and the signature ends `… ← action_not_found: …`. The cause has its own 120-character budget. A new cause now opens a new ticket, and `Won't fix` keeps covering only the cause it was decided for. **One-off cost:** the first recurrence of each existing step-exhaustion fault after this change opens a new ticket rather than counting on the old one, which carries the email-era signature.
+
 - **When the run is found** (the normal case), the error type is the run's `details.name` or `code` (`StepExhaustedError`, `execution_failed`, `upstream_rejected`). The signature and title are **byte-identical to the worker's**, so a fault the worker ticketed before 2026-10-03 recurs onto its existing ticket. Covered by tests against ZAP-54 and ZAP-57.
 - **When it isn't**, the error type is `Zap error` or `Couldn't run` (from the subject) and the message is the email's wording.
 
@@ -129,6 +137,6 @@ Verified live with `run-durable` on 2026-10-03, against the production Notion da
 
 ZAP-58 was a test ticket and was moved to the Notion trash. ZAP-57 was restored by hand afterwards (`Occurrences 1`, `Resolved`, and its original `Resolved on`, which the status automation re-stamps when `Status` moves back to `Resolved`).
 
-`fixtures/` holds the real `had an error` (2026-09-30, `slack-thread-to-notion-discussion`), `couldn't run` (2026-09-30, `gcal-event-updated-to-meeting-note`) and `Needs review` (2026-11-19, `drive-invoice-to-xero`, invisible filler lines dropped) emails, reshaped to the Gmail trigger's field names.
+`fixtures/` holds the real `had an error` (2026-09-30, `slack-thread-to-notion-discussion`), `couldn't run` (2026-09-30, `gcal-event-updated-to-meeting-note`), `Needs review` (2026-11-19, `drive-invoice-to-xero`, invisible filler lines dropped) and `Needs your attention` (2026-12-09, `zapier-partner-lead-status-to-notion · daily sweep`, trimmed) emails, reshaped to the Gmail trigger's field names.
 
 The `Needs review` path has been tested offline only, not with `run-durable`. A live run would write to the production triage database.
