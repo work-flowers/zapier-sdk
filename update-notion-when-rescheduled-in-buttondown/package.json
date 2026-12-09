@@ -3,9 +3,9 @@
   "type": "module",
   "private": true,
   "dependencies": {
-    "@zapier/zapier-sdk": "0.70.2",
-    "@zapier/zapier-durable": "0.8.0",
-    "zod": "4.3.6"
+    "@zapier/zapier-sdk": "0.130.3",
+    "@zapier/zapier-durable": "0.18.3",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "typescript": "latest"

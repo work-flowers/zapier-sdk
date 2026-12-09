@@ -41,7 +41,11 @@ const COLUMNS: Array<{ header: string; field: string | null }> = [
 
 const LAST_COLUMN = "L"; // COLUMNS.length -> A..L
 
-const InputSchema = z.unknown();
+// z.unknown() on purpose: this scheduled run ignores its input, so nothing
+// should be rejected at the door. The cast only satisfies
+// @zapier/zapier-durable >= 0.15, whose inputSchema type wants an object
+// result; at run time z.unknown() still accepts every input unchanged.
+const InputSchema = z.unknown() as unknown as z.ZodType<Record<string, unknown>>;
 
 // --- Helpers -----------------------------------------------------------------
 /** Render a Zapier Tables cell as the flat string the sheet holds. Link fields

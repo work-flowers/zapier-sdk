@@ -38,7 +38,11 @@ const XERO_ID_PROP = "Xero Contact ID";
 const HARVEST_ID_PROP = "Harvest Client ID";
 const DRIVE_FOLDER_PROP = "Google Drive Folder ID";
 
-const InputSchema = z.unknown();
+// z.unknown() on purpose: a payload can arrive as a (double-encoded) string, so
+// nothing may be rejected before normalizeInput runs. The cast only satisfies
+// @zapier/zapier-durable >= 0.15, whose inputSchema type wants an object
+// result; at run time z.unknown() still accepts every input unchanged.
+const InputSchema = z.unknown() as unknown as z.ZodType<Record<string, unknown>>;
 
 // --- Helpers -----------------------------------------------------------------
 function normalizeInput(rawInput: unknown): unknown {

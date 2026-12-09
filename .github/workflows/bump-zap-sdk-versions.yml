@@ -1,0 +1,107 @@
+# Bump Zap SDK versions
+#
+# Every Zap pins exact versions of @zapier/zapier-sdk, @zapier/zapier-durable
+# and zod (zap.json + package.json). Pins keep publishes reproducible, but
+# Zapier releases the SDK most days, and on 2026-11-27 it began refusing
+# publishes below a minimum SDK version, so a Zap left on an old pin can stop
+# being publishable at all. This job keeps the pins current.
+#
+# Once a month it runs scripts/bump-zap-deps.mjs, which moves every live Zap
+# (not retired, at least one deployment enabled) to the newest release of each
+# package that is at least two days old (Zapier's runtime rejects a dependency
+# published under 24h ago, at run time), then installs, type-checks (`npm run build`) and tests each bumped
+# Zap, and opens ONE pull request with the results, a changelog review that
+# flags likely-breaking entries, and the publisher's dry-run plan.
+#
+# Monthly, not weekly: the SDK ships near daily, and every bump PR republishes
+# ~80 Zaps on merge. One reviewed batch a month keeps that churn manageable
+# while staying well clear of Zapier's minimum-version floor.
+#
+# ┌─ MERGING THIS PR DEPLOYS ───────────────────────────────────────────────────┐
+# │ zap.json's pins replace the deployed ones, so `Publish Zaps` republishes   │
+# │ every bumped Zap when the PR merges. Never merge without the repo owner's  │
+# │ go-ahead (see CLAUDE.md).                                                  │
+# └─────────────────────────────────────────────────────────────────────────────┘
+#
+# A run with an open bump PR updates that PR (fixed branch) instead of opening
+# another. Run it by hand from the Actions tab with "Run workflow".
+
+name: Bump Zap SDK versions
+
+on:
+  schedule:
+    # 1st of each month, 01:00 UTC (10:00 Tokyo).
+    - cron: "0 1 1 * *"
+  workflow_dispatch: {}
+
+concurrency:
+  group: bump-zap-sdk-versions
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Bump pins, install, type-check and test
+        id: bump
+        run: node scripts/bump-zap-deps.mjs --write --verify --report bump-report.md
+
+      # Read-only: fetches each bumped Zap's live version and prints what the
+      # merge would publish (dependency changes, any trigger drift zap.json
+      # would heal). Publishes nothing.
+      - name: Publisher dry run
+        if: steps.bump.outputs.bumped != '0'
+        continue-on-error: true
+        env:
+          ZAPIER_CLIENT_ID: ${{ secrets.ZAPIER_CLIENT_ID }}
+          ZAPIER_CLIENT_SECRET: ${{ secrets.ZAPIER_CLIENT_SECRET }}
+        run: |
+          mapfile -t FILES < <(git diff --name-only -- '*/zap.json')
+          {
+            echo
+            echo "<details><summary>Publisher dry run</summary>"
+            echo
+            node scripts/publish-changed-zaps.mjs --files "${FILES[@]}" 2>&1 | tail -c 8000 || echo "Dry run failed; see the workflow log."
+            echo
+            echo "</details>"
+          } >> bump-report.md
+
+      - name: Assemble PR body
+        if: steps.bump.outputs.bumped != '0'
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          {
+            echo "Monthly SDK bump, opened by the [Bump Zap SDK versions](${RUN_URL}) workflow."
+            echo
+            echo "> **Merging this PR republishes every Zap listed below.** Review the ⚠️ changelog entries and any failures first."
+            echo
+            cat bump-report.md
+          } > pr-body.md
+          head -c 65000 pr-body.md > pr-body.trim && mv pr-body.trim pr-body.md
+
+      - name: Open or update the PR
+        if: steps.bump.outputs.bumped != '0'
+        uses: peter-evans/create-pull-request@v7
+        with:
+          add-paths: |
+            */zap.json
+            */package.json
+            */package-lock.json
+          branch: chore/bump-zap-sdk-versions
+          base: main
+          title: "chore: bump Zaps to zapier-sdk ${{ steps.bump.outputs.sdk }} / zapier-durable ${{ steps.bump.outputs.durable }}${{ steps.bump.outputs.failed != '0' && ' (checks failing)' || '' }}"
+          commit-message: "chore: bump Zaps to zapier-sdk ${{ steps.bump.outputs.sdk }} / zapier-durable ${{ steps.bump.outputs.durable }}"
+          body-path: pr-body.md
+          assignees: denchiuten
+          delete-branch: true

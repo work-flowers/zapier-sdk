@@ -34,8 +34,8 @@
     "api_version": "2026-12-01",
     "note": "Only when notion_page_id is passed. The page is checked to be in the Blog data source BEFORE the image is generated. The property is replaced with one external file pointing at the Cloudinary URL. No create_database_item call, so repo rule 5 does not apply."
   },
-  "zapier_durable_version": "0.14.1",
+  "zapier_durable_version": "0.18.3",
   "dependencies": {
-    "@zapier/zapier-sdk": "0.115.1"
+    "@zapier/zapier-sdk": "0.130.3"
   }
 }

@@ -44,10 +44,10 @@
     "tier": "standard/auto",
     "why": "Metadata writing plus a client-mention check over a short transcript; no tool calls. TKT-1069 said Claude, and Dennis chose the repo default on 2026-11-20. Verified 2026-11-20 on seven real recordings (README table): all six already-uploaded demos produced usable metadata and no false client flags, and the Knoxx demo was flagged."
   },
-  "zapier_durable_version": "0.14.1",
+  "zapier_durable_version": "0.18.3",
   "dependencies": {
     "zod": "4.6.7",
-    "@zapier/zapier-sdk": "0.115.1"
+    "@zapier/zapier-sdk": "0.130.3"
   },
   "app_versions": null
 }

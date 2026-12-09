@@ -27,9 +27,9 @@
   },
   "connections_note": "notion_agents is the 'zapier-personal-agent' connection on the Notion Agents (Unofficial) custom integration (made on 1.1.0; the workflow calls App245513CLIAPI@1.4.0 explicitly). Not 'custom-agent-embed', which agent-chat-session-to-notion uses.",
   "dependencies": {
-    "@zapier/zapier-sdk": "0.115.1"
+    "@zapier/zapier-sdk": "0.130.3"
   },
-  "zapier_durable_version": "0.14.1",
+  "zapier_durable_version": "0.18.3",
   "app_versions": null,
   "app_versions_note": "Versions are pinned in the workflow's app ids (App245513CLIAPI@1.4.0, GoogleMailV2CLIAPI@2.14.0), not here."
 }

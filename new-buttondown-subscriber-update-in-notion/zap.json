@@ -23,10 +23,10 @@
     }
   },
   "dependencies_note": "Bumped 2026-11-27 to durable 0.14.1 / SDK 0.115.1 (Zapier refuses publishes below SDK 0.107.0). First attempted in PR #332, whose publish run stopped at an earlier Zap before reaching this one; shipped by the follow-up PR.",
-  "zapier_durable_version": "0.14.1",
+  "zapier_durable_version": "0.18.3",
   "dependencies": {
-    "zod": "4.3.6",
-    "@zapier/zapier-sdk": "0.115.1"
+    "zod": "4.6.7",
+    "@zapier/zapier-sdk": "0.130.3"
   },
   "created_at": "2026-07-28T09:18:09.775Z",
   "version_created_at": "2026-12-04T05:42:31.876Z",

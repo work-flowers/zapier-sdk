@@ -23,8 +23,8 @@
   },
   "connections_note": "notion_wf is the work.flowers workspace connection. NEVER bind the Knoxx connection (02b95b31-c152-8800-9036-1107e08f70da) — it points at a client workspace and cannot see work.flowers databases.",
   "dependencies_note": "Bumped 2026-11-27 to durable 0.14.1 / SDK 0.115.1 (Zapier refuses publishes below SDK 0.107.0). PR #337's publish run stopped before reaching this Zap (a connections note in gws-new-user-provisioning was sent as a connection id); shipped by the follow-up PR. PR #339's run then stopped at notion-contact-to-newsletter-subscriber on an open, never-edited editor draft from 2026-08-10; that draft and one on notion-page-deleted-to-zapier-tables were discarded 2026-11-27 with Dennis's approval, and the following PR shipped the rest. PR #341's run stopped at notion-review-to-company-logo (publish-time `hardcoded-credential` on its logo.dev publishable key), so this Zap shipped in the next PR.",
-  "zapier_durable_version": "0.14.1",
-  "dependencies": { "zod": "4.4.3", "@zapier/zapier-sdk": "0.115.1" },
+  "zapier_durable_version": "0.18.3",
+  "dependencies": { "zod": "4.6.7", "@zapier/zapier-sdk": "0.130.3" },
   "purpose": {
     "direction": "XERO -> NOTION. The complement of xero-contact-from-notion-deal, which covers Notion -> Xero.",
     "the_case": "A contact is created in Xero by other means — typically a transaction arrives from a new vendor and the contact is made by hand. If a Company record already exists in Notion, its Notion Company ID (the `ID` property, e.g. COM-766) is pasted into that Xero contact's ACCOUNT NUMBER, and this workflow completes the link. Nothing changes on the Notion side, so no Notion webhook fires and the other durable never runs — which is why this cannot be folded into it."

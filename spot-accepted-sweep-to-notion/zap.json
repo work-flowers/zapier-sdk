@@ -20,11 +20,11 @@
     "notion_wf": "02b73654-15c8-85c3-b16a-07304d2beb17",
     "spot": "02a5085e-1d27-853d-89b7-115a57fc4d32"
   },
-  "zapier_durable_version": "0.14.1",
+  "zapier_durable_version": "0.18.3",
   "dependencies_note": "Bumped 2026-12-04 to durable 0.14.1 / SDK 0.115.1 (Zapier refuses publishes below SDK 0.107.0), alongside the filter_properties change for Notion-Version 2026-12-01.",
   "dependencies": {
-    "zod": "4.4.3",
-    "@zapier/zapier-sdk": "0.115.1"
+    "zod": "4.6.7",
+    "@zapier/zapier-sdk": "0.130.3"
   },
   "deploy": {
     "state": "published",

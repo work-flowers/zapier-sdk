@@ -38,10 +38,10 @@
       "version": "2.39.1"
     }
   },
-  "zapier_durable_version": "0.8.0",
+  "zapier_durable_version": "0.18.3",
   "dependencies": {
-    "zod": "4.3.6",
-    "@zapier/zapier-sdk": "0.70.2"
+    "zod": "4.6.7",
+    "@zapier/zapier-sdk": "0.130.3"
   },
   "notion": {
     "data_source_id": "0c691b07-11ac-82fa-bc1b-07d0186a095d",

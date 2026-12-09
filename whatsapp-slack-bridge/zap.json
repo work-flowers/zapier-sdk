@@ -2,9 +2,9 @@
   "name": "whatsapp-slack-bridge",
   "note": "Three durables that together replace three classic Zaps. One shared `shared.ts` is published alongside each deployment's entry file (renamed to `workflow.ts` at publish time), following the `internal-user-ids-to-table-and-notion` pattern. Live since 2026-07-29 — see `cutover` below.",
   "is_private": false,
-  "zapier_durable_version": "0.14.1",
+  "zapier_durable_version": "0.18.3",
   "dependencies": {
-    "@zapier/zapier-sdk": "0.115.1"
+    "@zapier/zapier-sdk": "0.130.3"
   },
   "version_pinning_note": "Pinned to @zapier/zapier-sdk 0.115.1 and @zapier/zapier-durable 0.14.1 since 2026-11-24 (was 0.91.0 / 0.11.0, the newest releases at least 24h old at the 2026-07 build). The bump brought createActionRun and createCallback timeouts, which the Notion-link approval needs, and is the pair luma-hosted-guest-to-event-attendance already runs. All three entry files type-check unchanged against it. The durable runtime installs with pnpm --config.minimumReleaseAge=1440 and rejects a younger direct dependency at RUN time, not at publish. No zod: none of these files import it.",
   "connections": {

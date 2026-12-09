@@ -29,10 +29,10 @@
       "version": "2.0.4"
     }
   },
-  "zapier_durable_version": "0.14.1",
+  "zapier_durable_version": "0.18.3",
   "dependencies": {
-    "zod": "4.4.3",
-    "@zapier/zapier-sdk": "0.115.1"
+    "zod": "4.6.7",
+    "@zapier/zapier-sdk": "0.130.3"
   },
   "notion": {
     "deals_data_source": "21a91b07-11ac-808d-9657-000b1390d20b",

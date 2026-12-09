@@ -25,9 +25,9 @@
     "luma_notionsg": "029a1f8f-fac5-8bc2-a786-741a6593d8e2"
   },
   "connections_note": "luma_notionsg is used for the integration's two triggers called as READ actions (new_event, new_or_updated_guest with event_ids), which is how the backfill lists one event and its guests. listWorkflows/triggerWorkflow use the durable's ambient account credentials; no connection.",
-  "zapier_durable_version": "0.14.1",
+  "zapier_durable_version": "0.18.3",
   "dependencies": {
-    "@zapier/zapier-sdk": "0.115.1"
+    "@zapier/zapier-sdk": "0.130.3"
   },
   "version_pinning_note": "@zapier/zapier-durable 0.14.1 (2026-09-29) and @zapier/zapier-sdk 0.115.1 (2026-10-06) were the newest releases at least 24h old at build time. No zod: nothing imports it.",
   "tables": {

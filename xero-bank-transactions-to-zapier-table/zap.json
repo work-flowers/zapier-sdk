@@ -68,10 +68,10 @@
     "why_it_mattered": "Xero rate-limits per TENANT: 60 calls/min and 5,000 calls/day. Five Xero polling triggers on tenant 62699a8c exhausted the daily limit on 2026-08-06 — confirmed from Xero's own response headers, `x-rate-limit-problem: day` with `x-daylimit-remaining: 0` and `x-minlimit-remaining: 60`, i.e. the per-minute budget was completely untouched, so it was NOT a burst, a concurrency problem or a retry storm. Every Xero Zap in the workspace was down for ~10 hours (retry-after 33519s) and drive-invoice-to-xero dropped two invoices.",
     "pattern": "A schedule trigger is the interval knob durable pollers do not have. Cost moves from 'polls per day' to 'fires per day', and the fire rate is ours to set."
   },
-  "zapier_durable_version": "0.10.1",
+  "zapier_durable_version": "0.18.3",
   "dependencies": {
-    "zod": "4.4.3",
-    "@zapier/zapier-sdk": "0.91.0"
+    "zod": "4.6.7",
+    "@zapier/zapier-sdk": "0.130.3"
   },
   "version_pinning_note": "@zapier/zapier-durable 0.11.0 was npm-latest at build time but only ~20h old; the runtime rejects dependencies younger than 24h at RUN time, not publish. Pinned to 0.10.1.",
   "tables": {
