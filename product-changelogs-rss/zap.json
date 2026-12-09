@@ -1,7 +1,7 @@
 {
   "name": "product-changelogs-rss",
   "workflow_id": "01a24503-4b90-7b63-a7bf-3cb75faeb13d",
-  "current_version_id": "01a2591a-8135-77d8-9dc8-8bd0ca450d54",
+  "current_version_id": "01a25a90-9021-7dea-8ecd-76f78cfa397c",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/Aiw_89XXOwVm5T_w_4kYG3M",
   "enabled": true,
   "is_private": false,
