@@ -1,7 +1,7 @@
 {
   "name": "gws-new-user-provisioning",
   "workflow_id": "019fffce-3baf-77e8-9a5a-08a71c784df5",
-  "current_version_id": "01a258e3-0c9c-779c-bfb2-f2155e0208ec",
+  "current_version_id": "01a258e8-d1f7-70c1-9f97-5047c4b74f49",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/ATl2628ACmtobpCq5G48Qw",
   "enabled": true,
   "is_private": false,
@@ -27,7 +27,7 @@
     "@zapier/zapier-sdk": "0.130.3"
   },
   "created_at": "2026-08-14",
-  "version_created_at": "2026-12-09T03:40:04.869Z",
+  "version_created_at": "2026-12-09T03:46:23.121Z",
   "replaces_classic_zap": "New Google Workspace Account -> Provision Standard Accounts",
   "cutover": {
     "classic_zap_disabled": "2026-08-14 — confirmed by Dennis. Not machine-verifiable: classic Zaps are exposed by neither the SDK CLI nor the MCP connector",
