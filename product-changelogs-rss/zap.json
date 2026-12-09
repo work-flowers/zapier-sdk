@@ -8,7 +8,7 @@
   "deploy": {
     "state": "published",
     "workflow_name": "product-changelogs-rss",
-    "description": "Watches the Notion API, Lovable and Notion releases RSS feeds and writes one page per entry into the Product Changelogs Notion database, with the product's logo.dev logo as the icon. Run with {\"backfill_feed_url\": \"<feed>\"} to replay a whole feed. Source: work-flowers/zapier-sdk product-changelogs-rss.",
+    "description": "Watches the Notion API, Lovable, Notion releases and Claude blog RSS feeds and writes one page per entry into the Product Changelogs Notion database, with the product's logo.dev logo as the icon. Run with {\"backfill_feed_url\": \"<feed>\"} to replay a whole feed. Source: work-flowers/zapier-sdk product-changelogs-rss.",
     "enable_on_publish": true
   },
   "trigger": {
@@ -19,7 +19,8 @@
       "urls": [
         "https://developers.notion.com/page/changelog/rss.xml",
         "https://docs.lovable.dev/changelog/rss.xml",
-        "https://www.notion.com/releases/rss.xml"
+        "https://www.notion.com/releases/rss.xml",
+        "https://claude.com/resources/articles/rss.xml"
       ],
       "trigger_style": "smart"
     },

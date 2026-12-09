@@ -59,6 +59,14 @@ const FEEDS: Record<string, Feed> = {
 			],
 		},
 	},
+	// Claude's blog ("Claude articles"). claude.com/blog/rss.xml serves the same
+	// feed, but this is the URL the feed names as its own (atom:link rel=self).
+	"https://claude.com/resources/articles/rss.xml": {
+		id: "claude",
+		product: "Claude",
+		logoDomain: "claude.com",
+		body: { kind: "page" },
+	},
 };
 
 const InputSchema = z

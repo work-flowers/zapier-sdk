@@ -21,7 +21,7 @@ deleted the same day; see `replaces` in [`zap.json`](zap.json).
 
 ```mermaid
 flowchart TD
-  T["RSS by Zapier: New Items in Multiple Feeds<br/>(3 feeds, smart polling)"] --> F{"feed_url in FEEDS?"}
+  T["RSS by Zapier: New Items in Multiple Feeds<br/>(4 feeds, smart polling)"] --> F{"feed_url in FEEDS?"}
   M["Manual run<br/>{ backfill_feed_url }"] --> R["Read the whole feed"] --> L["For each item"] --> K
   F -- no --> S["skip"]
   F -- yes --> K{"body kind"}
@@ -41,6 +41,7 @@ flowchart TD
 | Notion API | `developers.notion.com/page/changelog/rss.xml` | `mintlify`: that date's section of the `.md` page | `notion-api:<ISO date>` |
 | Lovable | `docs.lovable.dev/changelog/rss.xml` | `mintlify` | `lovable:<ISO date>` |
 | Notion | `www.notion.com/releases/rss.xml` | `page`: the release page via Zapier's Web Parser (markdown) | `notion:releases/<date>` |
+| Claude | `claude.com/resources/articles/rss.xml` (the Claude blog; `claude.com/blog/rss.xml` serves the same feed) | `page`, no `strip` patterns yet | `claude:resources/articles/<slug>` |
 
 For each item the workflow builds the body (per the feed's `body.kind`), looks
 the page up by `Key`, and either creates it (with the logo icon) or replaces
@@ -78,9 +79,12 @@ query + logo.dev lookup, logo download, file upload create + send + page
 create ≈ **7 tasks**; an update to an existing page is 3 (fetch, query,
 replace), plus 5 if the icon is missing. **page** feeds swap the `.md` fetch
 for one Web Parser action, same count. An unknown `feed_url` skips before any
-call: free. Volume is a few entries a week across the three feeds, so
-roughly **50–100 tasks a month**; a full backfill of a feed costs about 7 tasks
+call: free. Volume is a few entries a week per feed across the four, so
+roughly **100–200 tasks a month**; a full backfill of a feed costs about 7 tasks
 per item.
+
+The Claude blog feed (added 2026-12-09) holds its 47 most recent articles, so a
+full backfill is ~330 tasks; pass `backfill_limit` to take only the newest N.
 
 ## Gotchas found building it (2026-11-06)
 
