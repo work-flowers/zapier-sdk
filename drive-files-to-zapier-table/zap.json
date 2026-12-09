@@ -1,7 +1,7 @@
 {
   "name": "drive-files-to-zapier-table",
   "workflow_id": "01a028c7-47d4-713a-8b25-3b57f08ca8d3",
-  "current_version_id": "01a258e6-1bdc-71b7-ab0f-e3b2807e8940",
+  "current_version_id": "01a25915-67f2-72b5-a3c7-7d33fdbde762",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AcN51XndfE3ZxN07Pw-MiA",
   "enabled": true,
   "is_private": false,
@@ -36,7 +36,7 @@
     "@zapier/zapier-sdk": "0.130.3"
   },
   "created_at": "2026-08-22",
-  "version_created_at": "2026-12-09T03:43:25.245Z",
+  "version_created_at": "2026-12-09T04:35:04.918Z",
   "replaces_classic_zap": "Log New Google Drive Files and Folders in Zapier Table",
   "cutover": {
     "classic_zap_disabled": "2026-08-22 — confirmed by Dennis. Not machine-verifiable: classic Zaps are exposed by neither the SDK CLI nor the MCP connector.",

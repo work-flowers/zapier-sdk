@@ -1,7 +1,7 @@
 {
   "name": "scw-events-to-workflowers-block",
   "workflow_id": "01a04796-b7fa-7fa5-ab0b-df9a59724bbf",
-  "current_version_id": "01a23e66-d3bc-733e-b9e4-b65514d83d3a",
+  "current_version_id": "01a2591a-f926-70c1-9114-c3fa6fc98f0d",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/ASlBn_lZLnJpJoJGV9z0Aw",
   "enabled": true,
   "is_private": false,

@@ -1,7 +1,7 @@
 {
   "name": "zapier-error-email-to-triage",
   "workflow_id": "01a101d0-37d9-7174-add7-b0528051e06e",
-  "current_version_id": "01a25893-b354-79f1-b9e9-53898051418d",
+  "current_version_id": "01a2591d-bdf1-7bd8-b4e6-124237d02251",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AQYbbQ6uXzAZPIFTEMWbMQ",
   "enabled": true,
   "is_private": false,

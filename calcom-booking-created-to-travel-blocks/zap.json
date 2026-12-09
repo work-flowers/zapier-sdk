@@ -1,7 +1,7 @@
 {
   "name": "calcom-booking-created-to-travel-blocks",
   "workflow_id": "01a15969-0173-7aee-a634-28be59736469",
-  "current_version_id": "01a258e4-97f0-7a3c-aaea-f8ab72f66103",
+  "current_version_id": "01a25914-5b46-7575-9a83-8c306a59e6ce",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AUiRTprEHk1ovqON7nqFAg",
   "enabled": true,
   "is_private": false,

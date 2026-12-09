@@ -1,7 +1,7 @@
 {
   "name": "buttondown-email-sent-to-notion-newsletter",
   "workflow_id": "019febf8-2485-77fe-a81b-7db323701ff6",
-  "current_version_id": "01a258e4-19a5-74b5-8293-e18f79af195d",
+  "current_version_id": "01a25914-039a-7f1e-8deb-4e74673c3ccf",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AR28ffoWa-QdV0xr1JSgIQ",
   "enabled": true,
   "is_private": false,
@@ -74,7 +74,7 @@
     "note": "An earlier main-path run (019febe9-8c3f-7006-964c-0c3f6feaa378) stalled in `started` with zero recorded operations and never completed. The identical code and input finished in seconds on retry, so this was a transient run-durable sandbox stall, not a workflow defect."
   },
   "created_at": "2026-08-10T13:58:00.000Z",
-  "version_created_at": "2026-12-09T03:41:13.723Z",
+  "version_created_at": "2026-12-09T04:33:33.834Z",
   "description": "Buttondown email sent -> set Status=Sent and Send Date on the Notion Newsletter Issues page, resolved via the Email Newsletter ID Mapping Table.",
   "cutover": {
     "status": "complete \u2014 2026-08-10, confirmed by Dennis.",

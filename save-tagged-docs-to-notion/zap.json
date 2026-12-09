@@ -1,7 +1,7 @@
 {
   "name": "save-tagged-docs-to-notion",
   "workflow_id": "01a0a866-5019-7a15-9f92-00aa437a0b6c",
-  "current_version_id": "01a23e66-8a93-78ac-8f89-0dfe5b7b8f02",
+  "current_version_id": "01a2591a-bad1-7b89-9aba-ca833b64d6f5",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AS6Zq4TY1HZZnYhr3nHbUw",
   "enabled": true,
   "is_private": false,

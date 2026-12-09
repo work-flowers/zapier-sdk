@@ -5,7 +5,7 @@
       "name": "esignatures-contract-sent-to-notion",
       "entry_file": "workflow.sent.ts",
       "workflow_id": "019fcc6b-9c2e-7f83-a559-8863fcb45e09",
-      "current_version_id": "01a258e7-5624-7360-a589-f7f2c4a9d8ae",
+      "current_version_id": "01a25916-3aa9-706e-977f-983afcda40bd",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AWNgQaJLXCiXn4-K76_fGg",
       "enabled": true,
       "is_private": false,
@@ -20,7 +20,7 @@
         "params_note": "This trigger takes ZERO input fields (`list-trigger-input-fields` returns []), so there is nothing to configure and nothing that can be mis-shaped."
       },
       "created_at": "2026-08-04T10:57:12.239Z",
-      "version_created_at": "2026-12-09T03:44:45.838Z",
+      "version_created_at": "2026-12-09T04:35:58.987Z",
       "replaces_classic_zap": "Update SOW / Project Addendum Status When Sent for Signature",
       "description": "eSignatures contract_sent_to_signer -> mark the mapped SOW or Project Addendum as out for signature."
     },
@@ -28,7 +28,7 @@
       "name": "esignatures-contract-signed-to-notion",
       "entry_file": "workflow.signed.ts",
       "workflow_id": "019fcc6b-a9d0-705d-a6d1-a22c974946a4",
-      "current_version_id": "01a258e7-7fbe-704d-95d1-7933f5020ecb",
+      "current_version_id": "01a25916-5662-76e6-869b-84e0f6b6aab4",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AZzfxEFq8ZlLjGlLCDEX_Q",
       "enabled": true,
       "is_private": false,
@@ -42,7 +42,7 @@
         "params_note": "Zero input fields, as above."
       },
       "created_at": "2026-08-04T10:57:15.730Z",
-      "version_created_at": "2026-12-09T03:44:56.482Z",
+      "version_created_at": "2026-12-09T04:36:06.095Z",
       "replaces_classic_zap": "Signed SOWs / Project Addenda",
       "description": "eSignatures contract_signed -> mark the mapped SOW Signed / Project Addendum Executed, and file the executed PDF on the record."
     }

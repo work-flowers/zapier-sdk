@@ -6,7 +6,7 @@
       "source": "slack",
       "entry_file": "workflow.slack.ts",
       "workflow_id": "019f9c3e-359d-7dc4-b6ad-16c8eb8565d8",
-      "current_version_id": "01a258f8-ef45-7696-9437-150ae604b052",
+      "current_version_id": "01a25917-8c69-7576-b268-64b1ce35c699",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AU4bNBCosncaE_KMUIwAAQ",
       "enabled": true,
       "trigger": {
@@ -15,7 +15,7 @@
         "authentication_id": "020cae54-a27c-86d6-93a9-27b012c17e74"
       },
       "created_at": "2026-07-26T02:25:50.496Z",
-      "version_created_at": "2026-12-09T04:03:59.296Z",
+      "version_created_at": "2026-12-09T04:37:25.577Z",
       "description": "New Slack team member -> Slack User ID on the User IDs Table + Notion People row."
     },
     {
@@ -23,7 +23,7 @@
       "source": "harvest",
       "entry_file": "workflow.harvest.ts",
       "workflow_id": "019f9c3e-625d-7fe4-b93d-99487b76a0ae",
-      "current_version_id": "01a258f9-10ee-73cf-8a55-4f24a5b55355",
+      "current_version_id": "01a25917-aa64-7d22-9262-9a4d1f7be4f5",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AQ9yB-qsVRh9kzpGMYzRHg",
       "enabled": true,
       "trigger": {
@@ -32,7 +32,7 @@
         "authentication_id": "02df9d5d-89ea-8dab-bb40-8ee0c2ac4362"
       },
       "created_at": "2026-07-26T02:26:01.951Z",
-      "version_created_at": "2026-12-09T04:04:07.918Z",
+      "version_created_at": "2026-12-09T04:37:33.343Z",
       "description": "New Harvest user -> Harvest User ID on the User IDs Table + Notion People row."
     },
     {
@@ -40,7 +40,7 @@
       "source": "linear",
       "entry_file": "workflow.linear.ts",
       "workflow_id": "019f9c3e-8c90-7a94-a710-6d86600858e4",
-      "current_version_id": "01a258f9-300d-738e-8ee0-3605261c5f7f",
+      "current_version_id": "01a25917-c851-77f5-81cd-7d1ca05a99cf",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/Ae-1Qoz3F34YNq5LHrjKFw",
       "enabled": true,
       "trigger": {
@@ -52,7 +52,7 @@
         "webhook_url_note": "This is the target for Linear's outgoing webhook (Linear > Settings > API > Webhooks). It is NOT returned by get-workflow's top level — it lives at `triggers[0].details.webhook_url`. The `trigger_url` above is the durable's internal endpoint and requires a JWT; do not point Linear at it."
       },
       "created_at": "2026-07-26T02:26:12.754Z",
-      "version_created_at": "2026-12-09T04:04:15.856Z",
+      "version_created_at": "2026-12-09T04:37:40.913Z",
       "description": "Linear user webhook -> Linear User ID on the User IDs Table + Notion People row."
     },
     {
@@ -60,7 +60,7 @@
       "source": "notion",
       "entry_file": "workflow.notion.ts",
       "workflow_id": "019f9c3e-b565-7a36-8488-4db40d4f579b",
-      "current_version_id": "01a258f9-5088-747e-a840-eddfcb383a77",
+      "current_version_id": "01a25917-e652-7337-a6a8-307399dd4a7a",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AREOrKch5DStDiqln7YbXg",
       "enabled": true,
       "trigger": {
@@ -69,7 +69,7 @@
         "authentication_id": "02e68377-e369-8080-8fd5-a169206ab474"
       },
       "created_at": "2026-07-26T02:26:23.206Z",
-      "version_created_at": "2026-12-09T04:04:24.185Z",
+      "version_created_at": "2026-12-09T04:37:48.621Z",
       "description": "New Notion workspace user -> Notion User ID on the User IDs Table + links/backfills the Notion People row."
     },
     {
@@ -77,7 +77,7 @@
       "source": "zapier",
       "entry_file": "workflow.zapier.ts",
       "workflow_id": "019f9c3e-dec5-7d9f-bb70-a38cc7057a0d",
-      "current_version_id": "019f9c3e-ef41-76d3-a78b-556b3964612c",
+      "current_version_id": "01a25918-049b-7313-a4bd-c1e8abf465e2",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AUNvt9WmlbszMU0QhB6SyA",
       "enabled": true,
       "trigger": {
@@ -88,7 +88,7 @@
         }
       },
       "created_at": "2026-07-26T02:26:33.799Z",
-      "version_created_at": "2026-07-26T02:26:38.018Z",
+      "version_created_at": "2026-12-09T04:37:56.424Z",
       "description": "New Zapier team member -> Zapier ID on the User IDs Table + Notion People row."
     }
   ],

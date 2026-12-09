@@ -1,7 +1,7 @@
 {
   "name": "scw-cancellations-to-workflowers-unblock",
   "workflow_id": "01a0558a-54c3-70f6-937a-b4957e6ea784",
-  "current_version_id": "01a23e66-afb7-7b12-9e0f-e08b16ec9e70",
+  "current_version_id": "01a2591a-dba1-79cc-b9f8-b4c9643520a5",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AaJGwspFR_ag3GY1GUQzxQ",
   "enabled": true,
   "is_private": false,

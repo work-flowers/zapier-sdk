@@ -1,7 +1,7 @@
 {
   "name": "notion-company-renamed-to-xero-harvest-drive",
   "workflow_id": "01a028c7-92f0-747d-939f-2b147b4b3e18",
-  "current_version_id": "01a244fe-9b7b-75c8-b41d-43cdbd9b5427",
+  "current_version_id": "01a25919-9b8e-75ef-8f93-725df9c3a894",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AXMyAdFXJubf-FKMAytR-w",
   "enabled": true,
   "is_private": false,
@@ -55,7 +55,7 @@
     "@zapier/zapier-sdk": "0.130.3"
   },
   "created_at": "2026-08-22",
-  "version_created_at": "2026-12-05T06:57:46.785Z",
+  "version_created_at": "2026-12-09T04:39:40.614Z",
   "replaces_classic_zap": "Sync Company Name Updates to Xero, Harvest, and Zapier Table",
   "cutover": {
     "classic_zap_disabled": "2026-08-22 — confirmed by Dennis. Not machine-verifiable: classic Zaps are exposed by neither the SDK CLI nor the MCP connector.",

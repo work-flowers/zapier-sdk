@@ -1,7 +1,7 @@
 {
   "name": "openai-image-to-cloudinary",
   "workflow_id": "01a1c8b3-5044-7297-b62c-8f412cbe6dfc",
-  "current_version_id": "01a244ff-8cf7-7184-91a9-09879ad18985",
+  "current_version_id": "01a2591a-615e-7fd9-97c3-af6b73e7371f",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AZwQmg1M3tk7JggvV-8uBQ",
   "enabled": true,
   "is_private": false,

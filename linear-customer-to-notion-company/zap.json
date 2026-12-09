@@ -1,7 +1,7 @@
 {
   "name": "linear-customer-to-notion-company",
   "workflow_id": "01a028c7-6f79-7734-bf5a-5c4877e83831",
-  "current_version_id": "01a244fd-7ad8-7aef-b195-d1083c2c1f1a",
+  "current_version_id": "01a25918-41c1-7f2c-a432-d03f1066e827",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AbQSGfJ83dQvIPKPhANUwQ",
   "enabled": true,
   "is_private": false,
@@ -40,7 +40,7 @@
     "@zapier/zapier-sdk": "0.130.3"
   },
   "created_at": "2026-08-22",
-  "version_created_at": "2026-12-05T06:56:32.826Z",
+  "version_created_at": "2026-12-09T04:38:12.016Z",
   "replaces_classic_zap": "Update New Linear Customer in Zapier Table",
   "cutover": {
     "classic_zap_disabled": "2026-08-22 — confirmed by Dennis. Not machine-verifiable: classic Zaps are exposed by neither the SDK CLI nor the MCP connector.",

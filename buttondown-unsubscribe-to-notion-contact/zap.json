@@ -1,7 +1,7 @@
 {
   "name": "buttondown-unsubscribe-to-notion-contact",
   "workflow_id": "019febf8-14c3-77c3-bdf2-b47bda07eb5a",
-  "current_version_id": "01a258e4-4386-74c0-927b-14355852a227",
+  "current_version_id": "01a25914-2033-75f2-a993-6a66b8cbeda9",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/Ad3irtPKfZaBFD9TBXqMIw",
   "enabled": true,
   "is_private": false,
@@ -68,7 +68,7 @@
     "typecheck": "tsc --strict --skipLibCheck clean"
   },
   "created_at": "2026-08-10T13:58:00.000Z",
-  "version_created_at": "2026-12-09T03:41:24.448Z",
+  "version_created_at": "2026-12-09T04:33:41.125Z",
   "description": "Buttondown unsubscribe -> untick Mailing List on the matching Notion contact, resolved via the shared email->page-id Zapier Table.",
   "cutover": {
     "status": "complete \u2014 2026-08-10, confirmed by Dennis.",
