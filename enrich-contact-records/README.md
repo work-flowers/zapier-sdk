@@ -13,9 +13,11 @@ is asked again with it. See [Sources](#sources) and
 
 ## What it does
 
-1. **Trigger** — Notion webhook on the Contacts DB (same `hook_v2` trigger as
-   the original Zap): a database automation on page creation and on edits to
-   the `Linkedin` property, plus an "Enrich" button automation. An **empty
+1. **Trigger** — three deployments of the same `workflow.ts` (since
+   2026-12-10; see [Triggers](#triggers)): Zapier's **native Notion triggers**
+   on Contacts for a new contact and for a `Linkedin` edit, and the catch hook
+   for the **Enrich button**. Before, a Contacts database automation posted
+   page-added and `Linkedin`-edited events to the catch hook too. An **empty
    ping** (pasting the catch URL into a Notion automation and hitting "test",
    opening it in a browser, curling it) is skipped with a log line instead of
    throwing, per the repo-wide rule — a payload with content but no page id
@@ -155,7 +157,7 @@ is asked again with it. See [Sources](#sources) and
 
 ```mermaid
 flowchart TD
-    A["Webhook: Contacts DB automation<br/>(page added / Linkedin edited)<br/>or Enrich button (hook_v2)"] --> P{"Empty ping?<br/>(URL test, browser hit, curl)"}
+    A["Notion trigger: new contact<br/>or Linkedin updated (polling)<br/>or Enrich button (catch hook)"] --> P{"Empty ping?<br/>(URL test, browser hit, curl)"}
     P -- yes --> PS(["Log and skip<br/>(no error raised)"])
     P -- no --> B["Extract contact page<br/>(name falls back to page title;<br/>domain falls back to email host)"]
     B --> EC{"Echo of our own write?<br/>not a button press, last edit by<br/>our Notion bot within 5 min<br/>of Last Enriched"}
@@ -253,7 +255,8 @@ double-write. Both HarvestAPI calls (the first lookup and the handoff) share
 
 ## Loop guard
 
-Added 2026-11-03. The Contacts automation fires this workflow when `Linkedin`
+Added 2026-11-03. The Contacts automation (since 2026-12-10, the
+`poll-linkedin-updated` Notion trigger) fires this workflow when `Linkedin`
 is edited, and this workflow writes `Linkedin`, so its own write can fire it
 again. **That was already happening before Apollo:** a person pasting
 `linkedin.com/in/x` got HarvestAPI's `https://www.linkedin.com/in/x` written
@@ -571,22 +574,45 @@ The Notion connection needs only update-content access to Contacts; since
 find_profile` (inputs `url`, `findEmail`, `skipSmtp`; booleans as the strings
 `"true"` / `"false"`) and one trigger, `new_received_connection`, unused here.
 
-## Trigger configuration
+## Triggers
 
-```json
-{
-  "selected_api": "WebHookCLIAPI@1.1.1",
-  "action": "hook_v2",
-  "authentication_id": null,
-  "params": {}
-}
-```
+Three deployments run the same `workflow.ts` (since 2026-12-10; the triggers
+are declared in [`zap.json`](zap.json)):
 
-Two Notion database automations on the Contacts DB send to the catch URL: the
-property automation (page added / `Linkedin` edited; its `source` carries no
-`user_id`) and the Enrich button (`source.user_id` = the person who pressed
-it). The trigger payload has the shape `{ source, data: { id, properties,
-last_edited_by, last_edited_time, … } }`.
+| Deployment | Trigger | What fires it |
+|---|---|---|
+| `catch-hook` | Webhooks by Zapier catch hook, `https://hooks.zapier.com/hooks/catch/20495893/nhoSna8Vs7pOWJ1X/` | The Contacts **Enrich** button (`source.user_id` = the person who pressed it, so it is never skipped as an echo or for a missing identifier) |
+| `poll-new` | Notion **New Data Source Item** on Contacts | Every new contact, including the ones other Zaps create |
+| `poll-linkedin-updated` | Notion **Updated Properties in Data Source Item** on Contacts, watching `Linkedin` (property id `TZwr`) | A `Linkedin` edit, by a person or by this workflow (the loop guard skips the latter) |
+
+**Why native triggers.** Polling triggers are free, they are defined in this
+repo rather than in a Notion automation that only lives in the Notion UI, and
+they read through the Zapier integration, which sees properties a database
+automation's webhook leaves out (on Companies, every property with
+property-level permissions; see
+[`notion-companies-to-zapier-table`](../notion-companies-to-zapier-table/)).
+The button stays on the catch hook, since a Notion button has no native
+trigger. On Companies the updated-properties trigger did not fire for a
+newly created page (2026-12-10), so a new contact runs once, through
+`poll-new`; a contact created with no email or LinkedIn URL skips there and
+runs again when someone adds the URL.
+
+**Payload shapes.** The catch hook gets the automation envelope `{ source,
+data: { id, properties, last_edited_by, last_edited_time, … } }` with typed
+property values. A Notion trigger item is the page object at the top level
+with **flattened** values (text and emails as strings, relations and
+multi-selects as arrays, a formula as `{type, string}`), and carries
+`last_edited_by` and `last_edited_time`, so the loop guard works the same.
+`webhookPropsFromTriggerItem` turns the item back into the typed shape. The
+flattened forms of a multi-select, a date and a URL rollup were not seen in a
+live Contacts item before this shipped, so each reader accepts every
+plausible form and treats anything else as empty.
+
+**Cutover (manual, after the PR merges):** once the two Notion deployments
+show runs, turn off the Contacts database automation's page-added and
+`Linkedin`-edited triggers, and keep the Enrich button posting to the catch
+URL. Until then every new contact and `Linkedin` edit runs twice, paying for
+two lookups.
 
 ## Test
 
@@ -599,7 +625,9 @@ Apollo's unverified/locked addresses and HTTP errors, the `Linkedin`
 write-only-on-change rule, the loop guard (echo skipped; another bot, a
 button press, a late edit and a person's correction all run), and the
 no-identifier skip (no calls at all; a button press, an email alone or a URL
-alone still run). Tests of the name + domain path use a button-press payload.
+alone still run), and native trigger items (flattened shapes, the skip, a
+HarvestAPI run and the echo). Tests of the name + domain path use a
+button-press payload.
 
 Live:
 

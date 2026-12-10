@@ -514,6 +514,76 @@ check("the echo shape is a candidate", isOwnWriteEchoCandidate(extractContactDat
   check("a LinkedIn URL alone is enough to run", [out.skipped, harvestUrls(log)], [undefined, [LI]]);
 }
 
+// --- Native Notion trigger items (2026-12-10) ------------------------------------------
+// Shape from a live Companies item (notion-companies-to-zapier-table, 2026-12-10):
+// the page at the top level, properties flattened, a formula as {type, string}.
+const triggerItem = (props = {}, top = {}) => ({
+  id: PAGE,
+  object: "page",
+  title: "Alice SY Peng (彭思瑀)",
+  parent: { type: "data_source_id", data_source_id: "21991b07-11ac-81a6-a894-000be4a09a67" },
+  archived: false,
+  in_trash: false,
+  created_by: { id: "121d872b-594c-810b-ba5a-000206eeef1e", object: "user" },
+  last_edited_by: { id: "121d872b-594c-810b-ba5a-000206eeef1e", object: "user" },
+  last_edited_time: "2026-12-10T09:35:00.000Z",
+  created_time: "2026-12-10T09:35:00.000Z",
+  ...top,
+  properties: {
+    Name: "Alice SY Peng (彭思瑀)",
+    "First Name": "",
+    "Last Name": "",
+    "Primary Email": null,
+    Linkedin: null,
+    "Secondary Email": [],
+    "Primary Phone": null,
+    Domain: ["moxa.com"],
+    "Last Enriched": null,
+    "Related Company": ["43291b07-11ac-819e-8ded-fedc94c59ad5"],
+    Location: { type: "string", string: "" },
+    ...props,
+  },
+});
+{
+  const t = extractContactData(triggerItem({
+    Linkedin: LI,
+    "Primary Email": "alice@gmail.com",
+    "Secondary Email": ["a@x.com", { name: "b@y.com" }],
+    "Last Enriched": "2026-11-02T02:24:00.000+00:00",
+  }));
+  check("trigger item: name from the flattened title", [t.firstName, t.lastName, t.matchLastName], ["Alice", "SY Peng (彭思瑀)", "Peng"]);
+  check("…email, URL and secondaries read", [t.primaryEmail, t.linkedinUrl, t.secondaryEmails], ["alice@gmail.com", LI, ["a@x.com", "b@y.com"]]);
+  check("…domain from the flattened rollup", t.domain, "moxa.com");
+  check("…Last Enriched and last editor read, not a button press", [t.lastEnriched, t.lastEditedBy, t.pressedByUser], ["2026-11-02T02:24:00.000+00:00", "121d872b-594c-810b-ba5a-000206eeef1e", false]);
+}
+for (const [label, domain] of [
+  ["a rollup as {array}", { type: "array", array: [{ type: "url", url: "https://www.moxa.com/en/" }] }],
+  ["a rollup as a comma string", "gmail.com, moxa.com"],
+  ["a rollup as url objects", [{ url: "moxa.com" }]],
+]) {
+  check(`trigger item: domain from ${label}`, extractContactData(triggerItem({ Domain: domain })).domain, "moxa.com");
+}
+check("trigger item: a date as {start}", extractContactData(triggerItem({ "Last Enriched": { start: "2026-11-02" } })).lastEnriched, "2026-11-02");
+check("a webhook page passed bare is not read as a trigger item", extractContactData(payload().data).firstName, "Alice");
+{
+  const { out, log } = await run(triggerItem(), { apollo: apolloPerson(), harvest: harvestRow() });
+  check("trigger item with no email and no LinkedIn → skipped, no calls", [out.skipped, log.length], ["no-email-or-linkedin", 0]);
+}
+{
+  const { out, log } = await run(triggerItem({ Linkedin: LI }), { harvest: harvestRow() });
+  check("trigger item with a LinkedIn URL → HarvestAPI and one PATCH", [harvestUrls(log), out.enriched, pagePatches(log).length], [[LI], true, 1]);
+}
+{
+  const { out, log } = await run(
+    triggerItem(
+      { Linkedin: LI, "Last Enriched": "2026-11-02T02:24:00.000+00:00" },
+      { last_edited_by: { object: "user", id: BOT }, last_edited_time: "2026-11-02T02:25:00.000Z" },
+    ),
+    { harvest: harvestRow() },
+  );
+  check("trigger item echoing our own Linkedin write → skipped, no calls", [out.skipped, log.length], ["own-write-echo", 0]);
+}
+
 // --- One PATCH per run: properties, notes, icon and cover (2026-12-07) -----------------
 const notionWrites = (log) => log.filter((e) =>
   e.actionKey === "update_database_item" || /\/comments$/.test(e.fetch ?? "") || (e.method === "PATCH" && /\/pages\//.test(e.fetch ?? "")));
