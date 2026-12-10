@@ -33,7 +33,7 @@
   "notion": {
     "companies_data_source": "21991b07-11ac-80b0-b787-000b3d3995f6",
     "api_version": "2026-12-01",
-    "note": "Read (never written) off the Company page: 'Company Name' (title) plus the three id properties that decide which systems get the rename — 'Xero Contact ID', 'Harvest Client ID', 'Google Drive Folder ID' (all rich_text). The page is re-fetched rather than trusted from the trigger payload, because every downstream write is a rename."
+    "note": "Read (never written) off the Company: 'Company Name' (title) plus the three id properties that decide which systems get the rename — 'Xero Contact ID', 'Harvest Client ID', 'Google Drive Folder ID' (all rich_text). Since 2026-12-10 they come from the native trigger item (flattened strings, property-restricted fields included), which is free. The page is read from Notion (1 task) only when the item lacks one of the four or has an unexpected shape, when the payload is not a trigger item (hand-off, bare id), or when [Table] Company IDs' 'Notion Last Edited' is newer than the item's last_edited_time, so a stale item never overwrites a newer name."
   },
   "xero": {
     "organization": "62699a8c-3351-40e8-9265-bdca5e037b03",
@@ -46,7 +46,7 @@
     "action": "GoogleDriveCLIAPI write `update_file_name` with rename_folder=true, matching the classic Zap (which also passed no `drive`; folder ids are global)."
   },
   "tables": {
-    "01JM8PH8YM93A482M8BFZ6WKW6": "[Table] Company IDs — f5 Company Name updated here, keyed on f14 Notion Page ID. Owned by notion-companies-to-zapier-table, which mirrors the same value from Notion on its own webhook; this write just makes the rename land immediately, and is free (Tables API). 'Notion Last Edited' is deliberately NOT touched, so the mirror's staleness guard still works."
+    "01JM8PH8YM93A482M8BFZ6WKW6": "[Table] Company IDs — f5 Company Name updated here, keyed on f14 Notion Page ID. Owned by notion-companies-to-zapier-table, which mirrors the same value from Notion on its own trigger; this write just makes the rename land immediately, and is free (Tables API). 'Notion Last Edited' is deliberately NOT written, so the mirror's staleness guard still works; it is READ (since 2026-12-10) to spot a stale trigger item."
   },
   "zapier_durable_version": "0.18.3",
   "dependencies_note": "Bumped 2026-12-05 from durable 0.12.5 / SDK 0.97.1 to durable 0.14.1 / SDK 0.115.1 (Zapier refuses publishes below SDK 0.107.0), so the Notion API 2026-12-01 bump can publish.",
@@ -64,7 +64,8 @@
   "behaviour_changes": [
     "The classic Zap read the four ids out of [Table] Company IDs and halted the whole run when the company had no row there. The durable reads them off the Notion page it already has to fetch — fresher, one fewer lookup, and no dependency on the mirror having caught up. Same precedent as xero-contact-from-notion-deal and deal-to-client-drive-folder.",
     "The four writes run as independent steps under Promise.allSettled, preserving the classic Zap's four-parallel-paths behaviour: a Xero failure no longer stops the Harvest, Drive and Table renames. Any failure still fails the run loudly, with a message naming which targets succeeded and which did not.",
-    "A blank Company Name now skips instead of propagating: renaming a Xero contact, Harvest client or Drive folder to \"\" is destructive, and a blank title is a real state for a freshly created row."
+    "A blank Company Name now skips instead of propagating: renaming a Xero contact, Harvest client or Drive folder to \"\" is destructive, and a blank title is a real state for a freshly created row.",
+    "2026-12-10: the Company is built from the native trigger item instead of a paid Notion page read (1 task a run saved, ~19 tasks/month). Falls back to the read when the item is incomplete or odd-shaped, the payload is not a trigger item, or the Table mirror has seen a later edit."
   ],
   "description": "Notion Companies Company Name changed (native polling trigger) -> rename that company in Xero, Harvest, Google Drive and [Table] Company IDs, each only where that system's id is recorded on the page.",
   "handoff": {
