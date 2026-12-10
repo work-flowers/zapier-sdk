@@ -44,7 +44,7 @@
         "params": {
           "datasource": "21991b07-11ac-81a6-a894-000be4a09a67"
         },
-        "trigger_note": "Polling trigger on the work.flowers Notion connection; the trigger itself is free. Replaces the Contacts automation's page-added trigger. The item is the page with flattened property values (see workflow.ts, Native Notion trigger items)."
+        "trigger_note": "Instant trigger (Notion webhook; runs start within ~30-45 s of the edit, verified from run history 2026-12-10) on the work.flowers Notion connection; the trigger itself is free. Replaces the Contacts automation's page-added trigger. The item is the page with flattened property values (see workflow.ts, Native Notion trigger items)."
       },
       "description": "Native Notion trigger: New Data Source Item on Contacts.",
       "deploy": {
@@ -70,7 +70,7 @@
             "TZwr"
           ]
         },
-        "trigger_note": "Polling trigger on the work.flowers Notion connection; the trigger itself is free. Watches only Linkedin (property id TZwr, from get_trigger_field_choices on 2026-12-10), replacing the Contacts automation's Linkedin-edited trigger. On Companies this trigger did not fire for a newly created page (2026-12-10), so a new contact runs once, through poll-new. This workflow's own Linkedin write fires it; the loop guard skips that echo for free."
+        "trigger_note": "Instant trigger (Notion webhook; runs start within ~30-45 s of the edit, verified from run history 2026-12-10) on the work.flowers Notion connection; the trigger itself is free. Watches only Linkedin (property id TZwr, from get_trigger_field_choices on 2026-12-10), replacing the Contacts automation's Linkedin-edited trigger. On Companies this trigger did not fire for a newly created page (2026-12-10), so a new contact runs once, through poll-new. This workflow's own Linkedin write fires it; the loop guard skips that echo for free."
       },
       "description": "Native Notion trigger: Updated Properties in Data Source Item on Contacts, watching Linkedin.",
       "deploy": {

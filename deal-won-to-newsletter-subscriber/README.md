@@ -6,7 +6,7 @@ Two deployments of the same `workflow.ts` (see `zap.json` `deployments[]`):
 
 | Deployment | Trigger | Role |
 | --- | --- | --- |
-| `poll-status` | Native Notion trigger: *Updated Properties in Data Source Item* on Deals, watching **Status** only. Fires within seconds of an edit | The main path since 2026-12. Fires on every Status change; anything but Closed Won is skipped for free. |
+| `poll-status` | Native Notion trigger: *Updated Properties in Data Source Item* on Deals, watching **Status** only | The main path since 2026-12. Fires on every Status change; anything but Closed Won is skipped for free. |
 | `catch-hook` | Webhooks by Zapier catch hook | The original deployment, served by the Notion Deals "won" automation until 2026-12. Now for replays by hand (`{"pageId": "…"}`) and as a fallback. |
 
 Migrated from the classic Zap **"Deal Won -> Add Lead Contact to Mailing List"**.
@@ -75,7 +75,7 @@ Until 2026-12 every run re-read the deal page (1 task), on the theory that the `
 
 The page is still read when the payload is a bare id (a hand replay) or when `Status` or `Contact Email` comes in a shape the parser doesn't know. That read checks `Status` is still Closed Won. An unreadable value never counts as "no email", because that would skip a real lead.
 
-**Mistaken wins.** On 2026-12-09 a deal marked Closed Won by mistake (Cebufirst) subscribed its contact. This change doesn't make that easier: every path except the old automation payload checks Status. It doesn't give a grace window either. The native trigger fired 10 seconds after the edit in the 2026-12-10 test, so `_zap_polling_interval_minutes` doesn't delay it, and a deal is processed as soon as it's marked won, as it was with the automation.
+**Mistaken wins.** On 2026-12-09 a deal marked Closed Won by mistake (Cebufirst) subscribed its contact. Nothing here makes that easier. Every path except the old automation payload checks Status, and the trigger is instant (a Notion webhook; a run starts within about a minute of the edit), so a Status change to Closed Won subscribes the contact before there is time to correct it. Its first version set `_zap_polling_interval_minutes: 15`, which an instant trigger ignores; it was removed on 2026-12-10.
 
 ## Expected cost
 
@@ -107,7 +107,7 @@ About two won deals a month (run history shows three real ones between 2026-11-0
 | Notion connection | `02b73654-15c8-85c3-b16a-07304d2beb17` — **work.flowers**, never `Knoxx \| Dennis #2` |
 | Notion data source | Deals `21a91b07-11ac-808d-9657-000b1390d20b` (read only) |
 | Properties read | `Status` (only Closed Won subscribes), `Contact Email` (rollup) |
-| Native trigger | `NotionCLIAPI@2.41.1` `updated_data_source_item_properties`, watching `eog%3F` (Status), polled at Zapier's default (~1 min) |
+| Native trigger | `NotionCLIAPI@2.41.1` `updated_data_source_item_properties`, watching `eog%3F` (Status), instant (Notion webhook) |
 | Buttondown connection | `02b2a81f-2fcf-8e3d-9219-826e4ffe4fbe` (`workflowers`) |
 
 Repo rule 5 (default templates) does not apply: no Notion page is ever created.

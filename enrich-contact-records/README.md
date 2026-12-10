@@ -157,7 +157,7 @@ is asked again with it. See [Sources](#sources) and
 
 ```mermaid
 flowchart TD
-    A["Notion trigger: new contact<br/>or Linkedin updated (polling)<br/>or Enrich button (catch hook)"] --> P{"Empty ping?<br/>(URL test, browser hit, curl)"}
+    A["Notion trigger: new contact<br/>or Linkedin updated (instant)<br/>or Enrich button (catch hook)"] --> P{"Empty ping?<br/>(URL test, browser hit, curl)"}
     P -- yes --> PS(["Log and skip<br/>(no error raised)"])
     P -- no --> B["Extract contact page<br/>(name falls back to page title;<br/>domain falls back to email host)"]
     B --> EC{"Echo of our own write?<br/>not a button press, last edit by<br/>our Notion bot within 5 min<br/>of Last Enriched"}
@@ -585,7 +585,8 @@ are declared in [`zap.json`](zap.json)):
 | `poll-new` | Notion **New Data Source Item** on Contacts | Every new contact, including the ones other Zaps create |
 | `poll-linkedin-updated` | Notion **Updated Properties in Data Source Item** on Contacts, watching `Linkedin` (property id `TZwr`) | A `Linkedin` edit, by a person or by this workflow (the loop guard skips the latter) |
 
-**Why native triggers.** Polling triggers are free, they are defined in this
+**Why native triggers.** They are free and instant (Notion webhooks, despite
+the `poll-` deployment names), they are defined in this
 repo rather than in a Notion automation that only lives in the Notion UI, and
 they read through the Zapier integration, which sees properties a database
 automation's webhook leaves out (on Companies, every property with

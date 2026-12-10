@@ -1,5 +1,12 @@
 # company-ids-table-to-fivetran-sheet
 
+> **Retired 2026-12-10, disabled on Zapier.** Nothing used the BigQuery copy of
+> this tab (`google_sheets.company_ids`) apart from the `bq-sync` Worker's
+> hand-run proof of concept, last run 3 July. The Fivetran connector that loaded
+> the tab (`speckled_jack`) was paused the same day. Anything that needs company
+> ids should read `[Table] Company IDs` (`01JM8PH8YM93A482M8BFZ6WKW6`) directly.
+> The code is kept for reference only.
+
 Weekly schedule trigger → clear and rewrite the **"Company IDs"** tab of the
 **Fivetran Sync Jobs** spreadsheet from every row of **[Table] Company IDs**.
 That tab is what Fivetran syncs into the warehouse.
