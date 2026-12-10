@@ -63,12 +63,14 @@ flowchart TD
   R -- found --> J[run-journal:<br/>getDurableRun → failing step]
   R -- not found --> S[signature from the email]
   J --> S2[signature from the run<br/>= the worker's format]
-  S --> L[find-links:<br/>Zaps row, Runs row]
+  S --> L[find-zap-row:<br/>index Table, else Zaps DB]
   S2 --> L
-  L --> F[find-ticket:<br/>Triage by Signature]
+  L --> I{find-ticket-index:<br/>signature in the Table?}
+  I -- no --> H[create-ticket:<br/>Untriaged, Occurrences 1<br/>+ write-ticket-index]
+  I -- yes --> F[find-ticket:<br/>Triage by Signature]
+  F -- gone --> H
   F -- exists, same run<br/>already counted --> Z5[duplicate-alert:<br/>no change]
-  F -- exists --> G[update-ticket:<br/>Occurrences +1, Last Seen,<br/>reopen if Resolved, add links]
-  F -- new --> H[create-ticket:<br/>Untriaged, Occurrences 1]
+  F -- exists --> G[update-ticket:<br/>Occurrences +1, Last Seen,<br/>reopen if Resolved, link Zap]
 ```
 
 ## How the email becomes a ticket
@@ -92,11 +94,40 @@ One ticket per **signature**: `<workflow id> · <error type> · <normalised mess
 
 Writes:
 
-- **New signature:** a ticket is created with `Status = Untriaged`, `Occurrences = 1`, `First Seen`/`Last Seen` (the run's start, else the email's time), `Error Type`, `Error Message`, and `Failing Step` when the journal named one. `Zap` and `Zap Runs` are linked when their rows exist.
-- **Repeat:** `Occurrences` goes up by one and `Last Seen` moves. A `Resolved` ticket goes back to `Untriaged`. `Won't fix` is a deliberate verdict and stays closed. The run is added to `Zap Runs` (newest first, capped at 25; `Occurrences` is the count), and `Zap` is filled in if it was missing.
-- **Hands off:** the page body, `Priority`, `Assignee`, `Root Cause`, `Resolution Notes`, `Resolved on`, `Due` and `GitHub Pull Requests`.
+- **New signature:** a ticket is created with `Status = Untriaged`, `Occurrences = 1`, `First Seen`/`Last Seen` (the run's start, else the email's time), `Error Type`, `Error Message`, and `Failing Step` when the journal named one. `Zap` is linked when its row exists. The ticket is then recorded in the index Table.
+- **Repeat:** `Occurrences` goes up by one and `Last Seen` moves. A `Resolved` ticket goes back to `Untriaged`. `Won't fix` is a deliberate verdict and stays closed. `Zap` is filled in if it was missing.
+- **Hands off:** the page body, `Priority`, `Assignee`, `Root Cause`, `Resolution Notes`, `Resolved on`, `Due`, `GitHub Pull Requests`, and `Zap Runs`.
 
-**Links lag by up to a day.** The Zaps and Runs rows come from the worker's daily `zapsSync` and `runsDelta`, and the failed run is minutes old when its email arrives, so a first ticket usually has no `Zap Runs` link. A brand-new Zap's first ticket has no `Zap` link either. Both are filled in when the same signature recurs. A one-off failure stays unlinked, but its title, signature (which carries the workflow id) and `First Seen` identify the run.
+**`Zap Runs` is no longer written (since 2026-12-10).** The Runs rows come from the worker's daily `runsDelta`, and the failed run is minutes old when its alert arrives, so the lookup always missed: none of the 36 tickets this Zap created from 2026-10-04 to 2026-12-10 had a run linked, and each alert paid a Notion query for it. Older tickets keep the runs the worker linked. The signature carries the workflow id and `First Seen`/`Last Seen` carry the run's start, which is enough to find the run in Zapier.
+
+**A brand-new Zap's first ticket has no `Zap` link**, because its Zaps row comes from the worker's daily `zapsSync`. It is filled in when the same signature recurs.
+
+## The index Table (since 2026-12-10)
+
+Every Notion call goes through `sdk.fetch` and costs a Zapier task, while Zapier Table reads and writes are free. So the two lookups that used to be Notion queries on every alert go to the **Zapier Error Triage index** Table (`01M9FP810XKYVW4V3AXZ932T2C`) first:
+
+| Key | Page ID | Signature | Written | A miss means |
+|---|---|---|---|---|
+| `zap:<workflow id>` | the Zap's row in Zapier Zaps | empty | on the first Notion hit | ask Notion (1 task), and cache a hit |
+| `ticket:<hash>` | the ticket | the full signature | when a ticket is created | **a new signature**: create the ticket without asking Notion |
+
+- The ticket key is a 53-bit hash of the signature (`hash53`), because a signature runs to ~300 characters and a Table text field holds 255. The full signature is stored beside it and compared on read, so a hash collision can't put an alert on another fault's ticket.
+- **A Table hit still reads the ticket from Notion** (`find-ticket`, by Signature, 1 task), because `Status` and `Occurrences` are edited there by hand. If the ticket is gone (trashed, or its Signature edited), a new one is created and the row repointed.
+- **The Table is authoritative for "no ticket yet".** The 82 distinct signatures in the triage DB were backfilled on 2026-12-10 (the 9 identical `compute_spend_global_exceeded` tickets from 2026-10-26 share one row). A ticket created by hand, or by a run between that backfill and this version's publish, isn't in the Table, so its next alert opens a second ticket, which then becomes the indexed one. Merge the two by hand. To re-run the backfill, list `Signature` and page id for every ticket and write one row each with `create_records`, keyed by `hash53` from `workflow.ts`.
+- Deleting a row is safe: a `zap:` row is re-cached on the next alert, and a missing `ticket:` row gives a duplicate ticket as above.
+
+## Cost
+
+About 30 to 40 ticketed alerts a month (23 new tickets and 26 occurrences first seen in the 30 days to 2026-12-10, plus repeats on older tickets). Only Notion calls cost tasks: `getWorkflow`, the runs API and `getDurableRun` are Zapier's own API on the ambient credentials, and the index Table is free.
+
+| Path | Before 2026-12-10 | Now |
+|---|---|---|
+| New signature | 4 (Zaps row, Runs row, ticket query, create) | 1 (create), +1 the first time a Zap alerts |
+| Repeat | 4 (Zaps row, Runs row, ticket query, update) | 2 (ticket query, update) |
+| Second alert for one run (`duplicate-alert`) | 3 | 1 |
+| Skips (empty ping, not an alert, self-alert, Knoxx Zap) | 0 | 0 |
+
+That is roughly 140 tasks a month down to about 50. A failed Notion call costs nothing, so the template retry in `createPageWithTemplate` adds no task.
 
 ## Unrecognised payloads
 
@@ -113,13 +144,13 @@ Two alerts for the same new signature arriving within seconds of each other can 
 
 ## Prerequisites
 
-- The triage, Zaps and Runs data sources must be shared with the **Zapier** integration that backs `notion_wf` (`02b73654-…`). They were created by the worker, so they weren't shared by default; sharing the parent page *Next-Gen Zaps DB* covers all three. Unshared, the API answers `404 object_not_found`.
+- The triage and Zaps data sources must be shared with the **Zapier** integration that backs `notion_wf` (`02b73654-…`). They were created by the worker, so they weren't shared by default; sharing the parent page *Next-Gen Zaps DB* covers both. Unshared, the API answers `404 object_not_found`.
 - The triage database must stay **detached** from the worker (`ntn workers databases detach errors`, done 2026-10-03). While it was worker-managed, its columns were read-only to everything but the worker's sync.
 
 ## Testing
 
 ```shell
-npm test        # offline, 16 checks: the three real alert emails in fixtures/, the self-alert skip, run matching,
+npm test        # offline, 25 checks: the three real alert emails in fixtures/, the self-alert skip, run matching,
                 # journal parsing, the one-run-two-alerts guard, and signature/title parity with worker
                 # tickets ZAP-54 and ZAP-57
 ```
