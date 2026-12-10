@@ -92,8 +92,8 @@
             "eog%3F"
           ]
         },
-        "trigger_note": "Polling trigger on the work.flowers Notion connection (the trigger itself is free): Updated Properties in Data Source Item on Deals, watching only Status (property id eog%3F, read from get_trigger_field_choices on 2026-12-10). It fires on EVERY Status change; the workflow skips anything but Closed Won before any paid call. The item's flattened properties carry Status and the Contact Email rollup, so a won deal costs no Notion read; an item whose Status or Contact Email can't be read falls back to one page read.",
-        "params_note": "`_zap_polling_interval_minutes: 15` (undocumented Zapier key, verified on Drive and Xero pollers 2026-11-04). Notion polling is free, so this is not about cost: it gives a deal marked Closed Won by mistake and corrected before the next poll a chance never to be seen, since the poller compares states and Status would be back where it was."
+        "trigger_note": "Polling trigger on the work.flowers Notion connection (the trigger itself is free): Updated Properties in Data Source Item on Deals, watching only Status (property id eog%3F, read from get_trigger_field_choices on 2026-12-10). It fires on EVERY Status change; the workflow skips anything but Closed Won before any paid call. The item's flattened properties carry Status and the Contact Email rollup, so a won deal costs no Notion read; an item whose Status or Contact Email can't be read falls back to one page read. Verified live 2026-12-10 (run 01a25f82-b1ce-7c0b-83c2-e92549bcbfcd): Contact Email arrives as [{type:'email', email}], Status as a string.",
+        "params_note": "`_zap_polling_interval_minutes: 15` (undocumented Zapier key). It made no difference here: in the 2026-12-10 test the trigger fired 10 s after the Status edit, so do not count on it as a grace window for a mistaken Closed Won. Left in place as harmless."
       },
       "description": "Native Notion trigger: Updated Properties in Data Source Item on Deals, watching Status.",
       "deploy": {
