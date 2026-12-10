@@ -20,8 +20,10 @@ Supersedes the never-deployed
 flowchart TD
     A["Notion Deals automation / button<br/>POSTs deal page to catch hook"] --> B{"Empty ping?"}
     B -- yes --> S1(["Skip — log only"])
-    B -- no --> C["Re-fetch deal page"]
-    C --> D{"Company relation set?"}
+    B -- no --> C{"Payload carries Deal Name<br/>and Company?"}
+    C -- yes --> D{"Company relation set?"}
+    C -- "no (bare id / hand-made POST)" --> C2["Fetch deal page"]
+    C2 --> D
     D -- no --> S2(["Skip"])
     D -- yes --> E["Fetch company page"]
     E --> F{"Google Drive Folder ID<br/>already set?"}
@@ -39,6 +41,44 @@ flowchart TD
     L --> M["Upload logo + brandmark (PNG),<br/>up to 3 social banners"]
     M --> N["Create '&lt;Company&gt; brand guide' Google Doc<br/>(description, colours, socials)"]
 ```
+
+## Trigger and payload
+
+Fired by the **Create Google Drive Folder** button on Deals (a Notion
+automation, so the body is Notion's automation envelope:
+`{ source, data: { object: "page", id, properties } }`). Every live run from
+2026-10-13 to 2026-12-03 came from that one automation, mostly on deals still
+at *Lead* and at user pace (three presses on one deal in four minutes), which
+is a button rather than a database trigger, so it stays a catch hook instead
+of moving to a native Notion trigger.
+
+Since 2026-12-10 the deal's `Deal Name` and `Company` relation are read **off
+the payload** instead of re-fetching the deal page (one paid Notion read
+saved per run). Neither property is permission-restricted, so the payload
+always carries them. `dealFromPayload` requires both to be present, the
+`data.id` to match, and the relation not to be truncated (`has_more`);
+anything else (a bare page id, a hand-made POST, a property missing from the
+payload) falls back to the Notion read rather than reading "missing" as
+"empty". The Company page is still read, because its `Google Drive Folder ID`
+guard and `Website` aren't in the deal payload (the Deals rollup of the
+folder is a formula of a formula, and a fresh read is what makes the guard
+safe against double presses).
+
+## Cost
+
+About **4–5 runs a month** (9 live runs between 2026-10-13 and 2026-12-03,
+all button presses).
+
+| Path | Paid calls | Tasks |
+| --- | --- | --- |
+| Empty ping | none | 0 |
+| Deal has no Company | none (payload only) | 0 |
+| Folder already exists | Company read | 1 |
+| Folder created, no brand kit | Company read, Drive folder, Notion PATCH, (logo.dev lookup) | 3–4 |
+| Folder created with brand kit | the above, + 1 more lookup after a first crawl, Brand Kit folder, logo, brandmark, up to 3 banners, guide Doc | 7–12 |
+
+Each path is one task cheaper than before 2026-12-10, when the deal page was
+re-read on every run.
 
 ## Brand kit
 
@@ -107,6 +147,13 @@ four affected kits (Knoxx, SCW, NUS, Masjid Al-Falah) were trashed and redone
 with the fix.
 
 Not exercised live: `no-website` / `unusable-website` (guard-only returns).
+
+**Payload read, 2026-12-10** — `dealFromPayload` run offline against all nine
+live payloads from 2026-10-13 to 2026-12-03: each produced the same deal name
+and Company id the Notion read had (including the Arkida press with an empty
+`Company`, which skips as `deal-has-no-company`). A payload with the
+`Company` property removed, a bare `{ pageId }` and a plain id string all fall
+back to the Notion read.
 
 **Folder creation, 2026-08-10:**
 

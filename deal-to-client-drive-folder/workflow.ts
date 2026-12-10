@@ -103,6 +103,26 @@ function extractPageId(raw: unknown): string {
   return dashUuid(id);
 }
 
+/** The deal page as Notion's automation/button webhook delivers it
+ *  (`{ source, data: { object: "page", id, properties } }`), or null when the
+ *  payload doesn't carry both properties the workflow reads — then the caller
+ *  falls back to a Notion read. A property the payload omits (property-level
+ *  permissions do that) must never read as "empty", so both are required. */
+function dealFromPayload(payload: unknown, dealPageId: string): Record<string, unknown> | null {
+  const data = (payload as any)?.data;
+  if (!data || typeof data !== "object" || data.object !== "page") return null;
+  if (dashUuid(firstString(data.id)) !== dealPageId) return null;
+  const props = data.properties;
+  if (!props || typeof props !== "object") return null;
+  const title = props[DEAL_TITLE_PROP];
+  const company = props[DEAL_COMPANY_PROP];
+  if (!Array.isArray(title?.title) || !Array.isArray(company?.relation)) return null;
+  // A relation past 25 entries is truncated in webhook payloads; Company is
+  // limited to one, but don't trust a truncated list either way.
+  if (company.has_more === true) return null;
+  return data;
+}
+
 /** True when the payload carries no event at all — see repo CLAUDE.md,
  *  "A webhook-triggered durable must SKIP on an empty payload". */
 function isEmptyPing(raw: unknown): boolean {
@@ -276,19 +296,28 @@ const workflow = defineDurable<Input, unknown>(
 
     const dealPageId = extractPageId(payload);
 
-    // 1. Never trust the payload's property values — re-read the deal.
-    const dealPage = await ctx.step("fetch-deal-page", async () => {
-      const res = await sdk.fetch(`${NOTION_API}/pages/${dealPageId}`, {
-        connection: NOTION_CONNECTION,
-        headers: { "Notion-Version": NOTION_VERSION },
-      });
-      if (!res.ok) {
-        throw new Error(`Notion get deal ${dealPageId} failed (${res.status}): ${await res.text()}`);
-      }
-      return res.json();
-    });
+    // 1. The deal's name and Company relation come straight off the Notion
+    //    button/automation payload (`data.properties`), which saves a paid
+    //    Notion read per run. Neither property is permission-restricted, and
+    //    the payload is the page as it stood when the button was pressed. Only
+    //    a payload without them (a bare page id, a hand-made POST) re-reads
+    //    the deal.
+    const fromPayload = dealFromPayload(payload, dealPageId);
+    const dealPage = fromPayload
+      ? fromPayload
+      : await ctx.step("fetch-deal-page", async () => {
+          const res = await sdk.fetch(`${NOTION_API}/pages/${dealPageId}`, {
+            connection: NOTION_CONNECTION,
+            headers: { "Notion-Version": NOTION_VERSION },
+          });
+          if (!res.ok) {
+            throw new Error(`Notion get deal ${dealPageId} failed (${res.status}): ${await res.text()}`);
+          }
+          return res.json();
+        });
+    console.log(`deal ${dealPageId} read from ${fromPayload ? "the payload" : "Notion"}`);
 
-    if ((dealPage as any)?.archived || (dealPage as any)?.in_trash) {
+    if ((dealPage as any)?.archived || (dealPage as any)?.is_archived || (dealPage as any)?.in_trash) {
       return { skipped: "deal-page-archived", dealPageId } satisfies Outcome;
     }
 
