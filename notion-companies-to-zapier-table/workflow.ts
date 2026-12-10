@@ -25,9 +25,9 @@ const RICH_TEXT_PROPS = [
   "Google Drive Folder ID",
   "Slack Channel ID",
   "Xero Contact ID",
-  "Linear Customer ID",
-  "Linear Team ID",
 ] as const;
+// "Linear Customer ID" and "Linear Team ID" were dropped 2026-12-10 when
+// Linear was retired; their Table columns are no longer written.
 
 // z.unknown() on purpose: a payload can arrive as a (double-encoded) string, so
 // nothing may be rejected before normalizeInput runs. The cast only satisfies
