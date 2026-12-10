@@ -19,7 +19,7 @@
     {
       "name": "catch-hook",
       "workflow_id": "019f878c-64ff-7332-92df-58e39f803836",
-      "current_version_id": "01a25916-1d73-7d48-9fd8-e470e3263470",
+      "current_version_id": "01a25f70-65d1-731e-9aa1-407e69ede3e6",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AW11SY4tM7eAkPQzytW3yg",
       "enabled": true,
       "trigger": {
@@ -28,15 +28,15 @@
         "webhook_url": "https://hooks.zapier.com/hooks/catch/20495893/nhoSna8Vs7pOWJ1X/"
       },
       "created_at": "2026-07-22T01:59:12.898Z",
-      "version_created_at": "2026-12-09T04:35:51.723Z",
+      "version_created_at": "2026-12-10T10:12:11.708Z",
       "description": "Webhooks by Zapier catch hook. Since 2026-12-10 only the Contacts Enrich button should post here (source.user_id set, so it always runs). The Contacts database automation's page-added and Linkedin-edited triggers are replaced by the two Notion trigger deployments below and should be turned off once those are live, or each event runs twice."
     },
     {
       "name": "poll-new",
-      "workflow_id": null,
-      "current_version_id": null,
-      "trigger_url": null,
-      "enabled": null,
+      "workflow_id": "01a25f70-74de-7de5-8e84-fe89f50ee828",
+      "current_version_id": "01a25f70-8967-7ef3-b8cf-b23fb2f79d5b",
+      "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AqZ0dBoA5WzdEBTwzro4pBs",
+      "enabled": true,
       "trigger": {
         "selected_api": "NotionCLIAPI@2.41.1",
         "action": "new_data_source_item",
@@ -48,7 +48,7 @@
       },
       "description": "Native Notion trigger: New Data Source Item on Contacts.",
       "deploy": {
-        "state": "pending-create",
+        "state": "published",
         "workflow_name": "enrich-contact-records · new contact",
         "description": "Native Notion trigger: New Data Source Item on Contacts. One of three deployments of enrich-contact-records (source of truth: github.com/work-flowers/zapier-sdk/tree/main/enrich-contact-records).",
         "enable_on_publish": true
@@ -56,10 +56,10 @@
     },
     {
       "name": "poll-linkedin-updated",
-      "workflow_id": null,
-      "current_version_id": null,
-      "trigger_url": null,
-      "enabled": null,
+      "workflow_id": "01a25f70-94e8-7801-ab88-bb1f998e2dd5",
+      "current_version_id": "01a25f70-a8b1-73ef-9cd4-85a5dff5dff1",
+      "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AqvOsRhs86r9--I4ZOAWSO8",
+      "enabled": true,
       "trigger": {
         "selected_api": "NotionCLIAPI@2.41.1",
         "action": "updated_data_source_item_properties",
@@ -74,7 +74,7 @@
       },
       "description": "Native Notion trigger: Updated Properties in Data Source Item on Contacts, watching Linkedin.",
       "deploy": {
-        "state": "pending-create",
+        "state": "published",
         "workflow_name": "enrich-contact-records · LinkedIn updated",
         "description": "Native Notion trigger: Updated Properties in Data Source Item on Contacts, watching Linkedin. One of three deployments of enrich-contact-records (source of truth: github.com/work-flowers/zapier-sdk/tree/main/enrich-contact-records).",
         "enable_on_publish": true
