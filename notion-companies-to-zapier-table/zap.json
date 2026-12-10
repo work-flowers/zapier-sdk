@@ -16,7 +16,7 @@
     {
       "name": "catch-hook",
       "workflow_id": "019f735e-b5fa-7bf1-be8b-82f35858b211",
-      "current_version_id": "01a25f44-31d4-702e-bf09-53c06aac6402",
+      "current_version_id": "01a25f73-afab-781c-b82e-562bb202ffb4",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AXhKjw5csbTysoZ2vuOC1g",
       "enabled": true,
       "trigger": {
@@ -30,13 +30,13 @@
         "params_note": "The static hook code PINS the catch URL above. It is live on Zapier and must stay declared here — republishing with empty params would have Zapier issue a NEW catch URL and silently orphan every caller of the old one."
       },
       "created_at": "2026-07-18T03:56:54.676Z",
-      "version_created_at": "2026-12-10T09:23:54.653Z",
+      "version_created_at": "2026-12-10T10:15:47.093Z",
       "description": "Webhooks by Zapier catch hook. Since 2026-12-10 kept for the company RESTORE forward from notion-page-deleted-to-zapier-tables (a restore fires no Notion trigger or automation). The Companies DB automation that used to post here can be turned off once the two Notion trigger deployments below are live: its payload leaves out the four external-ID properties (property-level permissions), so each of its runs costs a Notion read."
     },
     {
       "name": "poll-updated",
       "workflow_id": "01a25f44-3eb4-7d41-9712-eaa061a3a301",
-      "current_version_id": "01a25f44-5093-7fac-8ef8-e115f8fd2aa6",
+      "current_version_id": "01a25f73-d444-719e-b300-236d487570ee",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/Ah-EyVNVjXePc5xBHIPi0X8",
       "enabled": true,
       "trigger": {
@@ -67,7 +67,7 @@
     {
       "name": "poll-new",
       "workflow_id": "01a25f44-5b51-7b42-8edc-9a98819fe24f",
-      "current_version_id": "01a25f44-6b14-70b9-bdb7-5ea1882473b1",
+      "current_version_id": "01a25f73-ffb4-791f-b77e-004c17da4e89",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/Aqbw4KrfflPTiZwuMgMp-Fk",
       "enabled": true,
       "trigger": {
