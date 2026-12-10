@@ -20,8 +20,10 @@ Migration of the classic Zap **"Create Client Slack Channel from Notion"**.
 flowchart TD
     A["Notion Deals automation / button<br/>POSTs deal page to catch hook"] --> B{"Empty ping?"}
     B -- yes --> S1(["Skip — log only"])
-    B -- no --> C["Re-fetch deal page<br/>(never trust the snapshot)"]
-    C --> D{"Company relation set?"}
+    B -- no --> C{"Payload carries the deal page<br/>(Deal Name, Company, Owner)?"}
+    C -- yes --> D{"Company relation set?"}
+    C -- "no (bare id)" --> C2["Fetch deal page (1 task)"]
+    C2 --> D
     D -- no --> S2(["Skip"])
     D -- yes --> E["Fetch company page"]
     E --> F{"Slack Channel ID<br/>already set?"}
@@ -35,6 +37,32 @@ flowchart TD
     K -- yes --> L["[Table] Internal User IDs:<br/>Notion user id → Slack user id<br/>(miss THROWS: config gap)"]
     L --> M["Slack: invite owner to channel"]
 ```
+
+## Expected cost
+
+About 5 runs a month (11 live runs from 2026-10-13 to 2026-12-08, all from
+the Deals automation, which fires when a deal's Company is set). Tasks per run:
+
+| Path | Tasks |
+| --- | --- |
+| Empty ping, deal has no company, archived deal | 0 |
+| Company already has a channel | 1 (company read) |
+| Channel created, owner is Dennis | 4 (company read, AI, create channel, write-back) |
+| Channel created, owner invited | 5 (+ invite; the Table lookup is free) |
+| Payload is a bare page id (button, replay) | +1 (deal read) |
+
+**Since 2026-12-10 the deal is read from the payload, not re-fetched.** The
+Deals automation sends the whole page in `data`, and none of the three
+properties used (`Deal Name`, `Company`, `Owner`) has property-level
+permissions, so they always arrive. `dealFromPayload` falls back to the paid
+read when any of them is missing, the page id doesn't match, or the `Company`
+relation is truncated (`has_more`). The snapshot is seconds old; the guard
+that decides whether to create a channel, the company's `Slack Channel ID`,
+is still read live from the company page (that field *is* permission-restricted,
+so the automation's `Slack Channel` rollup can't be trusted for it). The same
+automation (two webhook actions) also feeds
+[`deal-to-client-drive-folder`](../deal-to-client-drive-folder/), so it stays
+on either way; that is why this Zap was not moved to a native Notion trigger.
 
 ## What changed vs the classic Zap
 
@@ -69,6 +97,11 @@ Verified cases (offline `run-action` harness, 2026-08-10):
 | Metropolitan YMCA Singapore | `deal-ymca` | ✅ |
 
 ## Testing
+
+`dealFromPayload` was checked on 2026-12-10 against the payloads of all nine
+live automation runs since 2026-10-13: each parsed to the same deal name,
+company and owner a page read gives, and a bare `{data:{id}}` falls back to
+the read.
 
 `run-durable` on 2026-08-10 (guard path, no side effects): deal
 `9ca1f339-617f-4e08-946b-7bb00a475fa9` (Tannin Road) → fetched deal + company,

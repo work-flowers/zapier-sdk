@@ -31,12 +31,15 @@ const DRIVE_CONNECTION = "gdrive";
 const TABLE_ID = "01JM8PH8YM93A482M8BFZ6WKW6";
 const TABLE_KEY_FIELD = "Notion Page ID";
 const TABLE_NAME_FIELD = "Company Name";
+/** Written only by the mirror; read here to spot a stale trigger item. */
+const TABLE_LAST_EDITED_FIELD = "Notion Last Edited";
 
 // Notion Companies properties this workflow reads.
 const NAME_PROP = "Company Name";
 const XERO_ID_PROP = "Xero Contact ID";
 const HARVEST_ID_PROP = "Harvest Client ID";
 const DRIVE_FOLDER_PROP = "Google Drive Folder ID";
+const COMPANY_PROPS = [NAME_PROP, XERO_ID_PROP, HARVEST_ID_PROP, DRIVE_FOLDER_PROP] as const;
 
 // z.unknown() on purpose: a payload can arrive as a (double-encoded) string, so
 // nothing may be rejected before normalizeInput runs. The cast only satisfies
@@ -153,6 +156,63 @@ async function fetchCompany(pageId: string): Promise<Company> {
   };
 }
 
+/**
+ * The Company carried by the native Notion trigger item (Updated Data Source
+ * Item), or the reason it can't be used. Free: no Notion read. The item's
+ * `properties` are flattened to plain values, so text comes as strings, and it
+ * includes properties with property-level permissions (the external-id fields),
+ * because the trigger reads through the Zapier integration. Anything short of
+ * that (a hand-off, a bare page id, a hand-run, a property missing or in an
+ * unexpected shape) falls back to reading the page, so a changed item shape can
+ * never blank an id and silently skip a system.
+ */
+function companyFromTriggerItem(
+  raw: unknown,
+  pageId: string,
+): { company?: Company; lastEdited?: string; reason?: string } {
+  const item = raw && typeof raw === "object" ? (raw as any) : undefined;
+  if (!item || item.object !== "page") return { reason: "not-a-trigger-item" };
+  if (dashUuid(String(item.id ?? "")) !== pageId) return { reason: "page-id-mismatch" };
+  if (!item.last_edited_time) return { reason: "no-last-edited-time" };
+  const props = item.properties;
+  if (!props || typeof props !== "object") return { reason: "no-properties" };
+  const missing = COMPANY_PROPS.filter((k) => !(k in props));
+  if (missing.length) return { reason: `missing-properties: ${missing.join(", ")}` };
+  const bad = COMPANY_PROPS.filter((k) => props[k] !== null && typeof props[k] !== "string");
+  if (bad.length) return { reason: `unexpected-shape: ${bad.join(", ")}` };
+  const str = (k: string) => String(props[k] ?? "").trim();
+  return {
+    company: {
+      pageId,
+      name: str(NAME_PROP),
+      xeroContactId: str(XERO_ID_PROP),
+      harvestClientId: str(HARVEST_ID_PROP),
+      driveFolderId: str(DRIVE_FOLDER_PROP),
+    },
+    lastEdited: String(item.last_edited_time),
+  };
+}
+
+type TableRow = { id: string; name: string; lastEdited: string };
+
+/** The company's [Table] Company IDs row (lowest record id wins), or null. Free. */
+async function findTableRow(pageId: string): Promise<TableRow | null> {
+  const found = await sdk.listTableRecords({
+    table: TABLE_ID,
+    keyMode: "names",
+    filters: [{ fieldKey: TABLE_KEY_FIELD, operator: "exact", value: pageId }],
+    pageSize: 100,
+  });
+  const records = (found.data ?? []).slice().sort((a: any, b: any) => (a.id < b.id ? -1 : 1));
+  if (!records.length) return null;
+  const r: any = records[0];
+  return {
+    id: String(r.id),
+    name: String(r.data?.[TABLE_NAME_FIELD] ?? ""),
+    lastEdited: String(r.data?.[TABLE_LAST_EDITED_FIELD] ?? ""),
+  };
+}
+
 // --- Workflow ----------------------------------------------------------------
 const workflow = defineDurable({
   name: "notion-company-renamed-to-xero-harvest-drive",
@@ -172,19 +232,40 @@ const workflow = defineDurable({
       throw new Error(`Not a Notion page id: ${JSON.stringify(pageId).slice(0, 120)}`);
     }
 
-    // 1. Read the page's CURRENT state rather than trusting the trigger payload:
-    //    the hand-off can lag, two renames can arrive out of order, and every
-    //    downstream write is a rename — so the latest name always wins.
-    const company = await ctx.step("fetch-notion-company", () => fetchCompany(pageId));
+    // 1. The company's [Table] Company IDs row (free). Its "Notion Last Edited"
+    //    is kept by the mirror Zap, so it also says whether a newer edit exists.
+    const row = await ctx.step("read-company-ids-table", () => findTableRow(pageId));
+
+    // 2. Take the Company from the native trigger item (free). Read the page
+    //    from Notion (1 task) only when the item can't be used, or when the
+    //    mirror has already seen a later edit than this item: every downstream
+    //    write is a rename, so a stale item must never overwrite a newer name.
+    const fromTrigger = companyFromTriggerItem(payload, pageId);
+    let company: Company;
+    let source: string;
+    if (fromTrigger.company && row && row.lastEdited && fromTrigger.lastEdited! < row.lastEdited) {
+      console.log(
+        `trigger item (${fromTrigger.lastEdited}) is older than the mirror's (${row.lastEdited}); reading the page from Notion`,
+      );
+      company = await ctx.step("fetch-notion-company-stale", () => fetchCompany(pageId));
+      source = "notion (stale trigger item)";
+    } else if (fromTrigger.company) {
+      company = fromTrigger.company;
+      source = "trigger";
+    } else {
+      console.log(`trigger item not usable (${fromTrigger.reason}); reading the page from Notion`);
+      company = await ctx.step("fetch-notion-company", () => fetchCompany(pageId));
+      source = `notion (${fromTrigger.reason})`;
+    }
 
     if (!company.name) {
       // A blank title is a real Notion state (a freshly created row). Renaming a
       // Xero contact, Harvest client or Drive folder to "" would be destructive.
       console.log(`company ${pageId} has no name — nothing safe to propagate`);
-      return { skipped: "company-has-no-name", pageId };
+      return { skipped: "company-has-no-name", pageId, source };
     }
 
-    // 2. Fan out. The classic Zap ran these as four independent paths, so one
+    // 3. Fan out. The classic Zap ran these as four independent paths, so one
     //    failing never blocked the others; `allSettled` keeps that property
     //    while still failing the run loudly at the end.
     const targets: string[] = [];
@@ -194,23 +275,14 @@ const workflow = defineDurable({
     targets.push("table");
     jobs.push(
       ctx.step("rename-in-company-ids-table", async () => {
-        const found = await sdk.listTableRecords({
-          table: TABLE_ID,
-          keyMode: "names",
-          filters: [{ fieldKey: TABLE_KEY_FIELD, operator: "exact", value: company.pageId }],
-          pageSize: 100,
-        });
-        const records = (found.data ?? []).slice().sort((a: any, b: any) => (a.id < b.id ? -1 : 1));
-        if (!records.length) return { skipped: "no-table-row" };
-        if (String(records[0].data?.[TABLE_NAME_FIELD] ?? "") === company.name) {
-          return { skipped: "already-current" };
-        }
+        if (!row) return { skipped: "no-table-row" };
+        if (row.name === company.name) return { skipped: "already-current" };
         await sdk.updateTableRecords({
           table: TABLE_ID,
           keyMode: "names",
-          records: [{ id: records[0].id, data: { [TABLE_NAME_FIELD]: company.name } }],
+          records: [{ id: row.id, data: { [TABLE_NAME_FIELD]: company.name } }],
         });
-        return { updated: records[0].id };
+        return { updated: row.id };
       }),
     );
 
@@ -290,7 +362,7 @@ const workflow = defineDurable({
       .filter((t): t is string => t !== null);
 
     console.log(
-      `company "${company.name}" (${pageId}) renamed in: ${renamed.join(", ") || "nothing"}` +
+      `company "${company.name}" (${pageId}, from ${source}) renamed in: ${renamed.join(", ") || "nothing"}` +
         (failures.length ? ` — failed: ${failures.map((f) => f.target).join(", ")}` : ""),
     );
 
@@ -303,7 +375,7 @@ const workflow = defineDurable({
       );
     }
 
-    return { pageId, company: company.name, renamed };
+    return { pageId, company: company.name, source, renamed };
   },
 });
 

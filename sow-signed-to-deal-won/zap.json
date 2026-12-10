@@ -6,13 +6,16 @@
   "enabled": true,
   "is_private": false,
   "trigger": {
-    "selected_api": "WebHookCLIAPI@1.2.2",
-    "action": "hook_v2",
-    "authentication_id": null,
-    "params": {},
-    "status": "active",
-    "webhook_url": "https://hooks.zapier.com/hooks/catch/20495893/8DfHFErXShjCLRNn/",
-    "trigger_note": "Catch hook. The Notion Agreement Pipeline DB automation (Status -> Signed) posts here (TKT-1092 step 1, set up in the Notion UI). The SOWs DB automation posted here until the SOWs database was retired on 2026-12-04. `trigger_url` is Zapier-internal."
+    "selected_api": "NotionCLIAPI@2.41.1",
+    "action": "updated_data_source_item_properties",
+    "authentication_id": "02b73654-15c8-85c3-b16a-07304d2beb17",
+    "params": {
+      "datasource": "42491b07-11ac-8198-b685-000bf23f6e17",
+      "watched_properties": [
+        "ND%5Di"
+      ]
+    },
+    "trigger_note": "Native Notion polling trigger (Updated Properties in Data Source Item) on Agreement Pipeline, work.flowers connection; the trigger itself is free. watched_properties is the property id of Status (ND%5Di), read from get_trigger_field_choices on 2026-12-10, so only a Status change fires a run. The item's flattened properties (Status and Counterparty type as option names, Deals as page ids) carry the whole gate, so a skip costs 0 tasks. Replaced the catch hook https://hooks.zapier.com/hooks/catch/20495893/8DfHFErXShjCLRNn/ (fed by an Agreement Pipeline DB automation, Status -> Signed) on 2026-12-10; that URL stops working on publish, so turn the automation off."
   },
   "connections": {
     "notion_wf": "02b73654-15c8-85c3-b16a-07304d2beb17"
@@ -20,7 +23,7 @@
   "notion": {
     "deals_data_source": "21a91b07-11ac-808d-9657-000b1390d20b",
     "api_version": "2026-12-01",
-    "note": "The page is re-read with sdk.fetch (webhook is a ping); it must be in Agreement Pipeline (relation Deals) with Status Signed and Counterparty type Client. The Deal write uses the Notion update_database_item action. Deal lifecycle: esignatures-status-to-notion sets In signing when the agreement is sent, this workflow sets Closed Won when it is signed.",
+    "note": "The gate (parent data source, Status Signed, Counterparty type Client, Deals relation) is read from the native trigger item at no cost; the page is read with sdk.fetch only when the item lacks those properties (e.g. a manual run with just a page id). The Deal write uses the Notion update_database_item action. Deal lifecycle: esignatures-status-to-notion sets In signing when the agreement is sent, this workflow sets Closed Won when it is signed.",
     "agreement_pipeline_data_source": "42491b07-11ac-8198-b685-000bf23f6e17",
     "retired_sows_data_source": "07e4d8c1-24f2-44a8-ae9b-24628ee4a21b (removed from the rules 2026-12-04, TKT-1092)"
   },
@@ -35,8 +38,8 @@
   "cutover": {
     "notion_sows_automation_repointed": "RETIRED 2026-12-04 with the SOWs database. Previously DONE — confirmed 2026-11-02: the Notion SOWs automation (32891b07-11ac-80a2-82c6-004def8c7cb8) posted the Sakana AI SOW to this webhook_url and DEAL-85 closed; its last run (CarTimes SOW-22) was 2026-12-04 05:07Z.",
     "classic_zap_disabled": "PENDING — turn the classic Zap off in the Zapier UI once repointed. Not machine-verifiable.",
-    "status": "durable live; Agreement Pipeline is the only source since TKT-1092; pipeline automation and classic Zap shutdown unconfirmed",
-    "notion_pipeline_automation": "PENDING — create the Agreement Pipeline automation (Status -> Signed, webhook to webhook_url) in the Notion UI. As of 2026-12-04 no pipeline automation had posted here."
+    "status": "durable live on a native Notion trigger (Agreement Pipeline, Status) since 2026-12-10; classic Zap shutdown unconfirmed",
+    "notion_pipeline_automation": "RETIRED 2026-12-10: the Zap moved to a native Notion trigger. Turn off the Agreement Pipeline DB automation 42d91b07-11ac-8168-94e1-004de6150306 (Status -> Signed, webhook to the old catch URL 8DfHFErXShjCLRNn; it last posted 2026-12-10 02:30Z) once the new version is live."
   },
-  "description": "Notion SOWs / Agreement Pipeline automation (agreement signed) -> re-read the page and set its related Deal's Status to Closed Won. Pipeline rows also need Counterparty type Client. Skips cleanly on empty pings, archived pages, other data sources, unsigned or non-client pipeline rows, and rows with no Deal relation."
+  "description": "Native Notion trigger (Agreement Pipeline, Status changed) -> when the row is Signed, Counterparty type Client and has a Deal, set that Deal's Status to Closed Won. The gate is read from the trigger item (0 tasks to skip); the page is read only when the item lacks the properties. Skips cleanly on empty pings, archived pages, other data sources, unsigned or non-client rows, and rows with no Deal relation."
 }
