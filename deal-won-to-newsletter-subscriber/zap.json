@@ -79,7 +79,7 @@
     {
       "name": "poll-status",
       "workflow_id": "01a25f71-5b7e-71f2-b327-1fddf8045707",
-      "current_version_id": "01a25f71-6952-719e-aa2f-85f1a3ec15bc",
+      "current_version_id": "01a25f90-b5a3-7fb1-9d89-df59a4baaec4",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AuOGvwVS2fGOQBVUUjBzzK8",
       "enabled": true,
       "trigger": {
