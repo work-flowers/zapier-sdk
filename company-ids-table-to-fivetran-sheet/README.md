@@ -23,25 +23,29 @@ flowchart TD
     A["Schedule: Sundays 00:00 SGT"] --> B["Read ALL of [Table] Company IDs<br/>(Notion Page ID set) — free, paginated"]
     B --> C{"Any rows?"}
     C -- no --> E1(["Throw — refuse to blank the tab"])
-    C -- yes --> D["Sheets values:clear<br/>'Company IDs'!A2:L"]
-    D --> F["Sheets values:append at A1<br/>all rows, columns A-L"]
-    F --> G{"updatedRows == rows read?"}
+    C -- yes --> D["Sheets values:clear<br/>'Company IDs'!A1:L"]
+    D --> F["Sheets values:append at A1<br/>header + all rows, columns A-J"]
+    F --> G{"updatedRows == rows read + 1?"}
     G -- no --> E2(["Throw — tab is incomplete"])
     G -- yes --> H(["Done"])
 ```
 
 Columns, in header order, are declared as `COLUMNS` in
-[`workflow.ts`](workflow.ts): `tables_record_id` (the Table's own record id,
-Fivetran's key), then Harvest Client ID, Google Drive Folder ID, Company Name,
-Slack Channel ID, Linear Customer ID, Domain, Slack Channel Is Archived, Notion
-Company ID, Linear Team ID, Notion Page ID, Xero Contact ID.
+[`workflow.ts`](workflow.ts): `tables_record_id` (the Table's own record id),
+then Harvest Client ID, Google Drive Folder ID, Company Name, Slack Channel ID,
+Domain, Slack Channel Is Archived, Notion Company ID, Notion Page ID, Xero
+Contact ID. **The workflow writes the header row from that list on every run**
+(since 2026-12-10), so the tab's layout lives in code: change `COLUMNS` and the
+next run reshapes the tab. Linear Customer ID and Linear Team ID were dropped on
+2026-12-10 when Linear was retired; their old `google_sheets.company_ids`
+columns in BigQuery stay but stop being filled (nothing in BigQuery read them).
 
 ## What changed vs the classic Zap
 
 - **The delete range is no longer wrong.** The classic Zap computed
   `2-(N+1)` where `N` was the count of the *new* data, then appended. When the
   Table shrank, orphan rows survived below the new data; when it grew, it
-  deleted rows it was about to rewrite. The durable clears `A2:L` outright, so
+  deleted rows it was about to rewrite. The durable clears the tab outright, so
   the tab always matches the Table exactly.
 - **The sheet can grow.** `values:append` extends the grid when the Table has
   outgrown it. The classic row-add path did not, and a plain `values.update`
@@ -60,8 +64,12 @@ Company ID, Linear Team ID, Notion Page ID, Xero Contact ID.
 - **The tab title is a contract.** The Sheets values API only accepts A1
   notation, so the workflow addresses the tab by name (`Company IDs`), not gid.
   Renaming it breaks this workflow — and Fivetran's own configuration.
-- **Column order is a contract.** Fivetran keys on column A. If the tab's header
-  row changes, update `COLUMNS` in `workflow.ts` in the same change.
+- **The header row is code-owned.** Fivetran reads the `companyIds` named range
+  (columns A:L) and maps columns by header name, so renaming a header creates a
+  new warehouse column. The clear reaches column L (`CLEAR_THROUGH_COLUMN`), the
+  named range's width, so a column dropped from `COLUMNS` is wiped rather than
+  left stale. Don't push it past the tab's grid (18 columns): Sheets rejects a
+  range outside the grid.
 - Sheets calls go through `GoogleSheetsV2CLIAPI` write `_zap_raw_request`
   (API Request (Beta)) rather than `sdk.fetch`, so they keep the connection's
   auth and Zapier's audit trail — see the raw-request note in `CLAUDE.md`.

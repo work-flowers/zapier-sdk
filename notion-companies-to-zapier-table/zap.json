@@ -51,12 +51,10 @@
             "Uo%3AD",
             "P%7D%3AU",
             "aXqC",
-            "Zq%5Bd",
-            "%5D%7B%3AJ",
-            "hdiH"
+            "Zq%5Bd"
           ]
         },
-        "trigger_note": "Polling trigger on the work.flowers Notion connection; the trigger itself is free. watched_properties are the property ids of Company Name (title), Website (myXl), Harvest Client ID (Uo%3AD), Google Drive Folder ID (P%7D%3AU), Slack Channel ID (aXqC), Xero Contact ID (Zq%5Bd), Linear Customer ID (%5D%7B%3AJ) and Linear Team ID (hdiH), read from get_trigger_field_choices on 2026-12-10. The item's flattened properties include the four permission-restricted ID fields (verified on notion-company-renamed-to-xero-harvest-drive's run of 2026-12-10 09:12Z) but not the `ID` unique id."
+        "trigger_note": "Polling trigger on the work.flowers Notion connection; the trigger itself is free. watched_properties are the property ids of Company Name (title), Website (myXl), Harvest Client ID (Uo%3AD), Google Drive Folder ID (P%7D%3AU), Slack Channel ID (aXqC), and Xero Contact ID (Zq%5Bd), read from get_trigger_field_choices on 2026-12-10. Linear Customer ID (%5D%7B%3AJ) and Linear Team ID (hdiH) were dropped from the watch list on 2026-12-10 when Linear was retired. The item's flattened properties include the four permission-restricted ID fields (verified on notion-company-renamed-to-xero-harvest-drive's run of 2026-12-10 09:12Z) but not the `ID` unique id."
       },
       "description": "Native Notion trigger: Updated Properties in Data Source Item on Companies, watching only the mirrored properties.",
       "deploy": {

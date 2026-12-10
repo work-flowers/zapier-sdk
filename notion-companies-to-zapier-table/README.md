@@ -33,7 +33,7 @@ The run output reports `source` (`trigger`, `webhook` or `notion (<reason>)`) an
 
 An **empty ping of the catch URL skips cleanly** (`{skipped: "empty-payload"}`) instead of throwing — added 2026-08-14 (version `019fffbb`) after editing the Notion automation produced a `{"querystring":{}}` test ping that failed a run with an error alert (run `019fffb5-6e2a`, the exact alert-fatigue failure the repo's *skip, never throw* rule exists to prevent). A payload with content but no page id still throws loudly.
 
-Mirrored columns: Company Name, Notion Company ID, Domain (from Website), and the external-ID fields (Harvest Client ID, Google Drive Folder ID, Slack Channel ID, Xero Contact ID, Linear Customer ID, Linear Team ID). "Slack Channel Is Archived" is deliberately not managed here.
+Mirrored columns: Company Name, Notion Company ID, Domain (from Website), and the external-ID fields (Harvest Client ID, Google Drive Folder ID, Slack Channel ID, Xero Contact ID). "Slack Channel Is Archived" is deliberately not managed here. Linear Customer ID and Linear Team ID were dropped on 2026-12-10 when Linear was retired: they are no longer watched or written.
 
 ## Workflow
 

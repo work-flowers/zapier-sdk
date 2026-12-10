@@ -21,25 +21,32 @@ const KEY_FIELD = "Notion Page ID";
 const SPREADSHEET_ID = "1PzAG_XWwwmxFKo2LW9S8sJAnp8QVGndsnVhrSL8iQbo";
 const SHEET_TITLE = "Company IDs";
 
-/** Column order of the tab's header row, A -> L. Table field name per column;
+/** Column order of the tab, A -> J. The workflow writes the header row from
+ *  `header` on every run, so this list IS the tab's layout: add or remove a
+ *  column here and the next run reshapes the tab. Table field name per column;
  *  `null` is the Table's own record id, which the sheet calls
- *  "tables_record_id" and Fivetran uses as the primary key. */
+ *  "tables_record_id". Fivetran maps columns by header name, so reordering is
+ *  harmless; a renamed header is a new warehouse column. The two Linear
+ *  columns were dropped 2026-12-10 when Linear was retired. */
 const COLUMNS: Array<{ header: string; field: string | null }> = [
   { header: "tables_record_id", field: null },
   { header: "Harvest Client ID", field: "Harvest Client ID" },
   { header: "Google Drive Folder ID", field: "Google Drive Folder ID" },
   { header: "Company Name", field: "Company Name" },
   { header: "Slack Channel ID", field: "Slack Channel ID" },
-  { header: "Linear Customer ID", field: "Linear Customer ID" },
   { header: "Domain", field: "Domain" },
   { header: "Slack Channel Is Archived", field: "Slack Channel Is Archived" },
   { header: "Notion Company ID", field: "Notion Company ID" },
-  { header: "Linear Team ID", field: "Linear Team ID" },
   { header: "Notion Page ID", field: "Notion Page ID" },
   { header: "Xero Contact ID", field: "Xero Contact ID" },
 ];
 
-const LAST_COLUMN = "L"; // COLUMNS.length -> A..L
+/** How far right the clear reaches: the width of the `companyIds` named range
+ *  (columns A:L) that Fivetran reads. Wider than COLUMNS on purpose, so a
+ *  column dropped from COLUMNS is wiped from the range rather than left stale
+ *  beside the new layout. Don't go past the tab's grid (18 columns, A..R on
+ *  2026-12-10): a clear outside the grid is rejected. */
+const CLEAR_THROUGH_COLUMN = "L";
 
 // z.unknown() on purpose: this scheduled run ignores its input, so nothing
 // should be rejected at the door. The cast only satisfies
@@ -166,25 +173,29 @@ const workflow = defineDurable({
         );
       }
 
-      // 2. Clear the existing data rows, keeping the header. `values:clear`
-      //    empties the cells but leaves the rows, so nothing below shifts.
-      await sheetsRequest("POST", `values/${range(`A2:${LAST_COLUMN}`)}:clear`, {});
+      // 2. Clear the whole tab, header included. The header is rewritten from
+      //    COLUMNS below, so the tab's layout always matches this file.
+      //    `values:clear` empties the cells but leaves the rows, so nothing
+      //    shifts.
+      await sheetsRequest("POST", `values/${range(`A1:${CLEAR_THROUGH_COLUMN}`)}:clear`, {});
 
-      // 3. Append every row back. `:append` anchors after the last populated
-      //    row — the header, post-clear — and grows the grid if the Table
-      //    outgrew it, which a plain `values.update` would reject.
+      // 3. Write the header and every row back. `:append` on an empty tab
+      //    starts at A1, and grows the grid if the Table outgrew it, which a
+      //    plain `values.update` would reject.
       //    `valueInputOption` must go through `querystring`, not in the URL:
       //    `_zap_raw_request` strips URL query params before forwarding.
+      const values = [COLUMNS.map((c) => c.header), ...rows];
       const res = await sheetsRequest(
         "POST",
         `values/${range("A1")}:append`,
-        { values: rows },
+        { values },
         { valueInputOption: "RAW" },
       );
       const updatedRows = Number(res?.updates?.updatedRows ?? 0);
-      if (updatedRows !== rows.length) {
+      if (updatedRows !== values.length) {
         throw new Error(
-          `Wrote ${updatedRows} row(s) to the Fivetran sheet but had ${rows.length} to write — ` +
+          `Wrote ${updatedRows} row(s) to the Fivetran sheet but had ${values.length} to write ` +
+            `(header + ${rows.length} companies) — ` +
             `the tab is now incomplete and needs a manual re-run.`,
         );
       }
