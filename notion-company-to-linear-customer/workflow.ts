@@ -13,6 +13,13 @@ const NOTION_VERSION = "2026-12-01";
 const LINEAR_APP_KEY = "LinearCLIAPI";
 const LINEAR_CONNECTION = "linear_wf";
 
+// [Table] Company IDs, mirrored from Notion Companies by
+// notion-companies-to-zapier-table and keyed on the dashed page id. Read
+// only for the COM-n id, which the trigger item leaves out. Table reads are free.
+const COMPANY_IDS_TABLE = "01JM8PH8YM93A482M8BFZ6WKW6";
+const TABLE_KEY_FIELD = "Notion Page ID";
+const TABLE_UID_FIELD = "Notion Company ID";
+
 // --- Notion property names ----------------------------------------------------
 const COMPANY_TITLE_PROP = "Company Name";
 const COMPANY_WEBSITE_PROP = "Website";
@@ -160,6 +167,80 @@ export function isExternalIdAlreadyExistsError(err: unknown): boolean {
   );
 }
 
+// --- Company snapshot ---------------------------------------------------------
+
+type CompanySnapshot = {
+  archived: boolean;
+  companyName: string;
+  website: string;
+  dealIds: string[];
+  existingCustomerId: string;
+  companyUid: string; // COM-n, "" when not known yet
+};
+
+/** From a Notion page object (the REST API response). */
+function snapshotFromPage(page: any): CompanySnapshot {
+  const props = page?.properties ?? {};
+  const uid = props[COMPANY_UID_PROP]?.unique_id;
+  return {
+    archived: Boolean(page?.archived || page?.in_trash),
+    companyName: plainText(props[COMPANY_TITLE_PROP]?.title),
+    website: firstString(props[COMPANY_WEBSITE_PROP]?.url).trim(),
+    dealIds: relationIds(props[COMPANY_DEALS_PROP]),
+    existingCustomerId: plainText(props[COMPANY_LINEAR_ID_PROP]?.rich_text),
+    companyUid:
+      uid?.number != null ? `${firstString(uid.prefix) ? `${uid.prefix}-` : ""}${uid.number}` : "",
+  };
+}
+
+const TRIGGER_STRING_PROPS = [COMPANY_TITLE_PROP, COMPANY_WEBSITE_PROP, COMPANY_LINEAR_ID_PROP] as const;
+
+/**
+ * From a native Notion trigger item (Updated Data Source Item Properties). Its
+ * `properties` are flattened to plain values: title, url and text come as
+ * strings (or null), a relation as an array of page-id strings. It includes
+ * properties with property-level permissions, but never the `ID` unique id, so
+ * companyUid is always "" here. Any missing property or unexpected shape is a
+ * reason to read the page instead, never a value to guess.
+ */
+export function snapshotFromTriggerItem(
+  raw: unknown,
+  pageId: string,
+): { snap?: CompanySnapshot; reason?: string } {
+  const item = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as any) : undefined;
+  if (!item || item.object !== "page") return { reason: "not-a-trigger-item" };
+  if (dashUuid(firstString(item.id)) !== pageId) return { reason: "page-id-mismatch" };
+  const props = item.properties;
+  if (!props || typeof props !== "object") return { reason: "no-properties" };
+  const wanted: string[] = [...TRIGGER_STRING_PROPS, COMPANY_DEALS_PROP];
+  const missing = wanted.filter((k) => !(k in props));
+  if (missing.length) return { reason: `missing-properties: ${missing.join(", ")}` };
+  const bad: string[] = TRIGGER_STRING_PROPS.filter(
+    (k) => props[k] !== null && typeof props[k] !== "string",
+  );
+  const deals = props[COMPANY_DEALS_PROP];
+  if (deals !== null && !(Array.isArray(deals) && deals.every((d: unknown) => typeof d === "string"))) {
+    bad.push(COMPANY_DEALS_PROP);
+  }
+  if (bad.length) return { reason: `unexpected-shape: ${bad.join(", ")}` };
+  const str = (k: string) => firstString(props[k]).trim();
+  return {
+    snap: {
+      archived: Boolean(item.archived || item.is_archived || item.in_trash),
+      companyName: str(COMPANY_TITLE_PROP),
+      website: str(COMPANY_WEBSITE_PROP),
+      dealIds: ((deals ?? []) as string[]).filter((d) => d.trim()).map(dashUuid),
+      existingCustomerId: str(COMPANY_LINEAR_ID_PROP),
+      companyUid: "",
+    },
+  };
+}
+
+/** True when the gates below would let this company through to createCustomer. */
+function wouldCreate(s: CompanySnapshot): boolean {
+  return s.dealIds.length > 0 && !s.existingCustomerId && Boolean(s.companyName);
+}
+
 // --- Workflow -----------------------------------------------------------------
 
 const workflow = defineDurable<Input, unknown>(
@@ -168,30 +249,62 @@ const workflow = defineDurable<Input, unknown>(
     const payload = normalizeInput(InputSchema.parse(rawInput));
     const companyPageId = extractPageId(payload);
 
-    // 1. Never trust the trigger snapshot — re-read the company page.
-    const companyPage = await ctx.step("fetch-company-page", async () => {
-      const res = await sdk.fetch(`${NOTION_API}/pages/${companyPageId}`, {
-        connection: NOTION_CONNECTION,
-        headers: { "Notion-Version": NOTION_VERSION },
-      });
-      if (!res.ok) {
-        throw new Error(`Notion get company ${companyPageId} failed (${res.status}): ${await res.text()}`);
-      }
-      return res.json();
-    });
+    // 1. Read the company from the trigger item (free). The native trigger's
+    //    item carries the page with flattened properties, but never the `ID`
+    //    unique id. Anything else (a hand replay with a bare id, an item that
+    //    lacks a property we read) falls back to reading the page (1 task).
+    let snap: CompanySnapshot | undefined;
+    const fromItem = snapshotFromTriggerItem(payload, companyPageId);
+    if (fromItem.snap) {
+      snap = fromItem.snap;
+    } else {
+      console.log(`trigger item not used (${fromItem.reason}); reading the page from Notion`);
+    }
 
-    if ((companyPage as any)?.archived || (companyPage as any)?.in_trash) {
+    // 1b. Only a run that would create a customer needs the COM-n id. The
+    //     [Table] Company IDs mirror holds it (free); a company too new for the
+    //     mirror falls back to a Notion read.
+    if (snap && !snap.archived && wouldCreate(snap)) {
+      const tableUid = await ctx.step("find-company-uid-in-table", async () => {
+        const res = await sdk.listTableRecords({
+          table: COMPANY_IDS_TABLE,
+          keyMode: "names",
+          filters: [{ fieldKey: TABLE_KEY_FIELD, operator: "exact", value: companyPageId }],
+          pageSize: 10,
+        });
+        for (const row of (res as any)?.data ?? []) {
+          const v = firstString(row?.data?.[TABLE_UID_FIELD]).trim();
+          if (/^COM-\d+$/.test(v)) return v;
+        }
+        return "";
+      });
+      if (tableUid) {
+        snap = { ...snap, companyUid: tableUid };
+      } else {
+        console.log("COM-n id not in [Table] Company IDs; reading the page from Notion");
+        snap = undefined;
+      }
+    }
+
+    if (!snap) {
+      const companyPage = await ctx.step("fetch-company-page", async () => {
+        const res = await sdk.fetch(`${NOTION_API}/pages/${companyPageId}`, {
+          connection: NOTION_CONNECTION,
+          headers: { "Notion-Version": NOTION_VERSION },
+        });
+        if (!res.ok) {
+          throw new Error(`Notion get company ${companyPageId} failed (${res.status}): ${await res.text()}`);
+        }
+        return res.json();
+      });
+      snap = snapshotFromPage(companyPage);
+    }
+
+    if (snap.archived) {
       return { skipped: "company-page-archived", companyPageId } satisfies Outcome;
     }
 
-    const props = (companyPage as any)?.properties ?? {};
-    const companyName = plainText(props[COMPANY_TITLE_PROP]?.title);
-    const website = firstString(props[COMPANY_WEBSITE_PROP]?.url).trim();
-    const dealIds = relationIds(props[COMPANY_DEALS_PROP]);
-    const existingCustomerId = plainText(props[COMPANY_LINEAR_ID_PROP]?.rich_text);
-    const uid = props[COMPANY_UID_PROP]?.unique_id;
-    const companyUid =
-      uid?.number != null ? `${firstString(uid.prefix) ? `${uid.prefix}-` : ""}${uid.number}` : "";
+    const { companyName, website, dealIds, existingCustomerId, companyUid } = snap;
 
     // 2. Same gates as the classic Zap: a company only becomes a Linear
     //    customer once a deal is linked, and only once.
