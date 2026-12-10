@@ -1,5 +1,7 @@
 # notion-company-to-linear-customer
 
+> **Retired 2026-12-10, disabled on Zapier.** work.flowers no longer uses Linear. The code is kept for reference only.
+
 Notion Companies polling trigger (Deals relation changed) → create the company
 as a **Linear customer** (bare domain + `COM-n` external id) and write the
 customer id back to the Company.

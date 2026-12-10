@@ -1,5 +1,7 @@
 # linear-customer-to-notion-company
 
+> **Retired 2026-12-10, disabled on Zapier.** work.flowers no longer uses Linear. The code is kept for reference only.
+
 Linear instant trigger (**new customer**) → find or create the matching Notion
 **Companies** record by domain, and write the Linear customer id onto that page.
 [`notion-companies-to-zapier-table`](../notion-companies-to-zapier-table/) then

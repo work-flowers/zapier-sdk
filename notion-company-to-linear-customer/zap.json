@@ -3,7 +3,8 @@
   "workflow_id": "019feb0a-aa26-7322-9cb9-d744919fc0d7",
   "current_version_id": "01a25919-b803-7e50-9664-1568ae25aa44",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AQ9llVPqyiWw9fOMMpysFQ",
-  "enabled": true,
+  "enabled": false,
+  "retired": "2026-12-10 — retired: work.flowers no longer uses Linear (Dennis). Disabled with disable_workflow. Code kept for reference; the publisher never republishes a retired Zap.",
   "is_private": false,
   "trigger": {
     "selected_api": "NotionCLIAPI@2.39.1",

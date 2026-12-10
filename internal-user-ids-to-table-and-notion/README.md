@@ -14,10 +14,13 @@ added functionality.
 |---|---|---|---|
 | `internal-user-ids-slack` | `SlackCLIAPI@1.39.2` · `team_join` | Slack User ID | ✅ Live |
 | `internal-user-ids-harvest` | `HarvestCLIAPI@1.0.14` · `new_user` | Harvest User ID | ✅ Live |
-| `internal-user-ids-linear` | `WebHookCLIAPI@1.1.1` · `hook_v2` (Linear posts its own webhook) | Linear User ID | ⚠️ Waiting on Linear's webhook — see below |
+| `internal-user-ids-linear` | `WebHookCLIAPI@1.1.1` · `hook_v2` (Linear posts its own webhook) | Linear User ID | ⏸️ Retired 2026-12-10 (no longer use Linear) |
 | `internal-user-ids-notion` | `App233228CLIAPI@1.0.1` · `new_user` | Notion User ID | ✅ Live |
 | `internal-user-ids-zapier` | `ZapierManagerCLIAPI@1.5.0` · `team_member` (team `20491667`) | Zapier ID | ✅ Live |
 
+> ⏸️ **Retired 2026-12-10:** work.flowers no longer uses Linear, so the Linear
+> deployment is disabled and nothing below needs doing. Kept for reference.
+>
 > ⚠️ **The Linear deployment has its own catch-hook and receives nothing until
 > Linear is repointed at it.** Set **Linear → Settings → API → Webhooks** to:
 >
