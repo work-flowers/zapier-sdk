@@ -14,6 +14,8 @@ const BUTTONDOWN_CONNECTION = "buttondown_wf";
 
 // Rollup on the Deals data source that pulls the linked Contact's email through.
 const DEAL_CONTACT_EMAIL_PROP = "Contact Email";
+const DEAL_STATUS_PROP = "Status";
+const WON_STATUS = "Closed Won";
 
 const InputSchema = z.unknown();
 
@@ -111,12 +113,14 @@ function isEmptyPing(raw: unknown): boolean {
   return false;
 }
 
-/** Every distinct address a rollup property carries, lowercased. */
-function rollupEmails(prop: unknown): string[] {
+/** Every distinct address a REST-shaped rollup property carries, lowercased.
+ *  Null when the value is not a rollup array at all, so a caller can tell
+ *  "no contact email" from "a shape we don't understand". */
+function rollupEmails(prop: unknown): string[] | null {
   const rollup = (prop as any)?.rollup;
-  const array = Array.isArray(rollup?.array) ? rollup.array : [];
+  if (!rollup || !Array.isArray(rollup.array)) return null;
   const seen = new Set<string>();
-  for (const entry of array) {
+  for (const entry of rollup.array) {
     // A `show_original` rollup over an email property yields {type:"email", email}.
     // Some configurations surface the value as a rich_text run instead.
     const raw =
@@ -127,6 +131,95 @@ function rollupEmails(prop: unknown): string[] {
     if (email) seen.add(email);
   }
   return [...seen];
+}
+
+/** The same rollup as a native Notion trigger item carries it: flattened to
+ *  plain values. Accepts an array of strings (or of `{email}` objects) and a
+ *  comma-joined string. Null on anything else, which makes the caller read the
+ *  page rather than guess: a value misread as empty would skip a real lead. */
+function flatEmails(v: unknown): string[] | null {
+  let parts: unknown[];
+  if (Array.isArray(v)) parts = v;
+  else if (typeof v === "string") parts = v.split(",");
+  else return null;
+  const seen = new Set<string>();
+  for (const part of parts) {
+    const raw = typeof part === "string" ? part : firstString((part as any)?.email);
+    if (typeof part !== "string" && !raw) return null;
+    const email = raw.trim().toLowerCase();
+    if (!email) continue;
+    if (!email.includes("@")) return null;
+    seen.add(email);
+  }
+  return [...seen];
+}
+
+/** A status value as the native trigger flattens it (`"Closed Won"`), or as
+ *  the REST API returns it (`{status: {name}}`). Null when unreadable. */
+function statusName(v: unknown): string | null {
+  if (typeof v === "string") return v;
+  const name = (v as any)?.status?.name ?? (v as any)?.name;
+  return typeof name === "string" ? name : null;
+}
+
+type DealSnapshot = {
+  archived: boolean;
+  /** Null when the source did not carry a readable status. */
+  status: string | null;
+  emails: string[];
+};
+
+/**
+ * The deal as the trigger delivered it, or the reason the page must be read.
+ * Free: no Notion call.
+ *
+ * - A native Notion trigger item (Updated Properties in Data Source Item on
+ *   Deals, watching Status) is a page object with FLATTENED properties at the
+ *   top level. It carries Status, so it is only trusted when that reads.
+ * - The Deals database automation posts `{data: <page>}` with REST-shaped
+ *   properties, limited to the ones the automation was set to send: Contact
+ *   Email but not Status. The automation fires only on Closed Won, so its
+ *   status is taken from that condition (status: null).
+ *
+ * The rollup in either is read at the moment the status changed. The status is
+ * what fires this, not the Contact relation, so the snapshot is current.
+ */
+function snapshotFromTrigger(
+  raw: unknown,
+  pageId: string,
+): { snap?: DealSnapshot; reason?: string } {
+  const o = raw && typeof raw === "object" ? (raw as any) : undefined;
+  if (!o) return { reason: "no-object" };
+  const archivedOf = (p: any) => Boolean(p?.archived || p?.is_archived || p?.in_trash);
+
+  // Native trigger item.
+  if (o.object === "page" && o.properties && typeof o.properties === "object" && !o.data) {
+    if (dashUuid(firstString(o.id)) !== pageId) return { reason: "page-id-mismatch" };
+    const props = o.properties;
+    const status = statusName(props[DEAL_STATUS_PROP]);
+    if (status === null) return { reason: "trigger-item-status-unreadable" };
+    // A non-won status needs no emails: decide before looking at them.
+    if (status !== WON_STATUS) return { snap: { archived: archivedOf(o), status, emails: [] } };
+    if (!(DEAL_CONTACT_EMAIL_PROP in props)) return { reason: "trigger-item-no-contact-email-prop" };
+    const emails = flatEmails(props[DEAL_CONTACT_EMAIL_PROP]);
+    if (emails === null) return { reason: "trigger-item-contact-email-unreadable" };
+    return { snap: { archived: archivedOf(o), status, emails } };
+  }
+
+  // Database automation webhook.
+  const page = o.data;
+  if (page && typeof page === "object" && page.object === "page" && page.properties) {
+    if (dashUuid(firstString(page.id)) !== pageId) return { reason: "page-id-mismatch" };
+    if (!(DEAL_CONTACT_EMAIL_PROP in page.properties)) return { reason: "payload-no-contact-email-prop" };
+    const emails = rollupEmails(page.properties[DEAL_CONTACT_EMAIL_PROP]);
+    if (emails === null) return { reason: "payload-contact-email-unreadable" };
+    const status = page.properties[DEAL_STATUS_PROP]
+      ? statusName(page.properties[DEAL_STATUS_PROP])
+      : null;
+    return { snap: { archived: archivedOf(page), status, emails } };
+  }
+
+  return { reason: "no-page-object" };
 }
 
 // --- Workflow -----------------------------------------------------------------
@@ -144,30 +237,56 @@ export default defineDurable<Input>(
 
     const dealPageId = extractPageId(payload);
 
-    // Never trust the payload's property values: a database automation delivers
-    // a snapshot that may already be stale, and a rollup in particular is
-    // computed downstream of the relation that triggered this. Re-read the page.
-    const deal = await ctx.step("fetch-deal-page", async () => {
-      const res = await sdk.fetch(`${NOTION_API}/pages/${dealPageId}`, {
-        connection: NOTION_CONNECTION,
-        headers: { "Notion-Version": NOTION_VERSION },
+    // Use the deal the trigger delivered (free). Read the page (1 task) only
+    // for a bare id replayed by hand, or a payload whose shape we can't read.
+    const fromTrigger = snapshotFromTrigger(payload, dealPageId);
+    let deal: DealSnapshot;
+    let source: string;
+    if (fromTrigger.snap) {
+      deal = fromTrigger.snap;
+      source = "trigger";
+    } else {
+      console.log(`Reading deal ${dealPageId} from Notion: ${fromTrigger.reason}`);
+      source = "notion";
+      deal = await ctx.step("fetch-deal-page", async () => {
+        const res = await sdk.fetch(`${NOTION_API}/pages/${dealPageId}`, {
+          connection: NOTION_CONNECTION,
+          headers: { "Notion-Version": NOTION_VERSION },
+        });
+        if (!res.ok) {
+          throw new Error(
+            `Notion get page ${dealPageId} failed (${res.status}): ${await res.text()}`,
+          );
+        }
+        const page = (await res.json()) as any;
+        // Reduce inside the step: a Notion deal page is large and checkpointing
+        // the whole thing buys nothing downstream.
+        const emails = rollupEmails(page?.properties?.[DEAL_CONTACT_EMAIL_PROP]);
+        if (emails === null) {
+          throw new Error(
+            `Deal ${dealPageId} has no readable ${DEAL_CONTACT_EMAIL_PROP} rollup: ${JSON.stringify(page?.properties?.[DEAL_CONTACT_EMAIL_PROP] ?? null).slice(0, 300)}`,
+          );
+        }
+        return {
+          archived: Boolean(page?.archived || page?.in_trash),
+          status: statusName(page?.properties?.[DEAL_STATUS_PROP]) ?? "",
+          emails,
+        } satisfies DealSnapshot;
       });
-      if (!res.ok) {
-        throw new Error(
-          `Notion get page ${dealPageId} failed (${res.status}): ${await res.text()}`,
-        );
-      }
-      const page = (await res.json()) as any;
-      // Reduce inside the step: a Notion deal page is large and checkpointing
-      // the whole thing buys nothing downstream.
-      return {
-        archived: Boolean(page?.archived || page?.in_trash),
-        emails: rollupEmails(page?.properties?.[DEAL_CONTACT_EMAIL_PROP]),
-      };
-    });
+    }
 
     if (deal.archived) {
-      return { skipped: "deal-page-archived", dealPageId } satisfies Outcome;
+      return { skipped: "deal-page-archived", dealPageId, source } satisfies Outcome;
+    }
+
+    // Only a won deal subscribes anyone. The native trigger fires on every
+    // Status change, and a page read checks the status as it is now, so a deal
+    // moved out of Closed Won (a mistaken win, corrected) subscribes nobody.
+    // `null` means the source carried no status: the automation payload, whose
+    // own condition is Closed Won.
+    if (deal.status !== null && deal.status !== WON_STATUS) {
+      console.log(`Deal ${dealPageId} is "${deal.status}", not ${WON_STATUS} — skipping.`);
+      return { skipped: "not-closed-won", dealPageId, status: deal.status, source } satisfies Outcome;
     }
 
     const emails = deal.emails;
@@ -179,7 +298,7 @@ export default defineDurable<Input>(
       console.log(
         `Deal ${dealPageId} has no ${DEAL_CONTACT_EMAIL_PROP} — nothing to subscribe, skipping.`,
       );
-      return { skipped: "no-contact-email", dealPageId } satisfies Outcome;
+      return { skipped: "no-contact-email", dealPageId, source } satisfies Outcome;
     }
 
     // Usually exactly one, but a deal can carry more than one contact and the
@@ -240,6 +359,6 @@ export default defineDurable<Input>(
       }),
     );
 
-    return { dealPageId, emails, results } satisfies Outcome;
+    return { dealPageId, source, emails, results } satisfies Outcome;
   },
 );

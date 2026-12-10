@@ -1,14 +1,7 @@
 {
   "name": "enrich-contact-records",
-  "workflow_id": "019f878c-64ff-7332-92df-58e39f803836",
-  "current_version_id": "01a25916-1d73-7d48-9fd8-e470e3263470",
-  "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AW11SY4tM7eAkPQzytW3yg",
-  "enabled": true,
-  "trigger": {
-    "selected_api": "WebHookCLIAPI@1.2.2",
-    "action": "hook_v2",
-    "webhook_url": "https://hooks.zapier.com/hooks/catch/20495893/nhoSna8Vs7pOWJ1X/"
-  },
+  "is_private": false,
+  "is_private_note": "Required by the publisher to create the two new deployments. The original catch-hook container (2026-07-22) is account-visible.",
   "zapier_durable_version": "0.18.3",
   "dependencies_note": "Bumped 2026-12-05 from durable 0.6.1 / SDK 0.79.0 to durable 0.14.1 / SDK 0.115.1 (Zapier refuses publishes below SDK 0.107.0), so the Notion API 2026-12-01 bump can publish.",
   "dependencies": {
@@ -20,8 +13,72 @@
     "harvestapi": "0252e8c9-0045-8728-ac09-cec85dadbc13",
     "apollo": "02b3ee04-e9e5-88ba-929d-5fc5f76b65b1"
   },
-  "created_at": "2026-07-22T01:59:12.898Z",
-  "version_created_at": "2026-12-09T04:35:51.723Z",
-  "description": "Enrich Notion contact records with a work email and profile signals. HarvestAPI first when the contact has a LinkedIn URL: a synchronous find_profile lookup by that URL returns name, title, about (Bio), city, country and an SMTP-checked address (written only when deliverable + valid). Apollo people/match (sdk.fetch through an API by Zapier connection) is the fallback when HarvestAPI is not tried, finds nothing, errors, or finds the profile but no deliverable address; in that last case HarvestAPI's profile is kept and only Apollo's address is taken, and Apollo addresses are written only with email_status verified. When the contact had no LinkedIn URL and Apollo's corroborated match carries one, HarvestAPI is asked with that URL (the handoff) and its profile wins; if it finds nothing, Apollo's data stands. Apollo is fuzzy, so its match must be corroborated against the CRM (a shared address, the contact's LinkedIn profile, or the known company domain) before its address, LinkedIn URL or photo is kept; an uncorroborated address is named in the Enrichment Notes and written nowhere. A corroborated work address takes Primary Email when the existing Primary is a consumer mailbox; a corporate Primary is left alone. Enriched names only fill blanks. The Linkedin property is written only when the profile slug actually changes, and a run triggered by this workflow's own write (last edit by the Notion connection's bot within 5 minutes of Last Enriched, not a button press) is skipped, so the Contacts automation on Linkedin edits cannot loop. The profile photo is imported into Notion (file_uploads external_url), then one page PATCH writes the properties, Last Enriched, the outcome (Enrichment Notes text property, which replaced the outcome comment on 2026-12-07) and the icon and cover. Empty webhook pings are skipped without raising.",
-  "enrichment_note": "HarvestAPI (App242893CLIAPI find_profile, since 2026-10-07) is tried first whenever the Linkedin property is set; synchronous, usually 6-25s, one retry when Zapier's 30s action limit kills it (since 2026-10-15); an unknown URL returns an empty data array. Apollo people/match replaced BetterContact as the fallback on 2026-11-03: one synchronous sdk.fetch through the apollo-api API by Zapier connection (master key; verified from the durable sandbox 2026-11-03), reveal_personal_emails and reveal_phone_number off. The native Apollo connection (02be390b, ApolloCLIAPI) authenticates too, but its catalog has no enrichment action (people/match only via the hidden _zap_raw_request), so it is not bound."
+  "description": "Enrich Notion contact records with a work email and profile signals. Triggered by native Notion triggers on Contacts (new item; Linkedin updated) and by the Enrich button through the catch hook. HarvestAPI first when the contact has a LinkedIn URL: a synchronous find_profile lookup by that URL returns name, title, about (Bio), city, country and an SMTP-checked address (written only when deliverable + valid). Apollo people/match (sdk.fetch through an API by Zapier connection) is the fallback when HarvestAPI is not tried, finds nothing, errors, or finds the profile but no deliverable address; in that last case HarvestAPI's profile is kept and only Apollo's address is taken, and Apollo addresses are written only with email_status verified. When the contact had no LinkedIn URL and Apollo's corroborated match carries one, HarvestAPI is asked with that URL (the handoff) and its profile wins; if it finds nothing, Apollo's data stands. Apollo is fuzzy, so its match must be corroborated against the CRM (a shared address, the contact's LinkedIn profile, or the known company domain) before its address, LinkedIn URL or photo is kept; an uncorroborated address is named in the Enrichment Notes and written nowhere. A corroborated work address takes Primary Email when the existing Primary is a consumer mailbox; a corporate Primary is left alone. Enriched names only fill blanks. The Linkedin property is written only when the profile slug actually changes, and a run triggered by this workflow's own write (last edit by the Notion connection's bot within 5 minutes of Last Enriched, not a button press) is skipped, so the Contacts automation on Linkedin edits cannot loop. The profile photo is imported into Notion (file_uploads external_url), then one page PATCH writes the properties, Last Enriched, the outcome (Enrichment Notes text property, which replaced the outcome comment on 2026-12-07) and the icon and cover. Empty webhook pings are skipped without raising, and so (since 2026-12-10, before any paid call) is an automatic run on a contact with no Primary Email and no LinkedIn URL; a button press still runs.",
+  "enrichment_note": "HarvestAPI (App242893CLIAPI find_profile, since 2026-10-07) is tried first whenever the Linkedin property is set; synchronous, usually 6-25s, one retry when Zapier's 30s action limit kills it (since 2026-10-15); an unknown URL returns an empty data array. Apollo people/match replaced BetterContact as the fallback on 2026-11-03: one synchronous sdk.fetch through the apollo-api API by Zapier connection (master key; verified from the durable sandbox 2026-11-03), reveal_personal_emails and reveal_phone_number off. The native Apollo connection (02be390b, ApolloCLIAPI) authenticates too, but its catalog has no enrichment action (people/match only via the hidden _zap_raw_request), so it is not bound.",
+  "deployments": [
+    {
+      "name": "catch-hook",
+      "workflow_id": "019f878c-64ff-7332-92df-58e39f803836",
+      "current_version_id": "01a25f70-65d1-731e-9aa1-407e69ede3e6",
+      "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AW11SY4tM7eAkPQzytW3yg",
+      "enabled": true,
+      "trigger": {
+        "selected_api": "WebHookCLIAPI@1.2.2",
+        "action": "hook_v2",
+        "webhook_url": "https://hooks.zapier.com/hooks/catch/20495893/nhoSna8Vs7pOWJ1X/"
+      },
+      "created_at": "2026-07-22T01:59:12.898Z",
+      "version_created_at": "2026-12-10T10:12:11.708Z",
+      "description": "Webhooks by Zapier catch hook. Since 2026-12-10 only the Contacts Enrich button should post here (source.user_id set, so it always runs). The Contacts database automation's page-added and Linkedin-edited triggers are replaced by the two Notion trigger deployments below and should be turned off once those are live, or each event runs twice."
+    },
+    {
+      "name": "poll-new",
+      "workflow_id": "01a25f70-74de-7de5-8e84-fe89f50ee828",
+      "current_version_id": "01a25f70-8967-7ef3-b8cf-b23fb2f79d5b",
+      "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AqZ0dBoA5WzdEBTwzro4pBs",
+      "enabled": true,
+      "trigger": {
+        "selected_api": "NotionCLIAPI@2.41.1",
+        "action": "new_data_source_item",
+        "authentication_id": "02b73654-15c8-85c3-b16a-07304d2beb17",
+        "params": {
+          "datasource": "21991b07-11ac-81a6-a894-000be4a09a67"
+        },
+        "trigger_note": "Polling trigger on the work.flowers Notion connection; the trigger itself is free. Replaces the Contacts automation's page-added trigger. The item is the page with flattened property values (see workflow.ts, Native Notion trigger items)."
+      },
+      "description": "Native Notion trigger: New Data Source Item on Contacts.",
+      "deploy": {
+        "state": "published",
+        "workflow_name": "enrich-contact-records · new contact",
+        "description": "Native Notion trigger: New Data Source Item on Contacts. One of three deployments of enrich-contact-records (source of truth: github.com/work-flowers/zapier-sdk/tree/main/enrich-contact-records).",
+        "enable_on_publish": true
+      }
+    },
+    {
+      "name": "poll-linkedin-updated",
+      "workflow_id": "01a25f70-94e8-7801-ab88-bb1f998e2dd5",
+      "current_version_id": "01a25f70-a8b1-73ef-9cd4-85a5dff5dff1",
+      "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AqvOsRhs86r9--I4ZOAWSO8",
+      "enabled": true,
+      "trigger": {
+        "selected_api": "NotionCLIAPI@2.41.1",
+        "action": "updated_data_source_item_properties",
+        "authentication_id": "02b73654-15c8-85c3-b16a-07304d2beb17",
+        "params": {
+          "datasource": "21991b07-11ac-81a6-a894-000be4a09a67",
+          "watched_properties": [
+            "TZwr"
+          ]
+        },
+        "trigger_note": "Polling trigger on the work.flowers Notion connection; the trigger itself is free. Watches only Linkedin (property id TZwr, from get_trigger_field_choices on 2026-12-10), replacing the Contacts automation's Linkedin-edited trigger. On Companies this trigger did not fire for a newly created page (2026-12-10), so a new contact runs once, through poll-new. This workflow's own Linkedin write fires it; the loop guard skips that echo for free."
+      },
+      "description": "Native Notion trigger: Updated Properties in Data Source Item on Contacts, watching Linkedin.",
+      "deploy": {
+        "state": "published",
+        "workflow_name": "enrich-contact-records · LinkedIn updated",
+        "description": "Native Notion trigger: Updated Properties in Data Source Item on Contacts, watching Linkedin. One of three deployments of enrich-contact-records (source of truth: github.com/work-flowers/zapier-sdk/tree/main/enrich-contact-records).",
+        "enable_on_publish": true
+      }
+    }
+  ]
 }

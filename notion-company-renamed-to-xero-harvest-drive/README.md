@@ -24,11 +24,15 @@ flowchart TD
     P -- yes --> S0(["Skip — empty-payload"])
     P -- no --> Q{"page_id readable?"}
     Q -- no --> E0(["Throw — unrecognised payload"])
-    Q -- yes --> B["Re-fetch company page<br/>(never trust the payload)"]
-    B --> C{"Company Name<br/>non-empty?"}
+    Q -- yes --> R["[Table] Company IDs:<br/>read the row — free"]
+    R --> U{"Trigger item has all four<br/>properties and is not older than<br/>the row's Notion Last Edited?"}
+    U -- yes --> I["Use the trigger item — free"]
+    U -- no --> B["Read the page from Notion<br/>(1 task)"]
+    I --> C{"Company Name<br/>non-empty?"}
+    B --> C
     C -- no --> S1(["Skip — nothing safe to propagate"])
     C -- yes --> D["Fan out (Promise.allSettled)"]
-    D --> T["[Table] Company IDs:<br/>f5 Company Name — free"]
+    D --> T["[Table] Company IDs:<br/>update Company Name — free"]
     D --> X{"Xero Contact ID<br/>on page?"}
     X -- yes --> X1["Xero: Update Contact Name"]
     D --> H{"Harvest Client ID<br/>on page?"}
@@ -43,13 +47,44 @@ flowchart TD
     Z -- no --> OK(["Done"])
 ```
 
+## Where the company comes from
+
+Since 2026-12-10 the name and the three ids come straight off the **native
+trigger item**, so a rename costs no Notion read. The item flattens properties to
+plain strings and, unlike a Notion database automation's webhook, includes
+properties with property-level permissions (the external-id fields), because the
+trigger reads through the Zapier integration. Same approach as
+[`notion-companies-to-zapier-table`](../notion-companies-to-zapier-table/).
+
+The page is still read from Notion (1 task) when:
+
+- the item is missing one of the four properties, or one isn't a string or null
+  (a changed item shape must never blank an id and silently skip a system);
+- the payload isn't a trigger item at all (a hand-off POST, a bare page id, a
+  hand-run);
+- **the item is stale**: the company's `[Table] Company IDs` row has a newer
+  `Notion Last Edited` than the item's `last_edited_time`. The mirror Zap keeps
+  that column, so this catches a run that started on an old name after a later
+  edit was already seen. Every write here is a rename, so a stale item must not
+  win. The row read is free and replaces the lookup the Table step used to do.
+
+## Cost
+
+- **Runs:** about 20 a month (14-day audit to 2026-12-10: 9 runs). Renames are
+  rare, but the trigger can deliver one rename twice (two runs on 2026-12-10,
+  09:11Z and 09:12Z, carried the same item).
+- **Tasks per run:** one per system the company is linked to (Xero, Harvest,
+  Drive: 0 to 3). The Table read and write are free. Before 2026-12-10 every run
+  also paid 1 task for the Notion page read; now that read only happens on the
+  fallbacks above.
+- **Skip paths** (empty ping, blank name): 0 tasks.
+
 ## What changed vs the classic Zap
 
 - **Ids come off the Notion page, not the Table.** The classic Zap looked the
   four ids up in [Table] Company IDs and halted the entire run when the company
-  had no row there. The durable reads them from the page it already has to
-  fetch — fresher, one fewer lookup, and no dependency on the mirror having
-  caught up. Same precedent as
+  had no row there. The durable reads them from the trigger item (or the page) —
+  fresher, and no dependency on the mirror having caught up. Same precedent as
   [`xero-contact-from-notion-deal`](../xero-contact-from-notion-deal/) and
   [`deal-to-client-drive-folder`](../deal-to-client-drive-folder/).
 - **The four writes stay independent.** The classic Zap ran them as four
@@ -134,7 +169,8 @@ The hand-off branch stays. A raw page id still works.
   `list-actions <app> --action-type write` before assuming they moved.
 - The Table write deliberately leaves `Notion Last Edited` alone, so
   [`notion-companies-to-zapier-table`](../notion-companies-to-zapier-table/)'s
-  staleness guard keeps working. That mirror also carries the name across on its
+  staleness guard keeps working (this Zap only reads it, for its own stale-item
+  check). That mirror also carries the name across on its
   own webhook; this write just makes the rename land immediately, and is free.
 - The Drive step passes no `drive`, matching the classic Zap — folder ids are
   global.
@@ -176,8 +212,13 @@ A raw trigger page and a bare page-id string still work for replays. No
 first real proof is the setup test in [Classic hand-off](#classic-hand-off-retired-2026-10-29):
 rename one company twice and check that both renames produce a run.**
 
-`tsc` reports two errors in this file (`TS2589`/`TS2322` on the
-`defineDurable({ … inputSchema: z.unknown() })` object form). Both are
-pre-existing and identical on the unmodified file. They come from
-`@zapier/zapier-durable` bundling its own copy of zod. The deployed version runs,
-and the analyzer accepts this form (probed 2026-10-15 with `validate-workflow`).
+**Trigger item path (2026-12-10), offline only.** A harness with a fake `ctx`
+and a stubbed SDK covered a full trigger item (renames from the item, no Notion
+read), a missing property, an object-shaped property, a stale item (older than
+the Table row's `Notion Last Edited`), a blank name, a `null` id property, a bare
+page id, a hand-off POST, an empty ping and a company with no Table row. Each
+fallback reads Notion exactly once; the item path reads it never.
+
+`tsc --strict --noUnusedLocals` is clean on durable 0.18.3 / SDK 0.130.3 / zod
+4.6.7 (the `TS2589`/`TS2322` errors noted here before went away with the
+dependency bumps).

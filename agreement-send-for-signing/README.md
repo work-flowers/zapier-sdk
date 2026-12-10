@@ -19,6 +19,8 @@ another shell, a Consultant signer, or a required Parent / Counterparty.
 - **Data source:** Agreement Pipeline, `42491b07-11ac-8198-b685-000bf23f6e17`. A page from any
   other data source throws. Nothing here touches the Signed Agreement Register.
 - **Contract text:** the row's page body, via Notion's `GET /v1/pages/{id}/markdown`.
+- **Row properties:** taken from the button payload, which carries the whole page. The Zap
+  reads the page itself (1 task) only when the payload is not complete, see below.
 - **eSignatures app:** the public `EsignaturesioCLIAPI` app for every call. Its `create_contract`
   takes the body as `placeholder_fields_markdown_map.contract-body` plus two signers.
 - **Signer 2** is always Dennis (`dennis@work.flowers`, Company Flow Pte. Ltd.), after the
@@ -67,8 +69,10 @@ flowchart TD
     A[Agreement Pipeline button<br/>POST to catch URL] --> B{Empty ping?}
     B -- yes --> Z1[skip: empty-payload]
     B -- no --> C[Extract page id<br/>throw if none]
-    C --> D[GET page properties]
-    D --> E{Parent is Agreement Pipeline?}
+    C --> C2{Payload has the page<br/>and every property used?}
+    C2 -- yes --> E{Parent is Agreement Pipeline?}
+    C2 -- no --> D[GET page properties]
+    D --> E
     E -- no --> Z2[throw: wrong database]
     E -- yes --> F{Document type set,<br/>Status not done,<br/>required properties set?}
     F -- no --> K[Comment on the page<br/>saying why] --> Z3[skip]
@@ -141,6 +145,15 @@ never throws either.
   title (`titleStale`) is reported in the run output, not fixed.
 - **Two quick clicks can create two drafts.** Both runs read an empty link before either writes
   one. Durables have no lock (see the shared rules); the cost is one stray draft to delete.
+- **Properties come from the button payload (since 2026-12-10).** The *Send webhook* action posts
+  the whole page (`data.object`, `data.id`, `data.parent`, `data.properties`, rollups computed),
+  so the paid `GET /v1/pages/{id}` is skipped. Notion **silently drops** any property restricted
+  from the automation rather than sending it empty, so `payloadPage` uses the payload only when it
+  is the requested page, has its parent data source, and has **every** property in `P`;
+  otherwise the run reads the page as before. A replay by bare page id or `{ pageId }` always
+  reads. The run output's `propertiesFrom` says which happened. Adding a property to `P` keeps
+  this safe: until the button sends it, runs fall back to the read. `payload.test.mjs`
+  (`npm test`) covers it. The page **body** is still read: no payload carries it.
 - The row is written with raw Notion REST (`PATCH /v1/pages`), not `update_database_item`,
   because the action's schema cache lags newly created databases.
 - Repo rule 5 (default templates) does not apply: the Zap only updates an existing page.
@@ -152,17 +165,19 @@ Every Notion read, Notion comment and eSignatures call is 1 task; Table reads an
 
 | Path | Tasks |
 | --- | --- |
-| First send (page, body, create, PATCH) | 4 |
-| Resend of an unsent draft (page, query, body, update body, PATCH) | 5, or 6 when signer 1 changed |
-| Resend after a withdrawn or deleted contract (page, query, body, create, PATCH) | 5 |
-| Refused on properties (page, comment) | 2 |
-| Refused on an existing signed or sent contract (page, query, comment) | 3 |
-| Refused on the body (page, body, comment) | 3, or 4 on a resend |
+| First send (body, create, PATCH) | 3 |
+| Resend of an unsent draft (query, body, update body, PATCH) | 4, or 5 when signer 1 changed |
+| Resend after a withdrawn or deleted contract (query, body, create, PATCH) | 4 |
+| Refused on properties (comment) | 1 |
+| Refused on an existing signed or sent contract (query, comment) | 2 |
+| Refused on the body (body, comment) | 2, or 3 on a resend |
 | Empty ping | 0 |
 
+Add 1 task to any row when the page has to be read: a replay by page id, or a payload missing a
+property (see Maintainer notes). Before 2026-12-10 every run paid that read.
+
 **Expected volume:** a handful of agreements a month, each sent once or twice while it is
-reviewed. That is roughly 10–20 runs and 40–100 tasks a month, the same as the three Zaps it
-replaces put together.
+reviewed. That is roughly 10–20 runs and 30–80 tasks a month.
 
 ## Verification
 
@@ -175,6 +190,7 @@ replaces put together.
 | Row reading, local harness: NDA, SOW with override, addendum, missing Counterparty / Signatory / Consultant + Parent, empty and unknown Document type, Signed status | Right title, signer and refusal for each |
 | 2026-12-10, local harness on AGR-30's properties: `Resolution` (not in the config), NDA, addendum, empty type | Resolution drafts as `Resolution – Dennis Chiuten (AGR-30)`, signer dennis@work.flowers; empty type still refused |
 | Placeholders, local harness | Bracketed span reported; one inside a fence ignored; filled values printed without backticks; tables and nested lists survive |
+| 2026-12-10, `payload.test.mjs` on the AGR-30 payload shape | Payload used, same title and signer as a read; dropping any one property, a bare id, `{pageId}`, another page's id or no parent data source each fall back to the read |
 | Agreement Pipeline read with `notion_wf`, 2026-11-27 | 200; every property name matches the live schema |
 | **End to end** | **Not yet run** — needs the merge, the catch URL in the button, and a test NDA row addressed to Dennis |
 

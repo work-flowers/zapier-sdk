@@ -1,7 +1,7 @@
 {
   "name": "zapier-error-email-to-triage",
   "workflow_id": "01a101d0-37d9-7174-add7-b0528051e06e",
-  "current_version_id": "01a2591d-bdf1-7bd8-b4e6-124237d02251",
+  "current_version_id": "01a25f6a-6d9b-76f0-b3a2-57c9c28986c7",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AQYbbQ6uXzAZPIFTEMWbMQ",
   "enabled": true,
   "is_private": false,
@@ -32,9 +32,13 @@
   "notion": {
     "triage_data_source": "db78a092-515d-40e6-9416-aab114460f86",
     "zaps_data_source": "261b21a7-7d9a-4d0e-bf8a-4aebcbbdee44",
-    "note": "All three were created by the notion-workers zapier-durables-docs worker. The triage DB was detached from the worker on 2026-10-03 and is now an ordinary data source; the Zaps and Runs DBs are still worker-managed (read-only here, used only to link tickets). All three must be shared with the Zapier Notion integration (share the parent page Next-Gen Zaps DB).",
+    "note": "All three were created by the notion-workers zapier-durables-docs worker. The triage DB was detached from the worker on 2026-10-03 and is now an ordinary data source; the Zaps and Runs DBs are still worker-managed (read-only here, used only to link tickets). Since 2026-12-10 the Runs DB is no longer read (the lookup never found the minutes-old run); runs_data_source is kept for reference. The triage and Zaps data sources must be shared with the Zapier Notion integration (share the parent page Next-Gen Zaps DB).",
     "runs_data_source": "1714cb13-d1b1-4cab-9d2e-c56aadbfda47"
   },
   "zapier_api_note": "Run history (raw runs API) and getWorkflow/getDurableRun use the durable's ambient SDK credentials via @zapier/zapier-sdk/experimental -- no connection binding. Verified with run-durable 2026-10-03.",
-  "disabled_note": "Disabled 2026-10-26 to stop a self-trigger loop; re-enabled 2026-10-26 after the query exclusion was published (PR #270) and Zapier's compute-spend issue was resolved."
+  "disabled_note": "Disabled 2026-10-26 to stop a self-trigger loop; re-enabled 2026-10-26 after the query exclusion was published (PR #270) and Zapier's compute-spend issue was resolved.",
+  "zapier_tables": {
+    "index": "01M9FP810XKYVW4V3AXZ932T2C",
+    "note": "'Zapier Error Triage index' (created 2026-12-10, backfilled with the 82 distinct ticket signatures that day). f1 Key ('zap:<workflow id>' or 'ticket:<hash53 of signature>'), f2 Page ID, f3 Signature. Free lookups in front of the Notion queries; see README 'The index Table'."
+  }
 }
