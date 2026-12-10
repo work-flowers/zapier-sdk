@@ -1,12 +1,24 @@
 # notion-companies-to-zapier-table
 
-Mirrors Notion **Companies** records into the company-ID Zapier Table (`01JM8PH8YM93A482M8BFZ6WKW6`), one row per company keyed on Notion Page ID. Race-safe by design: the webhook is treated as a ping only.
+Mirrors Notion **Companies** records into the company-ID Zapier Table (`01JM8PH8YM93A482M8BFZ6WKW6`), one row per company keyed on Notion Page ID. Since 2026-12-10 it reads the page from the webhook payload rather than from Notion, so a normal run costs **0 tasks**.
 
 **Status:** enabled on Zapier.
 
 ## What it does
 
-On any Companies-page webhook, it re-fetches the page's *current* state from Notion (never trusting the payload), then performs a guarded upsert into the table: creates on first sight (deduping racing creates deterministically on earliest ULID), updates only when the snapshot's `last_edited_time` is not older than the stored one (so a stale event can never regress a newer write), skips no-op writes, and deletes the row when the page is archived/trashed. After a 20-second wait it runs a reconcile pass — re-fetch and re-upsert — so the last-finishing run always leaves the table matching Notion.
+On any Companies-page webhook it builds the page's state from the payload itself: the Companies DB automation sends the full page object with **every property** (Dennis turned that on 2026-12-10). It then does a guarded upsert into the table: creates on first sight (deduping racing creates deterministically on earliest ULID), updates only when the payload's `last_edited_time` is not older than the stored one (so a stale event can never regress a newer write), skips no-op writes, and deletes the row when the page is archived/trashed. After a 20-second wait it re-reads the **row** (free) and re-applies its snapshot if an older event overwrote it.
+
+### When it still reads Notion (1 task each)
+
+The payload is used only when it is a full page object for the same page id, with `last_edited_time` and every property the mirror reads (`Company Name`, `ID`, `Website` and the six ID fields). Otherwise the run reads the page from Notion, as before:
+
+- **A restore forwarded by [`notion-page-deleted-to-zapier-tables`](../notion-page-deleted-to-zapier-tables/).** It sends only `{"data": {"id": …}}`, so restores still work, at 1 task.
+- **The automation stops sending a property.** Rather than blank that column, the run reads Notion and logs `missing-properties: …`. If those lines show up in run history, the automation's "include properties" setting has drifted.
+- **Two edits in the same minute.** Notion's `last_edited_time` is minute-granular, so two events stamped with the same minute can't be ordered from the payload. When a payload would change a row already stamped with its own minute, the run reads Notion and writes what Notion has now (`tie-…`), and the reconcile does the same if a same-minute write landed after this run's. A run that only finds its own values in the row costs nothing.
+
+The run output reports `source` (`payload` or `notion (<reason>)`) and `paidFetches`, the number of billed Notion reads it made.
+
+**Why this is safe without the old re-fetch.** The old version never trusted the payload because the automation sent `"properties": {}`, so the page had to be read twice a run (up front and in the reconcile), 2 tasks a run. With the properties in the payload, the snapshot is what Notion had when the event fired, and ordering is handled by the `last_edited_time` guard plus the same-minute rule above.
 
 An **empty ping of the catch URL skips cleanly** (`{skipped: "empty-payload"}`) instead of throwing — added 2026-08-14 (version `019fffbb`) after editing the Notion automation produced a `{"querystring":{}}` test ping that failed a run with an error alert (run `019fffb5-6e2a`, the exact alert-fatigue failure the repo's *skip, never throw* rule exists to prevent). A payload with content but no page id still throws loudly.
 
@@ -16,17 +28,20 @@ Mirrored columns: Company Name, Notion Company ID, Domain (from Website), and th
 
 ```mermaid
 flowchart TD
-    A["Webhook ping from Notion Companies DB<br/>(hook_v2, static hook code)"] --> B["Extract + normalize page id"]
-    B --> C["Fetch page's CURRENT state from Notion<br/>(never trust the webhook payload)"]
-    C --> D{"previewOnly flag?"}
+    A["Webhook from Notion Companies DB automation<br/>(hook_v2, static hook code, all properties)"] --> P{"Empty ping?"}
+    P -- yes --> P1(["Skip: empty-payload"])
+    P -- no --> B["Extract + normalize page id"]
+    B --> C{"Payload is a full page<br/>with every mirrored property?"}
+    C -- yes --> S["Snapshot from payload (free)"]
+    C -- "no (restore forward, drift)" --> F["Read page from Notion (1 task)"] --> S
+    S --> D{"previewOnly flag?"}
     D -- yes --> E(["Return snapshot — no writes"])
-    D -- no --> F{"Page archived or trashed?"}
-    F -- yes --> G["Delete the table row(s)"] --> K
-    F -- no --> H{"Row exists for this Page ID?"}
-    H -- no --> I["Create row, then re-query and dedupe<br/>racing creates (earliest ULID wins)"] --> K
-    H -- yes --> J["Dedupe strays, then guarded update:<br/>skip if stale (last_edited_time older)<br/>or unchanged"] --> K
-    K["Wait 20s (race window)"] --> L["Reconcile: re-fetch page,<br/>re-run the guarded upsert"]
-    L --> M(["Return outcome + reconcile result"])
+    D -- no --> U["Guarded upsert: archive-delete / create + dedupe /<br/>update unless stale or unchanged"]
+    U --> T{"Would change a row stamped<br/>with the same minute?"}
+    T -- yes --> T1["Read page from Notion (1 task),<br/>write what Notion has"] --> K
+    T -- no --> K
+    K["Wait 20s (race window)"] --> L["Re-read the row (free):<br/>newer present → done; older → re-apply;<br/>same minute but different → read Notion (1 task)"]
+    L --> M(["Return outcome, reconcile, source, paidFetches"])
 ```
 
 ## Trigger
@@ -56,9 +71,14 @@ which also forwards company **restores** to this mirror's catch URL — a
 `page.undeleted` fires no DB automation, so the forward is how the mirror learns
 to re-create the row.
 
+## Cost
+
+About 2 to 5 runs a day (one per Companies edit or creation; 50 runs from 2026-12-02 to 2026-12-10 in run history). Main path: **0 tasks** (payload snapshot, Table calls only). A restore, a payload missing a property, or a same-minute edit adds 1 task each. Empty pings: 0. Before 2026-12-10 every run cost 2 tasks.
+
 ## Maintainer notes
 
 - Connection alias `notion_wf` (Notion, work.flowers workspace); Notion API version `2026-12-01` via `sdk.fetch`.
 - **History:** originally managed in the personal `denchiuten/notion-companies-hub` repo by mistake; adopted into this repo 2026-07-23. ~~The *deployed* version's header comment and workflow description still point at the old repo~~ — both fixed at the 2026-08-14 republish (version `019fffbb`); deployed source now round-trips byte-identical with this repo.
 - Domain is a link field in the table: Zapier Tables normalizes bare domains to `https://`, so comparisons are scheme-insensitive; empty Website leaves the stored Domain untouched.
-- The reconcile pass gives the same end-state guarantee as a Delay-queue serialized on page_id, without the queue.
+- The reconcile pass gives the same end-state guarantee as a Delay-queue serialized on page_id, without the queue. Since 2026-12-10 it compares against the table row instead of re-reading Notion, and reads Notion only on a same-minute conflict.
+- **Don't turn off "include properties" in the Companies automation.** Nothing breaks if it is turned off, but every run then falls back to a Notion read and costs a task again.
