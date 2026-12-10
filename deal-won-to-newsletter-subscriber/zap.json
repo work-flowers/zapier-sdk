@@ -90,8 +90,7 @@
           "datasource": "21a91b07-11ac-808d-9657-000b1390d20b",
           "watched_properties": [
             "eog%3F"
-          ],
-          "_zap_polling_interval_minutes": 15
+          ]
         },
         "trigger_note": "Polling trigger on the work.flowers Notion connection (the trigger itself is free): Updated Properties in Data Source Item on Deals, watching only Status (property id eog%3F, read from get_trigger_field_choices on 2026-12-10). It fires on EVERY Status change; the workflow skips anything but Closed Won before any paid call. The item's flattened properties carry Status and the Contact Email rollup, so a won deal costs no Notion read; an item whose Status or Contact Email can't be read falls back to one page read.",
         "params_note": "`_zap_polling_interval_minutes: 15` (undocumented Zapier key, verified on Drive and Xero pollers 2026-11-04). Notion polling is free, so this is not about cost: it gives a deal marked Closed Won by mistake and corrected before the next poll a chance never to be seen, since the poller compares states and Status would be back where it was."
