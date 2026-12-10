@@ -401,7 +401,7 @@ function isOwnWriteEchoCandidate(contact: ContactData): boolean {
 // create (a name, maybe a company, nothing else). For those the only lookup
 // left was Apollo by name + company domain, whose fuzzy match must then be
 // corroborated, and a run that found nothing still paid for the Apollo call
-// and the Enrichment Notes PATCH. Dennis's call (2026-12-10): an automatic
+// and the Enrichment Notes PATCH. Decided 2026-12-10: an automatic
 // run on a contact with no Primary Email AND no LinkedIn URL is skipped on the
 // payload alone, before the first paid call, and writes nothing (not even the
 // notes). A button press still runs the full chain, name + domain included.

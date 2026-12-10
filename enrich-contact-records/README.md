@@ -429,7 +429,7 @@ lookup left was Apollo by name + company domain, a fuzzy match that then has
 to be corroborated, and a run that found nothing still paid for the Apollo
 call and the `Enrichment Notes` PATCH.
 
-Dennis's call (2026-12-10, part of the task-cut audit): **an automatic run on
+Decided 2026-12-10, in a task-cut audit: **an automatic run on
 a contact with no `Primary Email` and no `Linkedin` is skipped on the payload
 alone**, before the first paid call. It writes nothing, not even the notes,
 since that PATCH is itself a task. Blank or whitespace-only values count as
