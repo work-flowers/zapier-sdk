@@ -13,9 +13,11 @@ is asked again with it. See [Sources](#sources) and
 
 ## What it does
 
-1. **Trigger** — Notion webhook on the Contacts DB (same `hook_v2` trigger as
-   the original Zap): a database automation on page creation and on edits to
-   the `Linkedin` property, plus an "Enrich" button automation. An **empty
+1. **Trigger** — three deployments of the same `workflow.ts` (since
+   2026-12-10; see [Triggers](#triggers)): Zapier's **native Notion triggers**
+   on Contacts for a new contact and for a `Linkedin` edit, and the catch hook
+   for the **Enrich button**. Before, a Contacts database automation posted
+   page-added and `Linkedin`-edited events to the catch hook too. An **empty
    ping** (pasting the catch URL into a Notion automation and hitting "test",
    opening it in a browser, curling it) is skipped with a log line instead of
    throwing, per the repo-wide rule — a payload with content but no page id
@@ -23,7 +25,14 @@ is asked again with it. See [Sources](#sources) and
 2. **Skip our own echo** — a run fired by this workflow's own `Linkedin`
    write is skipped before any lookup. See [Loop guard](#loop-guard).
    (Added 2026-11-03.)
-3. **Extract the contact** — first name, last name, LinkedIn URL, Primary and
+3. **Skip a contact with nothing to look up by** — an automatic run on a
+   contact with **no Primary Email and no LinkedIn URL** returns
+   `{ skipped: "no-email-or-linkedin", pageId }` before any call, so it costs
+   no task and writes nothing (not even `Enrichment Notes`). A button press
+   still runs the full chain, including Apollo by name + company domain. See
+   [Skip without an identifier](#skip-without-an-identifier-2026-12-10).
+   (Added 2026-12-10.)
+4. **Extract the contact** — first name, last name, LinkedIn URL, Primary and
    Secondary emails, and the company domain. When the `First Name` / `Last
    Name` properties are empty, the name is parsed from the page **title**
    instead (auto-created contacts often carry the person's name only there); a
@@ -46,7 +55,7 @@ is asked again with it. See [Sources](#sources) and
    alternate-script aside is dropped (`Alice SY Peng (彭思瑀)` → Alice Peng),
    and so are initials in a name split from the title. The contact's own name
    is what gets written back.
-4. **Enrich via HarvestAPI** — only when the `Linkedin` property is set.
+5. **Enrich via HarvestAPI** — only when the `Linkedin` property is set.
    `find_profile` (search) is called with the URL (non-ASCII runs
    percent-encoded), `findEmail: "true"` and `skipSmtp: "false"`, and answers
    **synchronously** (usually 6–25 s) with the profile: name, `currentJobTitle`, `about`,
@@ -57,7 +66,7 @@ is asked again with it. See [Sources](#sources) and
    Zapier's **30 s action limit is retried once** first; see
    [The 30-second action limit](#the-30-second-action-limit). (Added 2026-10-15.)
    **If this produced a verified address, Apollo is not called.**
-5. **Fallback: enrich via Apollo** — when HarvestAPI was not tried, found no
+6. **Fallback: enrich via Apollo** — when HarvestAPI was not tried, found no
    profile, errored, or found the profile **without** a verified address. One
    synchronous `POST /api/v1/people/match` with every identifier the contact
    holds (Primary Email, LinkedIn URL, rendered name, domain;
@@ -76,7 +85,7 @@ is asked again with it. See [Sources](#sources) and
      `email_not_unlocked@…` placeholder of a credit-locked record is no
      address. A non-2xx (out of credits, rate limit) is a reason in the
      notes, not a failed run.
-6. **Update contact** — Inline function that replaces the sub-Zap:
+7. **Update contact** — Inline function that replaces the sub-Zap:
    - **Corroborate the enriched address first** (Path U): an enriched email that
      cannot be tied to this contact is **not written anywhere** — not Primary,
      not Secondary, not the Table — and is named in the Enrichment Notes instead.
@@ -117,7 +126,7 @@ is asked again with it. See [Sources](#sources) and
      name, which people decorate (`Jane Doe, MBA`, `Jane Doe 🚀`), and an
      Apollo name may belong to a fuzzy match, so neither replaces a first or
      last name the contact already has.
-7. **One Notion write** — a single `PATCH /v1/pages/{id}` sets the changed
+8. **One Notion write** — a single `PATCH /v1/pages/{id}` sets the changed
    properties, `Last Enriched`, **`Enrichment Notes`** and, when a photo was
    stored, the icon and cover. See [One PATCH per
    run](#one-patch-per-run-2026-12-07). The notes name the source
@@ -135,24 +144,27 @@ is asked again with it. See [Sources](#sources) and
    Until 2026-12-07 the outcome was posted as a **page comment** on every run
    (no @mention since 2026-10-03, when bot mentions were losing 18 of 45
    comments).
-8. **Return** — `{ pageId, enriched, source, emailPath }` (plus `emailSource`
+9. **Return** — `{ pageId, enriched, source, emailPath }` (plus `emailSource`
    when the address came from a different source than the profile,
    `linkedinViaApollo` on a handoff, `linkedinWritten`), plus
    `unverifiedEmail` and `identity` on a Path U run, `reasons` on a skip,
    `iconError` when a photo could not be stored or attached, and `notesError`
    when Notion refused the `Enrichment Notes` property.
-   An echo run returns `{ skipped: "own-write-echo", pageId }`.
+   An echo run returns `{ skipped: "own-write-echo", pageId }`, and a contact
+   with no email or LinkedIn URL `{ skipped: "no-email-or-linkedin", pageId }`.
 
 ## Workflow
 
 ```mermaid
 flowchart TD
-    A["Webhook: Contacts DB automation<br/>(page added / Linkedin edited)<br/>or Enrich button (hook_v2)"] --> P{"Empty ping?<br/>(URL test, browser hit, curl)"}
+    A["Notion trigger: new contact<br/>or Linkedin updated (polling)<br/>or Enrich button (catch hook)"] --> P{"Empty ping?<br/>(URL test, browser hit, curl)"}
     P -- yes --> PS(["Log and skip<br/>(no error raised)"])
     P -- no --> B["Extract contact page<br/>(name falls back to page title;<br/>domain falls back to email host)"]
     B --> EC{"Echo of our own write?<br/>not a button press, last edit by<br/>our Notion bot within 5 min<br/>of Last Enriched"}
     EC -- yes --> ECS(["Log and skip<br/>(no lookup, no write)"])
-    EC -- no --> L{"LinkedIn URL set?"}
+    EC -- no --> NI{"No Primary Email and<br/>no LinkedIn URL,<br/>and not a button press?"}
+    NI -- yes --> NIS(["Log and skip<br/>(no lookup, no write, 0 tasks)"])
+    NI -- no --> L{"LinkedIn URL set?"}
     L -- yes --> H["HarvestAPI find_profile<br/>(sync, findEmail on;<br/>one retry on the 30s timeout)"]
     H -- "profile + deliverable,<br/>valid email" --> E
     H -- "profile, no verified email<br/>(kept; email from Apollo)" --> AP
@@ -243,7 +255,8 @@ double-write. Both HarvestAPI calls (the first lookup and the handoff) share
 
 ## Loop guard
 
-Added 2026-11-03. The Contacts automation fires this workflow when `Linkedin`
+Added 2026-11-03. The Contacts automation (since 2026-12-10, the
+`poll-linkedin-updated` Notion trigger) fires this workflow when `Linkedin`
 is edited, and this workflow writes `Linkedin`, so its own write can fire it
 again. **That was already happening before Apollo:** a person pasting
 `linkedin.com/in/x` got HarvestAPI's `https://www.linkedin.com/in/x` written
@@ -394,16 +407,43 @@ carries properties, `Last Enriched`, `Enrichment Notes`, icon and cover.
 ### Task cost
 
 Runs: 16 in the week to 2026-12-07 (BigQuery `run_task_estimate`), so roughly
-60–100 a month. Echo runs and empty pings cost **0** (both skip before any
-call; the echo check used to cost a `users/me` read).
+60–100 a month; the 2026-12-10 audit put the Zap at ~450 tasks a month,
+because it fires on every new Contact, including the bare ones other Zaps
+create. Echo runs, empty pings and automatic runs on a contact with no email
+and no LinkedIn URL cost **0** (all skip before any call; the echo check used
+to cost a `users/me` read, and the no-identifier skip used to cost an Apollo
+match and a notes PATCH, 2 tasks, on most runs it covers).
 
 | Path | Calls | Tasks |
 |---|---|---|
+| No Primary Email and no LinkedIn URL, automatic run | none | 0 |
 | Skipped (no source found anything) | Apollo match, notes PATCH | 2 (3 with a HarvestAPI lookup) |
 | Enriched, no photo | HarvestAPI and/or Apollo, PATCH | 2–3 |
 | Enriched with photo | lookups, upload, status poll, PATCH | 4–6 (was 5–8) |
 
 Each HarvestAPI timeout retry adds one; Zapier Table reads and writes are free.
+
+## Skip without an identifier (2026-12-10)
+
+The Contacts automation fires on **every new contact**, and most of the
+workflow's task spend came from bare contacts other Zaps create: a name,
+perhaps a linked company, no email and no LinkedIn URL. For those the only
+lookup left was Apollo by name + company domain, a fuzzy match that then has
+to be corroborated, and a run that found nothing still paid for the Apollo
+call and the `Enrichment Notes` PATCH.
+
+Decided 2026-12-10, in a task-cut audit: **an automatic run on
+a contact with no `Primary Email` and no `Linkedin` is skipped on the payload
+alone**, before the first paid call. It writes nothing, not even the notes,
+since that PATCH is itself a task. Blank or whitespace-only values count as
+missing. `Secondary Email` does not count.
+
+- **A button press is never skipped** (`source.user_id` set, the same signal
+  the loop guard uses), so the name + domain path is still there on request.
+- Adding a LinkedIn URL later fires the `Linkedin` automation and enriches the
+  contact then. Adding only an email does not re-fire anything: press the
+  button.
+- Estimated saving: ~200–350 tasks a month (2026-12-10 audit).
 
 ## Identity corroboration
 
@@ -534,22 +574,45 @@ The Notion connection needs only update-content access to Contacts; since
 find_profile` (inputs `url`, `findEmail`, `skipSmtp`; booleans as the strings
 `"true"` / `"false"`) and one trigger, `new_received_connection`, unused here.
 
-## Trigger configuration
+## Triggers
 
-```json
-{
-  "selected_api": "WebHookCLIAPI@1.1.1",
-  "action": "hook_v2",
-  "authentication_id": null,
-  "params": {}
-}
-```
+Three deployments run the same `workflow.ts` (since 2026-12-10; the triggers
+are declared in [`zap.json`](zap.json)):
 
-Two Notion database automations on the Contacts DB send to the catch URL: the
-property automation (page added / `Linkedin` edited; its `source` carries no
-`user_id`) and the Enrich button (`source.user_id` = the person who pressed
-it). The trigger payload has the shape `{ source, data: { id, properties,
-last_edited_by, last_edited_time, … } }`.
+| Deployment | Trigger | What fires it |
+|---|---|---|
+| `catch-hook` | Webhooks by Zapier catch hook, `https://hooks.zapier.com/hooks/catch/20495893/nhoSna8Vs7pOWJ1X/` | The Contacts **Enrich** button (`source.user_id` = the person who pressed it, so it is never skipped as an echo or for a missing identifier) |
+| `poll-new` | Notion **New Data Source Item** on Contacts | Every new contact, including the ones other Zaps create |
+| `poll-linkedin-updated` | Notion **Updated Properties in Data Source Item** on Contacts, watching `Linkedin` (property id `TZwr`) | A `Linkedin` edit, by a person or by this workflow (the loop guard skips the latter) |
+
+**Why native triggers.** Polling triggers are free, they are defined in this
+repo rather than in a Notion automation that only lives in the Notion UI, and
+they read through the Zapier integration, which sees properties a database
+automation's webhook leaves out (on Companies, every property with
+property-level permissions; see
+[`notion-companies-to-zapier-table`](../notion-companies-to-zapier-table/)).
+The button stays on the catch hook, since a Notion button has no native
+trigger. On Companies the updated-properties trigger did not fire for a
+newly created page (2026-12-10), so a new contact runs once, through
+`poll-new`; a contact created with no email or LinkedIn URL skips there and
+runs again when someone adds the URL.
+
+**Payload shapes.** The catch hook gets the automation envelope `{ source,
+data: { id, properties, last_edited_by, last_edited_time, … } }` with typed
+property values. A Notion trigger item is the page object at the top level
+with **flattened** values (text and emails as strings, relations and
+multi-selects as arrays, a formula as `{type, string}`), and carries
+`last_edited_by` and `last_edited_time`, so the loop guard works the same.
+`webhookPropsFromTriggerItem` turns the item back into the typed shape. The
+flattened forms of a multi-select, a date and a URL rollup were not seen in a
+live Contacts item before this shipped, so each reader accepts every
+plausible form and treats anything else as empty.
+
+**Cutover (manual, after the PR merges):** once the two Notion deployments
+show runs, turn off the Contacts database automation's page-added and
+`Linkedin`-edited triggers, and keep the Enrich button posting to the catch
+URL. Until then every new contact and `Linkedin` edit runs twice, paying for
+two lookups.
 
 ## Test
 
@@ -559,8 +622,12 @@ against fake HarvestAPI, Apollo and Notion: source order, the merge judged on
 Apollo's record, the handoff (profile + address, profile only, nothing found),
 the Grace-shaped uncorroborated match (no handoff, no URL, no photo, Path U),
 Apollo's unverified/locked addresses and HTTP errors, the `Linkedin`
-write-only-on-change rule, and the loop guard (echo skipped; another bot, a
-button press, a late edit and a person's correction all run).
+write-only-on-change rule, the loop guard (echo skipped; another bot, a
+button press, a late edit and a person's correction all run), and the
+no-identifier skip (no calls at all; a button press, an email alone or a URL
+alone still run), and native trigger items (flattened shapes, the skip, a
+HarvestAPI run and the echo). Tests of the name + domain path use a
+button-press payload.
 
 Live:
 
