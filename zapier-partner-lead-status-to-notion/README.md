@@ -25,7 +25,7 @@ flowchart TD
     C -- yes --> U(["unchanged — free"])
     C -- no --> F{"row exists?<br/>(cache, else query by<br/>SPOT Id / Zapier Client Id)"}
     F -- yes --> P["PATCH SPOT-owned fields"]
-    F -- no --> K["resolve links:<br/>lead Table → Company · email Table → Account Owner<br/>(+1 read: contact's Related Company)"]
+    F -- no --> K["resolve links:<br/>lead Table → Company · email Table → Account Owner<br/>(else +1 query: Company by Zapier Client Id,<br/>else +1 read: contact's Related Company)"]
     K --> N["create row<br/>(default template if any)"]
     P --> W["write cache row"]
     N --> W
@@ -37,7 +37,7 @@ The fields SPOT owns are written on every sync: `Lead Name`, `Type`, `Program`, 
 
 The relations are written differently depending on the record type:
 
-- **Referral lead:** `Company` and `Account Owner` are set **only when the row is created**. After that the row belongs to whoever curates it. Company comes from the register Zap's lead Table, then from the legacy `Zapier Client Id` on Companies, then from the Account Owner's single `Related Company`. When a lead Table row exists, `Source` is set to `Notion CRM` (the lead was registered from Notion).
+- **Referral lead:** `Company` and `Account Owner` are set **only when the row is created**. After that the row belongs to whoever curates it. Company comes from the register Zap's lead Table, then from the legacy `Zapier Client Id` on Companies (queried only at that point, one task), then from the Account Owner's single `Related Company`. When a lead Table row exists, `Source` is set to `Notion CRM` (the lead was registered from Notion).
 - **Project request:** `Deal`, `Company` and `Account Owner` come from the *SPOT Project Requests* Table that the intake Zaps write. They are rewritten on every sync, because they only appear once a request is Accepted and filed. A request that was never filed is linked only to the requester's contact, if one exists.
 
 An unknown status or source is never written, because writing an unrecognised select option creates a new one. It is logged instead.
@@ -48,10 +48,10 @@ An unknown status or source is never written, because writing an unrecognised se
 | --- | --- |
 | Status trigger fires, nothing changed | 0 (the trigger and Table reads are free) |
 | A record changed, row exists | 1 (PATCH) |
-| A new record | 2–3 (duplicate-guard query, create, and a contact read when the owner is in the CRM) |
-| Daily sweep, nothing changed | 3 (two SPOT reads and one Companies query) |
+| A new record | 2–4 (duplicate-guard query, create; for a referral lead the register Zap's Table doesn't know, a Companies query by client id, then a contact read if that finds nothing and the owner is in the CRM) |
+| Daily sweep, nothing changed | 2 (the two SPOT reads) |
 
-That works out to about 90 tasks a month for the sweep, plus one or two per real status change. The 263 referral leads are mostly event sign-ups that expired in October, so real changes are rare. Each sweep is capped at `MAX_WRITES_PER_RUN = 60` writes. Records over the cap are reported as `deferred` and picked up by the next run.
+That works out to about 60 tasks a month for the sweep, plus one or two per real status change. The 263 referral leads are mostly event sign-ups that expired in October, so real changes are rare. Each sweep is capped at `MAX_WRITES_PER_RUN = 60` writes. Records over the cap are reported as `deferred` and picked up by the next run.
 
 ## Backfill
 
@@ -82,6 +82,7 @@ This replaces `scripts/backfill-zapier-partner-leads.mjs`, which was deleted alo
 ## Maintainer notes
 
 - **Raw Notion API, not `NotionCLIAPI`.** `create_database_item` and `update_database_item` address properties through a cached schema that lags new properties. The raw API names them directly. Creates pass `template: {type: "default"}` and retry without it **only** on the "no default template" 400 (`isNoDefaultTemplateError`), so a default template added to Partner Leads later is picked up with no code change (repo rule 5).
+- **Why the sweep has no further cuts (2026-12-10).** Until then every sweep also queried Companies for all legacy `Zapier Client Id`s up front, a task a day used only when a new lead's row was created; that query now runs only then. The two SPOT reads are the sweep itself: SPOT is the source, so no Table mirror can stand in for them, and the change detection after them is already free (the *Partner Leads (SPOT sync)* Table). The next cut would be weekly instead of daily, which Dennis declined on 2026-12-10; another would be dropping the sweep if the `status-trigger` deployment proves it fires.
 - **The duplicate guard throws** if two rows already match one SPOT id or client id. Two rows for one lead is a data problem a person should see. Picking one, or creating a third, would hide it.
 - **The cache is written last**, and a failed cache write is logged rather than retried: the Notion row is already right, and the next sync finds it through the duplicate guard.
 - **Step ids carry the SPOT id**, so they live in `syncRecord(ctx, …)`. The publish-time analyzer rejects template-literal step ids in the workflow body but doesn't follow `ctx` into a helper, and it requires every step name in the body to be unique, which is why the event path's partner-contacts step is named `event-partner-contacts`.

@@ -36,7 +36,7 @@
           "weekends": "yes"
         },
         "authentication_note": "Schedule by Zapier needs no connection. SPOT and Notion are bound as connection aliases because both are called from the workflow body.",
-        "params_note": "Daily at 8:00 AM account time (Asia/Singapore), an hour before spot-accepted-sweep-to-notion so a request it files on the same day is linked the next morning. Each fire costs 2 SPOT reads + 1 Notion query + one task per changed record."
+        "params_note": "Daily at 8:00 AM account time (Asia/Singapore), an hour before spot-accepted-sweep-to-notion so a request it files on the same day is linked the next morning. Each fire costs 2 SPOT reads + one task per changed record (the Companies query for legacy client ids runs only when a new referral lead row is created, since 2026-12-10)."
       },
       "description": "Daily: read every SPOT referral lead and project request and upsert whatever changed into Partner Leads (backstop + backfill).",
       "deploy": {
