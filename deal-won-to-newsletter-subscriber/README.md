@@ -112,6 +112,17 @@ About two won deals a month (run history shows three real ones between 2026-11-0
 
 Repo rule 5 (default templates) does not apply: no Notion page is ever created.
 
+## Verified 2026-12-10 (native trigger)
+
+A test deal linked to Dennis's own contact (already subscribed) was moved from Lead to Closed Won at 10:32Z, then trashed.
+
+| Deployment | Run | Result |
+| --- | --- | --- |
+| `poll-status` | `01a25f82-b1ce-7c0b-83c2-e92549bcbfcd` | Fired 10 s after the edit. `source: "trigger"`, no page read; already subscribed, short-circuited (1 task) |
+| `catch-hook` | `01a25f82-bc24-7c76-b100-384fbd5f2210` | The Deals automation, still on then. Same result from the payload (1 task) |
+
+The native item flattens the rollup to `[{"type": "email", "email": "…"}]`, which `flatEmails` reads. Status comes as the plain string `"Closed Won"`. A Notion automation also linked the contact's Company (workFlowers) to the deal on its own. No other Zap ran, on create or on the win.
+
 ## Verified 2026-08-10
 
 | Path | Run | Result |
