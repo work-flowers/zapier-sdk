@@ -395,6 +395,25 @@ function isOwnWriteEchoCandidate(contact: ContactData): boolean {
   return gap >= -1 && gap <= ECHO_WINDOW_MINUTES;
 }
 
+// --- Skip without an identifier (2026-12-10) ----------------------------------
+//
+// Every new Contact fires this workflow, including the bare ones other Zaps
+// create (a name, maybe a company, nothing else). For those the only lookup
+// left was Apollo by name + company domain, whose fuzzy match must then be
+// corroborated, and a run that found nothing still paid for the Apollo call
+// and the Enrichment Notes PATCH. Dennis's call (2026-12-10): an automatic
+// run on a contact with no Primary Email AND no LinkedIn URL is skipped on the
+// payload alone, before the first paid call, and writes nothing (not even the
+// notes). A button press still runs the full chain, name + domain included.
+// Adding an email or a LinkedIn URL later re-fires the workflow through the
+// Linkedin automation, or the button can be pressed.
+
+/** True when an automatic run has neither a Primary Email nor a LinkedIn URL
+ *  to enrich from. A button press is never skipped. */
+function lacksIdentifier(contact: ContactData): boolean {
+  return !contact.pressedByUser && !contact.primaryEmail.trim() && !contact.linkedinUrl.trim();
+}
+
 // --- Enrichment result extraction ------------------------------------------
 
 /** HarvestAPI first when the contact has a LinkedIn URL, Apollo as the
@@ -1737,6 +1756,16 @@ const workflow = defineDurable(
         `Skipping ${contact.pageId}: triggered by this workflow's own write (last edit ${contact.lastEditedTime}, Last Enriched ${contact.lastEnriched}).`,
       );
       return { skipped: "own-write-echo", pageId: contact.pageId };
+    }
+
+    // Nothing reliable to look the person up by (see "Skip without an
+    // identifier"): an automatic run is skipped before any call, so it costs
+    // no task. A button press is an explicit request and still runs.
+    if (lacksIdentifier(contact)) {
+      console.log(
+        `Skipping ${contact.pageId}: no Primary Email and no LinkedIn URL (automatic run, not a button press).`,
+      );
+      return { skipped: "no-email-or-linkedin", pageId: contact.pageId };
     }
 
     console.log(

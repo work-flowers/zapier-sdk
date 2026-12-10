@@ -169,6 +169,11 @@ async function run(input, fakes) {
 }
 
 const LI = "https://www.linkedin.com/in/alice-peng";
+// A button press (`source.user_id` set). Runs on a contact with no email and
+// no LinkedIn URL go through the name + domain chain only when pressed; an
+// automatic one is skipped (see the skip tests below).
+const PRESS = { type: "automation", user_id: "121d872b-594c-810b-ba5a-000206eeef1e" };
+const pressed = (over = {}, data = {}) => payload(over, data, PRESS);
 const harvestRow = (over = {}) => ({
   publicIdentifier: "alice-peng",
   firstName: "Alice",
@@ -294,22 +299,22 @@ const PHOTO = "https://media.licdn.com/dms/image/v2/abc/profile-displayphoto-shr
   check("…and is not handed back to HarvestAPI", harvestUrls(log), [LI]);
 }
 {
-  const { out, log } = await run(payload(), { apollo: apolloPerson({ email_status: "unverified" }) });
+  const { out, log } = await run(pressed(), { apollo: apolloPerson({ email_status: "unverified" }) });
   check("an unverified Apollo address is not written", updateOf(log)["properties|||Primary Email|||email"], undefined);
   check("…the comment names it and its status", /Apollo: found a\.peng@moxa\.com but its status is unverified/.test(notesOf(log)), true);
   check("…the rest of the match still is", out.source, "apollo");
 }
 {
-  const { out, log } = await run(payload(), { apollo: apolloPerson({ email: "email_not_unlocked@moxa.com" }) });
+  const { out, log } = await run(pressed(), { apollo: apolloPerson({ email: "email_not_unlocked@moxa.com" }) });
   check("Apollo's locked-email placeholder is no address", [updateOf(log)["properties|||Primary Email|||email"], /email_not_unlocked/.test(notesOf(log))], [undefined, false]);
   check("…the match is still used", out.source, "apollo");
 }
 {
-  const { out } = await run(payload(), { apollo: apolloPerson(), apolloStatus: 422 });
+  const { out } = await run(pressed(), { apollo: apolloPerson(), apolloStatus: 422 });
   check("an Apollo HTTP error is a reason, not a failed run", [out.enriched, /^apollo error: http 422/.test(out.reasons?.[0] ?? "")], [false, true]);
 }
 {
-  const { out, log } = await run(payload({
+  const { out, log } = await run(pressed({
     Name: { type: "title", title: [{ plain_text: "alice@gmail.com" }] },
     Domain: { type: "rollup", rollup: { type: "array", array: [] } },
   }), {});
@@ -320,7 +325,7 @@ const PHOTO = "https://media.licdn.com/dms/image/v2/abc/profile-displayphoto-shr
 // --- The handoff: Apollo finds the LinkedIn URL, HarvestAPI reads it ------------------
 const APOLLO_LI = "http://www.linkedin.com/in/alice-peng";
 {
-  const { out, log } = await run(payload(), {
+  const { out, log } = await run(pressed(), {
     apollo: apolloPerson({ email: null }),
     harvestByUrl: { [APOLLO_LI]: harvestRow({ photo: PHOTO }) },
   });
@@ -334,21 +339,21 @@ const APOLLO_LI = "http://www.linkedin.com/in/alice-peng";
   check("…the comment names the handoff", /via HarvestAPI \(LinkedIn profile found by Apollo\) and updated: primary email, LinkedIn URL/.test(notesOf(log)), true);
 }
 {
-  const { out, log } = await run(payload(), {
+  const { out, log } = await run(pressed(), {
     apollo: apolloPerson(),
     harvestByUrl: { [APOLLO_LI]: harvestRow({ email: null, emails: [] }) },
   });
   check("handoff profile without an email takes Apollo's", [out.source, out.emailSource, updateOf(log)["properties|||Primary Email|||email"]], ["harvestapi", "apollo", "a.peng@moxa.com"]);
 }
 {
-  const { out, log } = await run(payload(), { apollo: apolloPerson(), harvestByUrl: {} });
+  const { out, log } = await run(pressed(), { apollo: apolloPerson(), harvestByUrl: {} });
   check("handoff finds nothing → Apollo's data stands", [out.source, updateOf(log)["properties|||Primary Email|||email"]], ["apollo", "a.peng@moxa.com"]);
   check("…including the URL it found", updateOf(log)["properties|||Linkedin|||url"], APOLLO_LI);
 }
 {
   // The Grace Tang shape: a personal Gmail, no Company, no LinkedIn — Apollo
   // matches someone of the same name elsewhere. Nothing ties it to the contact.
-  const { out, log } = await run(payload({
+  const { out, log } = await run(pressed({
     Name: { type: "title", title: [{ plain_text: "Grace Tang" }] },
     "Primary Email": { type: "email", email: "grace.t@gmail.com" },
     Domain: { type: "rollup", rollup: { type: "array", array: [] } },
@@ -417,7 +422,7 @@ const APOLLO_LI = "http://www.linkedin.com/in/alice-peng";
   check("…and is named in the notes", /Profile photo not stored: Notion could not import the photo/.test(notesOf(log)), true);
 }
 {
-  const { out } = await run(payload(), { apollo: apolloPerson({ photo_url: PHOTO }), harvestByUrl: {} });
+  const { out } = await run(pressed(), { apollo: apolloPerson({ photo_url: PHOTO }), harvestByUrl: {} });
   check("a corroborated Apollo match's photo is used", out.iconUpdated, true);
 }
 
@@ -486,6 +491,29 @@ check("the echo shape is a candidate", isOwnWriteEchoCandidate(extractContactDat
   check("never enriched → not a candidate", isOwnWriteEchoCandidate(extractContactData(payload())), false);
 }
 
+// --- Skip without an identifier (2026-12-10) -------------------------------------------
+{
+  const { out, log } = await run(payload(), { apollo: apolloPerson(), harvest: harvestRow() });
+  check("no email, no LinkedIn, automatic run → skipped", out, { skipped: "no-email-or-linkedin", pageId: PAGE });
+  check("…before any call at all (no Apollo, no notes PATCH)", log, []);
+}
+{
+  const { out, log } = await run(payload({ "Primary Email": { type: "email", email: "  " }, Linkedin: { type: "url", url: "" } }), {});
+  check("blank strings count as missing", [out.skipped, log.length], ["no-email-or-linkedin", 0]);
+}
+{
+  const { out, log } = await run(pressed(), { apollo: apolloPerson(), harvestByUrl: { [LI]: harvestRow() } });
+  check("a button press on the same contact still runs the full chain", [calledApollo(log), out.enriched], [true, true]);
+}
+{
+  const { out, log } = await run(payload({ "Primary Email": { type: "email", email: "alice@gmail.com" } }), { apollo: apolloPerson(), harvestByUrl: {} });
+  check("a Primary Email alone is enough to run", [out.skipped, calledApollo(log)], [undefined, true]);
+}
+{
+  const { out, log } = await run(withLi(), { harvest: harvestRow() });
+  check("a LinkedIn URL alone is enough to run", [out.skipped, harvestUrls(log)], [undefined, [LI]]);
+}
+
 // --- One PATCH per run: properties, notes, icon and cover (2026-12-07) -----------------
 const notionWrites = (log) => log.filter((e) =>
   e.actionKey === "update_database_item" || /\/comments$/.test(e.fetch ?? "") || (e.method === "PATCH" && /\/pages\//.test(e.fetch ?? "")));
@@ -503,7 +531,7 @@ const notionWrites = (log) => log.filter((e) =>
   check("…output reports the notes as written", out.notesError, undefined);
 }
 {
-  const { out, log } = await run(payload({
+  const { out, log } = await run(pressed({
     Name: { type: "title", title: [{ plain_text: "alice@gmail.com" }] },
     Domain: { type: "rollup", rollup: { type: "array", array: [] } },
   }), {});
