@@ -116,15 +116,15 @@ type PageSnapshot = {
   data: Record<string, string>;
 };
 
-async function fetchPageSnapshot(pageId: string): Promise<PageSnapshot> {
-  const res = await sdk.fetch(`${NOTION_API}/pages/${pageId}`, {
-    connection: NOTION_CONNECTION,
-    headers: { "Notion-Version": NOTION_VERSION },
-  });
-  if (!res.ok) {
-    throw new Error(`Notion get page failed (${res.status}): ${await res.text()}`);
-  }
-  const p: any = await res.json();
+// Every property the snapshot reads. The payload is trusted only when it
+// carries all of them: a missing key would otherwise clear that column, since
+// an empty value in Notion clears the table value.
+const REQUIRED_PROPS = ["Company Name", "ID", "Website", ...RICH_TEXT_PROPS] as const;
+
+// Build the snapshot from a Notion page object: the API response, or the page
+// a database automation sends in `data` (same shape, when the automation is
+// set to include properties).
+function snapshotFromPage(p: any): PageSnapshot {
   const props = p.properties || {};
   const uid = props["ID"]?.unique_id;
   const data: Record<string, string> = {
@@ -138,10 +138,51 @@ async function fetchPageSnapshot(pageId: string): Promise<PageSnapshot> {
   for (const f of RICH_TEXT_PROPS) data[f] = plainText(props[f]?.rich_text);
   return {
     pageId: dashUuid(String(p.id)),
-    archived: Boolean(p.archived || p.in_trash),
+    archived: Boolean(p.archived || p.is_archived || p.in_trash),
     lastEdited: String(p.last_edited_time ?? ""),
     data,
   };
+}
+
+/**
+ * The snapshot carried by the webhook itself, or the reason it can't be used.
+ * Free: no Notion read. Falls back (reason set) when the payload is not a full
+ * page object: the restore forward from notion-page-deleted-to-zapier-tables
+ * sends only `{data: {id}}`, and an automation that stops including a property
+ * must not blank that column.
+ */
+function snapshotFromPayload(raw: unknown, pageId: string): { snap?: PageSnapshot; reason?: string } {
+  const page = raw && typeof raw === "object" ? (raw as any).data : undefined;
+  if (!page || typeof page !== "object") return { reason: "no-page-object" };
+  if (dashUuid(String(page.id ?? "")) !== pageId) return { reason: "page-id-mismatch" };
+  if (!page.last_edited_time) return { reason: "no-last-edited-time" };
+  const props = page.properties;
+  if (!props || typeof props !== "object") return { reason: "no-properties" };
+  const missing = REQUIRED_PROPS.filter((k) => !(k in props));
+  if (missing.length) return { reason: `missing-properties: ${missing.join(", ")}` };
+  // Shape check: a value in any other form would read as empty and blank the
+  // column, so an unexpected shape falls back to Notion instead.
+  const badShape = [
+    Array.isArray(props["Company Name"]?.title) ? "" : "Company Name",
+    props["ID"]?.type === "unique_id" ? "" : "ID",
+    props["Website"]?.type === "url" ? "" : "Website",
+    ...RICH_TEXT_PROPS.map((f) => (Array.isArray(props[f]?.rich_text) ? "" : f)),
+  ].filter(Boolean);
+  if (badShape.length) return { reason: `unexpected-shape: ${badShape.join(", ")}` };
+  return { snap: snapshotFromPage(page) };
+}
+
+// Paid: one sdk.fetch through the Notion connection = 1 task. Used only when
+// the payload can't be trusted, or two edits share a last_edited_time.
+async function fetchPageSnapshot(pageId: string): Promise<PageSnapshot> {
+  const res = await sdk.fetch(`${NOTION_API}/pages/${pageId}`, {
+    connection: NOTION_CONNECTION,
+    headers: { "Notion-Version": NOTION_VERSION },
+  });
+  if (!res.ok) {
+    throw new Error(`Notion get page failed (${res.status}): ${await res.text()}`);
+  }
+  return snapshotFromPage(await res.json());
 }
 
 async function findRecords(pageId: string) {
@@ -159,7 +200,13 @@ async function findRecords(pageId: string) {
 // only write when the snapshot's last_edited_time is >= the stored one, so an
 // older event that lost a race can never overwrite a newer write. Returns what
 // happened so the reconcile pass (and run output) can report it.
-async function upsertSnapshot(snap: PageSnapshot): Promise<string> {
+//
+// `fromNotion` marks a snapshot read from Notion just now. A webhook snapshot
+// is not: Notion's last_edited_time is minute-granular, so two edits in one
+// minute carry the same timestamp and nothing says which is newer. A webhook
+// snapshot that would change a row stamped with the same minute therefore
+// writes nothing and returns "tie", and the caller settles it with a fetch.
+async function upsertSnapshot(snap: PageSnapshot, fromNotion = false): Promise<string> {
   const existing = await findRecords(snap.pageId);
 
   if (snap.archived) {
@@ -188,8 +235,8 @@ async function upsertSnapshot(snap: PageSnapshot): Promise<string> {
       // Make sure the surviving record carries this snapshot (the winner may
       // have been written by the other racer with equally-current data, but a
       // guarded update is cheap and safe).
-      await guardedUpdate(after[0], snap);
-      return "created-deduped";
+      const winner = await guardedUpdate(after[0], snap, fromNotion);
+      return winner === "tie" ? "tie" : "created-deduped";
     }
     return "created";
   }
@@ -201,10 +248,41 @@ async function upsertSnapshot(snap: PageSnapshot): Promise<string> {
       records: existing.slice(1).map((r: any) => r.id),
     });
   }
-  return guardedUpdate(existing[0], snap);
+  return guardedUpdate(existing[0], snap, fromNotion);
 }
 
-async function guardedUpdate(record: any, snap: PageSnapshot): Promise<string> {
+function recordMatches(record: any, snap: PageSnapshot): boolean {
+  return Object.entries(snap.data).every(([k, v]) => {
+    const cur = record.data?.[k];
+    const curStr = cur && typeof cur === "object" ? String(cur.link ?? "") : String(cur ?? "");
+    return curStr === v || curStr === `https://${v}` || curStr === `http://${v}`;
+  });
+}
+
+/**
+ * After the race window: re-read the row (free) and decide whether this run's
+ * write still stands. Returns "fetch" when only Notion can settle it.
+ * - row stamped newer than this snapshot: a later event won, fine.
+ * - row stamped older: an older event landed after ours; re-apply ours.
+ * - same stamp but different values: a same-minute edit; ask Notion.
+ * - row gone: the page was trashed since (the delete Zap removed it); leave it.
+ */
+async function reconcileFromTable(snap: PageSnapshot): Promise<string> {
+  const rows = await findRecords(snap.pageId);
+  if (snap.archived) {
+    if (!rows.length) return "in-sync";
+    await sdk.deleteTableRecords({ table: TABLE_ID, records: rows.map((r: any) => r.id) });
+    return `archived-deleted-${rows.length}`;
+  }
+  if (!rows.length) return "row-gone";
+  const storedTs = String(rows[0].data?.[LAST_EDITED_FIELD] ?? "");
+  if (rows.length === 1 && recordMatches(rows[0], snap)) return "in-sync";
+  if (storedTs > snap.lastEdited) return "newer-present";
+  if (storedTs === snap.lastEdited && rows.length === 1) return "fetch";
+  return `reapplied-${await upsertSnapshot(snap)}`;
+}
+
+async function guardedUpdate(record: any, snap: PageSnapshot, fromNotion: boolean): Promise<string> {
   const storedTs = String(record.data?.[LAST_EDITED_FIELD] ?? "");
   if (storedTs && snap.lastEdited && snap.lastEdited < storedTs) {
     return "skipped-stale"; // a newer event already wrote; do not regress
@@ -212,14 +290,9 @@ async function guardedUpdate(record: any, snap: PageSnapshot): Promise<string> {
   // Skip no-op writes so idle webhooks don't touch edited_at. Link fields are
   // compared scheme-insensitively: Zapier Tables normalizes bare domains to
   // https://, so "acme.com" and a stored "https://acme.com" are the same value.
-  const dirty = Object.entries(snap.data).some(([k, v]) => {
-    const cur = record.data?.[k];
-    const curStr = cur && typeof cur === "object" ? String(cur.link ?? "") : String(cur ?? "");
-    if (curStr === v) return false;
-    if (curStr === `https://${v}` || curStr === `http://${v}`) return false;
-    return true;
-  });
+  const dirty = !recordMatches(record, snap);
   if (!dirty) return "unchanged";
+  if (!fromNotion && storedTs && storedTs === snap.lastEdited) return "tie";
   await sdk.updateTableRecords({
     table: TABLE_ID,
     keyMode: "names",
@@ -232,7 +305,7 @@ async function guardedUpdate(record: any, snap: PageSnapshot): Promise<string> {
 const workflow = defineDurable({
   name: "notion-companies-to-zapier-table",
   description:
-    "Mirror a Notion Companies record into the company-ID Zapier Table, keyed on Notion Page ID. Race-safe: re-fetches current page state (webhook is a ping), guards updates on last_edited_time, dedupes racing creates, and reconciles after a short delay.",
+    "Mirror a Notion Companies record into the company-ID Zapier Table, keyed on Notion Page ID. Reads the page from the automation's webhook payload (0 tasks); reads Notion only when the payload is incomplete or two edits share a minute. Guards updates on last_edited_time, dedupes racing creates, and reconciles against the table after a short delay.",
   inputSchema: InputSchema,
   run: async (ctx, rawInput) => {
     const norm = normalizeInput(rawInput);
@@ -247,32 +320,59 @@ const workflow = defineDurable({
       norm && typeof norm === "object" && (norm as any).previewOnly,
     );
 
-    // 1. Fetch the page's CURRENT state — never trust the webhook payload.
-    const snap = await ctx.step("fetch-notion-page", () => fetchPageSnapshot(pageId));
-
-    if (previewOnly) {
-      return { previewOnly: true, snapshot: snap };
+    // 1. Take the page's state from the webhook itself (free). The Companies
+    //    automation sends every property; anything short of a full page
+    //    object (the restore forward, a hand-run) falls back to a Notion read.
+    const fromPayload = snapshotFromPayload(norm, pageId);
+    let paidFetches = 0;
+    let snap: PageSnapshot;
+    if (fromPayload.snap) {
+      snap = fromPayload.snap;
+    } else {
+      console.log(`payload not usable (${fromPayload.reason}); reading the page from Notion`);
+      snap = await ctx.step("fetch-notion-page", () => fetchPageSnapshot(pageId));
+      paidFetches++;
     }
 
-    // 2. Guarded upsert (create / update / dedupe / archive-delete).
-    const outcome = await ctx.step("upsert-table-record", () => upsertSnapshot(snap));
+    if (previewOnly) {
+      return { previewOnly: true, source: fromPayload.snap ? "payload" : "notion", snapshot: snap };
+    }
 
-    // 3. Reconcile: wait out the race window, then re-check Notion vs the
-    //    table and re-write if anything drifted. The last-finishing run always
-    //    leaves the table matching Notion — same end-state guarantee as a
-    //    Delay-queue serialized on page_id, without the queue.
+    // 2. Guarded upsert (create / update / dedupe / archive-delete). Table
+    //    calls are free.
+    let outcome = await ctx.step("upsert-table-record", () =>
+      upsertSnapshot(snap, !fromPayload.snap),
+    );
+
+    // 2b. Same-minute edits: the webhook can't say which is newer, so read
+    //     the page once and write what Notion has now.
+    let written = snap;
+    if (outcome === "tie") {
+      const fresh = await ctx.step("fetch-notion-page-tie", () => fetchPageSnapshot(pageId));
+      paidFetches++;
+      written = fresh;
+      outcome = await ctx.step("upsert-after-tie", () => upsertSnapshot(fresh, true));
+      outcome = `tie-${outcome}`;
+    }
+
+    // 3. Reconcile: wait out the race window, then re-read the ROW (free) and
+    //    re-apply this snapshot if an older event overwrote it. Only a
+    //    same-minute conflict reads Notion.
     await ctx.wait("reconcile-delay", 20);
-    const reconcile = await ctx.step("reconcile", async () => {
-      const fresh = await fetchPageSnapshot(pageId);
-      const result = await upsertSnapshot(fresh);
-      return { lastEdited: fresh.lastEdited, result };
-    });
+    let reconcile = await ctx.step("reconcile", () => reconcileFromTable(written));
+    if (reconcile === "fetch") {
+      const fresh = await ctx.step("fetch-notion-page-reconcile", () => fetchPageSnapshot(pageId));
+      paidFetches++;
+      reconcile = `fetched-${await ctx.step("upsert-after-reconcile", () => upsertSnapshot(fresh, true))}`;
+    }
 
     return {
       pageId,
       company: snap.data["Company Name"],
+      source: fromPayload.snap ? "payload" : `notion (${fromPayload.reason})`,
       outcome,
       reconcile,
+      paidFetches,
     };
   },
 });
