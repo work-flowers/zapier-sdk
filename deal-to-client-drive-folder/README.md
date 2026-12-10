@@ -18,7 +18,7 @@ Supersedes the never-deployed
 
 ```mermaid
 flowchart TD
-    A["Notion Deals automation / button<br/>POSTs deal page to catch hook"] --> B{"Empty ping?"}
+    A["Notion Deals automation<br/>POSTs deal page to catch hook"] --> B{"Empty ping?"}
     B -- yes --> S1(["Skip — log only"])
     B -- no --> C{"Payload carries Deal Name<br/>and Company?"}
     C -- yes --> D{"Company relation set?"}
@@ -44,13 +44,17 @@ flowchart TD
 
 ## Trigger and payload
 
-Fired by the **Create Google Drive Folder** button on Deals (a Notion
-automation, so the body is Notion's automation envelope:
-`{ source, data: { object: "page", id, properties } }`). Every live run from
-2026-10-13 to 2026-12-03 came from that one automation, mostly on deals still
-at *Lead* and at user pace (three presses on one deal in four minutes), which
-is a button rather than a database trigger, so it stays a catch hook instead
-of moving to a native Notion trigger.
+Fired by a Notion **Deals database automation** whose body is Notion's
+automation envelope (`{ source, data: { object: "page", id, properties } }`).
+Every live run from 2026-10-13 to 2026-12-03 came from one automation
+(`…cb5b0b80`) with no `user_id`, and the same automation fires
+[`deal-to-client-slack-channel`](../deal-to-client-slack-channel/) in the same
+minute through a second webhook action. Its trigger condition isn't readable
+through the API; the runs (mostly deals at *Lead*, and three runs on one deal
+in four minutes as its Company was set, cleared and set again) fit "a deal is
+added or its Company is edited". Moving to a native Notion trigger would mean
+moving both Zaps off that shared automation together, so it is left as a
+separate decision; the catch hook is unchanged here.
 
 Since 2026-12-10 the deal's `Deal Name` and `Company` relation are read **off
 the payload** instead of re-fetching the deal page (one paid Notion read
@@ -60,14 +64,12 @@ always carries them. `dealFromPayload` requires both to be present, the
 anything else (a bare page id, a hand-made POST, a property missing from the
 payload) falls back to the Notion read rather than reading "missing" as
 "empty". The Company page is still read, because its `Google Drive Folder ID`
-guard and `Website` aren't in the deal payload (the Deals rollup of the
-folder is a formula of a formula, and a fresh read is what makes the guard
-safe against double presses).
+guard and `Website` aren't in the deal payload, and a fresh read is what
+keeps the guard safe when the automation fires twice in quick succession.
 
 ## Cost
 
-About **4–5 runs a month** (9 live runs between 2026-10-13 and 2026-12-03,
-all button presses).
+About **4–5 runs a month** (9 live runs between 2026-10-13 and 2026-12-03).
 
 | Path | Paid calls | Tasks |
 | --- | --- | --- |

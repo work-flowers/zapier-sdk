@@ -297,9 +297,9 @@ const workflow = defineDurable<Input, unknown>(
     const dealPageId = extractPageId(payload);
 
     // 1. The deal's name and Company relation come straight off the Notion
-    //    button/automation payload (`data.properties`), which saves a paid
-    //    Notion read per run. Neither property is permission-restricted, and
-    //    the payload is the page as it stood when the button was pressed. Only
+    //    automation payload (`data.properties`), which saves a paid Notion
+    //    read per run. Neither property is permission-restricted, and the
+    //    payload is the page as it stood when the automation fired. Only
     //    a payload without them (a bare page id, a hand-made POST) re-reads
     //    the deal.
     const fromPayload = dealFromPayload(payload, dealPageId);
