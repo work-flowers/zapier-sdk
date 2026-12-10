@@ -1,7 +1,7 @@
 {
   "name": "company-ids-table-to-fivetran-sheet",
   "workflow_id": "01a028c6-fd9e-7720-bb75-e2acd7ffc4dc",
-  "current_version_id": "01a25f73-8aa7-70a5-8b6a-bd14004ffec0",
+  "current_version_id": "01a25f85-7b8d-7e16-945d-46a5ef0c07bc",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AXQm4p69Og15gqEpzbe2tg",
   "enabled": true,
   "is_private": false,
@@ -44,7 +44,7 @@
     "@zapier/zapier-sdk": "0.130.3"
   },
   "created_at": "2026-08-22",
-  "version_created_at": "2026-12-10T10:15:37.716Z",
+  "version_created_at": "2026-12-10T10:35:13.497Z",
   "replaces_classic_zap": "Refresh Company IDs Table in Fivetran Sheet",
   "cutover": {
     "classic_zap_disabled": "2026-08-22 — confirmed by Dennis. Not machine-verifiable: classic Zaps are exposed by neither the SDK CLI nor the MCP connector.",
