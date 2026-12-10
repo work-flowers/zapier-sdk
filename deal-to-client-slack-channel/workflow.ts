@@ -115,6 +115,46 @@ function peopleIds(prop: unknown): string[] {
     .map(dashUuid);
 }
 
+type DealSnapshot = {
+  archived: boolean;
+  dealName: string;
+  companyId: string | null;
+  ownerId: string | null;
+};
+
+/** The three deal properties the workflow uses, off a Notion page object in
+ *  API shape (the REST response, or the page a database automation sends). */
+function dealFromPage(page: any): DealSnapshot {
+  const props = page?.properties ?? {};
+  return {
+    archived: Boolean(page?.archived || page?.in_trash || page?.is_archived),
+    dealName: plainText(props[DEAL_TITLE_PROP]?.title),
+    companyId: relationIds(props[DEAL_COMPANY_PROP])[0] ?? null,
+    ownerId: peopleIds(props[DEAL_OWNER_PROP])[0] ?? null,
+  };
+}
+
+/**
+ * The deal carried by the Deals automation's webhook (`{source, data: page}`),
+ * or the reason it can't be used. Every property read must be present in API
+ * shape: a page the automation stopped sending a property for must fall back
+ * to a read, not be taken as "no company" or "no owner". The automation's
+ * payload leaves out properties with property-level permissions, but none of
+ * these three has any. `has_more` on the relation means it was truncated.
+ */
+export function dealFromPayload(raw: unknown, dealPageId: string): { deal?: DealSnapshot; reason?: string } {
+  const page = raw && typeof raw === "object" ? (raw as any).data : undefined;
+  if (!page || typeof page !== "object" || page.object !== "page") return { reason: "no-page-in-payload" };
+  if (dashUuid(firstString(page.id)) !== dealPageId) return { reason: "page-id-mismatch" };
+  const props = page.properties;
+  if (!props || typeof props !== "object") return { reason: "no-properties" };
+  if (!Array.isArray(props[DEAL_TITLE_PROP]?.title)) return { reason: `missing ${DEAL_TITLE_PROP}` };
+  if (!Array.isArray(props[DEAL_COMPANY_PROP]?.relation)) return { reason: `missing ${DEAL_COMPANY_PROP}` };
+  if (props[DEAL_COMPANY_PROP].has_more) return { reason: `${DEAL_COMPANY_PROP} truncated` };
+  if (!Array.isArray(props[DEAL_OWNER_PROP]?.people)) return { reason: `missing ${DEAL_OWNER_PROP}` };
+  return { deal: dealFromPage(page) };
+}
+
 /** Pull the Notion page id out of whatever the trigger delivered. */
 function extractPageId(raw: unknown): string {
   if (!raw) throw new Error("No input provided to workflow.");
@@ -141,7 +181,7 @@ function extractPageId(raw: unknown): string {
  * not events. A payload that DOES carry content but no page id still throws,
  * loudly — that is a real event whose shape we failed to understand.
  */
-function isEmptyPing(raw: unknown): boolean {
+export function isEmptyPing(raw: unknown): boolean {
   if (raw === null || raw === undefined) return true;
   if (typeof raw === "string") {
     const s = raw.trim();
@@ -194,27 +234,34 @@ const workflow = defineDurable<Input, unknown>(
 
     const dealPageId = extractPageId(payload);
 
-    // 1. Never trust the payload's property values — the automation delivers a
-    //    snapshot that may be stale by the time this runs. Re-read the deal.
-    const dealPage = await ctx.step("fetch-deal-page", async () => {
-      const res = await sdk.fetch(`${NOTION_API}/pages/${dealPageId}`, {
-        connection: NOTION_CONNECTION,
-        headers: { "Notion-Version": NOTION_VERSION },
+    // 1. Read the deal from the automation's payload when it carries the page
+    //    (free); only a bare id (a button, a replay) costs a Notion read. The
+    //    snapshot is seconds old, and the guard that matters (the company's
+    //    Slack Channel ID) is still read live from the company page below.
+    const fromPayload = dealFromPayload(payload, dealPageId);
+    let deal: DealSnapshot;
+    if (fromPayload.deal) {
+      deal = fromPayload.deal;
+    } else {
+      console.log(`deal not usable from payload (${fromPayload.reason}) — reading it from Notion`);
+      const dealPage = await ctx.step("fetch-deal-page", async () => {
+        const res = await sdk.fetch(`${NOTION_API}/pages/${dealPageId}`, {
+          connection: NOTION_CONNECTION,
+          headers: { "Notion-Version": NOTION_VERSION },
+        });
+        if (!res.ok) {
+          throw new Error(`Notion get deal ${dealPageId} failed (${res.status}): ${await res.text()}`);
+        }
+        return res.json();
       });
-      if (!res.ok) {
-        throw new Error(`Notion get deal ${dealPageId} failed (${res.status}): ${await res.text()}`);
-      }
-      return res.json();
-    });
+      deal = dealFromPage(dealPage);
+    }
 
-    if ((dealPage as any)?.archived || (dealPage as any)?.in_trash) {
+    if (deal.archived) {
       return { skipped: "deal-page-archived", dealPageId } satisfies Outcome;
     }
 
-    const dealProps = (dealPage as any)?.properties ?? {};
-    const dealName = plainText(dealProps[DEAL_TITLE_PROP]?.title);
-    const companyId = relationIds(dealProps[DEAL_COMPANY_PROP])[0] ?? null;
-    const ownerId = peopleIds(dealProps[DEAL_OWNER_PROP])[0] ?? null;
+    const { dealName, companyId, ownerId } = deal;
 
     if (!companyId) {
       return { skipped: "deal-has-no-company", dealPageId, deal: dealName } satisfies Outcome;

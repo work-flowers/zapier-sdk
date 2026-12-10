@@ -22,7 +22,7 @@
     "companies_data_source": "21991b07-11ac-80b0-b787-000b3d3995f6",
     "deals_data_source": "21a91b07-11ac-808d-9657-000b1390d20b",
     "api_version": "2026-12-01",
-    "note": "Pages are read and written with sdk.fetch against the Notion REST API, matching the rest of this repo. Guard + write-back property: Companies 'Slack Channel ID' (rich_text); the 'Slack Channel' property is now a FORMULA rendering the URL from it, so the id is the only write."
+    "note": "Pages are read and written with sdk.fetch against the Notion REST API, matching the rest of this repo. Guard + write-back property: Companies 'Slack Channel ID' (rich_text); the 'Slack Channel' property is now a FORMULA rendering the URL from it, so the id is the only write. Since 2026-12-10 the deal's Deal Name / Company / Owner come from the automation payload (none is permission-restricted); the company page is still read for the Slack Channel ID guard."
   },
   "tables": {
     "01JM3J9SG5X6S8GBSSC8AS28AT": "[Table] Internal User IDs — Notion user id (f6) -> Slack user id (f3), for inviting the deal owner. A missing mapping throws (config gap, not a skip).",
@@ -46,5 +46,5 @@
     "classic_zap_disabled": "2026-08-10 — confirmed by Dennis. Not machine-verifiable: classic Zaps are exposed by neither the SDK CLI nor the MCP connector",
     "status": "complete — this durable is the only thing serving this Notion sender"
   },
-  "description": "Deal webhook from Notion -> AI-shortened 'deal-*' Slack channel for the company, channel id written back to the Company, deal owner invited unless it's Dennis (whose connection created the channel)."
+  "description": "Deal webhook from Notion -> AI-shortened 'deal-*' Slack channel for the company, channel id written back to the Company, deal owner invited unless it's Dennis (whose connection created the channel). The deal is read from the automation's payload (since 2026-12-10); only a bare page id costs a Notion read."
 }
