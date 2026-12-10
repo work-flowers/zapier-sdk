@@ -160,6 +160,15 @@ function snapshotFromPayload(raw: unknown, pageId: string): { snap?: PageSnapsho
   if (!props || typeof props !== "object") return { reason: "no-properties" };
   const missing = REQUIRED_PROPS.filter((k) => !(k in props));
   if (missing.length) return { reason: `missing-properties: ${missing.join(", ")}` };
+  // Shape check: a value in any other form would read as empty and blank the
+  // column, so an unexpected shape falls back to Notion instead.
+  const badShape = [
+    Array.isArray(props["Company Name"]?.title) ? "" : "Company Name",
+    props["ID"]?.type === "unique_id" ? "" : "ID",
+    props["Website"]?.type === "url" ? "" : "Website",
+    ...RICH_TEXT_PROPS.map((f) => (Array.isArray(props[f]?.rich_text) ? "" : f)),
+  ].filter(Boolean);
+  if (badShape.length) return { reason: `unexpected-shape: ${badShape.join(", ")}` };
   return { snap: snapshotFromPage(page) };
 }
 

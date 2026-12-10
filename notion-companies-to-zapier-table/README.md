@@ -13,7 +13,7 @@ On any Companies-page webhook it builds the page's state from the payload itself
 The payload is used only when it is a full page object for the same page id, with `last_edited_time` and every property the mirror reads (`Company Name`, `ID`, `Website` and the six ID fields). Otherwise the run reads the page from Notion, as before:
 
 - **A restore forwarded by [`notion-page-deleted-to-zapier-tables`](../notion-page-deleted-to-zapier-tables/).** It sends only `{"data": {"id": …}}`, so restores still work, at 1 task.
-- **The automation stops sending a property.** Rather than blank that column, the run reads Notion and logs `missing-properties: …`. If those lines show up in run history, the automation's "include properties" setting has drifted.
+- **The automation stops sending a property.** Rather than blank that column, the run reads Notion and logs `missing-properties: …` (or `unexpected-shape: …` when a value isn't in the API's property shape). If those lines show up in run history, the automation's "include properties" setting has drifted.
 - **Two edits in the same minute.** Notion's `last_edited_time` is minute-granular, so two events stamped with the same minute can't be ordered from the payload. When a payload would change a row already stamped with its own minute, the run reads Notion and writes what Notion has now (`tie-…`), and the reconcile does the same if a same-minute write landed after this run's. A run that only finds its own values in the row costs nothing.
 
 The run output reports `source` (`payload` or `notion (<reason>)`) and `paidFetches`, the number of billed Notion reads it made.
