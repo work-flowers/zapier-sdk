@@ -39,7 +39,7 @@
     "notion_sows_automation_repointed": "RETIRED 2026-12-04 with the SOWs database. Previously DONE — confirmed 2026-11-02: the Notion SOWs automation (32891b07-11ac-80a2-82c6-004def8c7cb8) posted the Sakana AI SOW to this webhook_url and DEAL-85 closed; its last run (CarTimes SOW-22) was 2026-12-04 05:07Z.",
     "classic_zap_disabled": "PENDING — turn the classic Zap off in the Zapier UI once repointed. Not machine-verifiable.",
     "status": "durable live on a native Notion trigger (Agreement Pipeline, Status) since 2026-12-10; classic Zap shutdown unconfirmed",
-    "notion_pipeline_automation": "RETIRED 2026-12-10: the Zap moved to a native Notion trigger. Turn off the Agreement Pipeline DB automation 42d91b07-11ac-8168-94e1-004de6150306 (Status -> Signed, webhook to the old catch URL 8DfHFErXShjCLRNn; it last posted 2026-12-10 02:30Z) once the new version is live."
+    "notion_pipeline_automation": "DONE 2026-12-10: Dennis disabled the Agreement Pipeline DB automation 42d91b07-11ac-8168-94e1-004de6150306 (Status -> Signed, webhook to the old catch URL 8DfHFErXShjCLRNn) after the native-trigger version went live at 10:08Z."
   },
   "description": "Native Notion trigger (Agreement Pipeline, Status changed) -> when the row is Signed, Counterparty type Client and has a Deal, set that Deal's Status to Closed Won. The gate is read from the trigger item (0 tasks to skip); the page is read only when the item lacks the properties. Skips cleanly on empty pings, archived pages, other data sources, unsigned or non-client rows, and rows with no Deal relation."
 }

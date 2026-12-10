@@ -68,9 +68,9 @@ retires that catch URL.
 
 ## Cutover
 
-1. ⏳ **Turn off the Agreement Pipeline automation** `42d91b07-11ac-8168-94e1-004de6150306`
-   (Status → Signed, webhook to the old catch URL) in the Notion UI once the native-trigger version is
-   published. After the publish its posts go nowhere. Its last post here was 2026-12-10 02:30Z.
+1. ✅ **Agreement Pipeline automation turned off** (2026-12-10, by Dennis): `42d91b07-11ac-8168-94e1-004de6150306`
+   (Status → Signed, webhook to the old catch URL). Its last post here was 2026-12-10 02:30Z; the
+   native-trigger version went live at 10:08Z.
 2. ✅ (retired 2026-12-04 with the SOWs database) The Notion SOWs automation
    (`32891b07-11ac-80a2-82c6-004def8c7cb8`) posted here; confirmed 2026-11-02 when the Sakana AI SOW
    closed DEAL-85.
