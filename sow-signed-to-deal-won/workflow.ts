@@ -116,6 +116,78 @@ function extractPageId(raw: unknown): string {
   );
 }
 
+/** What the gate needs from an agreement row, read from the trigger item or the page. */
+interface AgreementSnapshot {
+  archived: boolean;
+  dataSourceId: string;
+  status: string;
+  category: string;
+  dealIds: string[];
+  title: string;
+}
+
+/** A flattened status/select value: a plain string, or the REST shape as a fallback. */
+function optionName(v: unknown): string | undefined {
+  if (v === null) return "";
+  if (typeof v === "string") return v.trim();
+  if (v && typeof v === "object") {
+    const o = v as any;
+    const name = o.name ?? o.status?.name ?? o.select?.name;
+    if (typeof name === "string") return name.trim();
+    if (o.status === null || o.select === null) return "";
+  }
+  return undefined;
+}
+
+/** A flattened relation: an array of page-id strings (or `{id}` objects). */
+function relationIdsFromItem(v: unknown): string[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const ids: string[] = [];
+  for (const r of v) {
+    const id = typeof r === "string" ? r : typeof (r as any)?.id === "string" ? (r as any).id : undefined;
+    if (id === undefined) return undefined;
+    if (id.trim() !== "") ids.push(dashUuid(id.trim()));
+  }
+  return ids;
+}
+
+/**
+ * The snapshot carried by the native Notion trigger item ("Updated Properties in
+ * Data Source Item"), or the reason it can't be used. Free: no Notion read. Its
+ * properties are flattened: status and select come as their option name,
+ * relations as arrays of page ids (verified on the Companies triggers' runs,
+ * 2026-11-17 to 2026-12-10). Anything else falls back to reading the page.
+ */
+function snapshotFromTriggerItem(raw: unknown, pageId: string): { snap?: AgreementSnapshot; reason?: string } {
+  const item = raw && typeof raw === "object" ? (raw as any) : undefined;
+  if (!item || item.object !== "page") return { reason: "not-a-trigger-item" };
+  if (dashUuid(String(item.id ?? "")) !== pageId) return { reason: "page-id-mismatch" };
+  const props = item.properties;
+  if (!props || typeof props !== "object") return { reason: "no-properties" };
+  const dataSourceId = dashUuid(firstString(item.parent?.data_source_id));
+  const rule = SOURCES[dataSourceId];
+  if (!rule) return { reason: "unknown-parent" };
+  const status = optionName(props["Status"]);
+  const category = optionName(props["Counterparty type"]);
+  const dealIds = relationIdsFromItem(props[rule.dealProp]);
+  const unread = [
+    status === undefined ? "Status" : "",
+    category === undefined ? "Counterparty type" : "",
+    dealIds === undefined ? rule.dealProp : "",
+  ].filter((k) => k !== "");
+  if (unread.length) return { reason: `unexpected-shape: ${unread.join(", ")}` };
+  return {
+    snap: {
+      archived: Boolean(item.archived || item.is_archived || item.in_trash),
+      dataSourceId,
+      status: status ?? "",
+      category: category ?? "",
+      dealIds: dealIds ?? [],
+      title: firstString(props["Agreement Name"], item.title),
+    },
+  };
+}
+
 // --- Workflow ------------------------------------------------------------------
 const workflow = defineDurable<Input, unknown>(
   "sow-signed-to-deal-won",
@@ -130,13 +202,18 @@ const workflow = defineDurable<Input, unknown>(
     const sowPageId = extractPageId(payload);
     if (!sowPageId) {
       throw new Error(
-        "No SOW page id in webhook payload: " + JSON.stringify(payload).slice(0, 300),
+        "No agreement page id in trigger payload: " + JSON.stringify(payload).slice(0, 300),
       );
     }
 
-    // Never trust the webhook snapshot — the Deal relation may have changed by
-    // the time this runs, and the payload shape may not carry it at all.
-    const sow = await ctx.step("fetch-sow-page", async () => {
+    // The native Notion trigger item carries the row's properties, so the gate
+    // below costs nothing. Only a payload without them (a manual run with just
+    // a page id) or with an unfamiliar shape pays for a page read.
+    const fromTrigger = snapshotFromTriggerItem(payload, sowPageId);
+    if (!fromTrigger.snap) {
+      console.log(`trigger item not usable (${fromTrigger.reason}) — reading the page`);
+    }
+    const sow: AgreementSnapshot = fromTrigger.snap ?? (await ctx.step("fetch-sow-page", async () => {
       const res = await sdk.fetch(`${NOTION_API}/pages/${sowPageId}`, {
         connection: NOTION_CONNECTION,
         headers: { "Notion-Version": NOTION_VERSION },
@@ -160,14 +237,14 @@ const workflow = defineDurable<Input, unknown>(
           .map((t) => t?.plain_text ?? "")
           .join(""),
       };
-    });
+    }));
 
     if (sow.archived) {
       console.log(`SOW ${sowPageId} is archived/trashed — skipping`);
       return { skipped: "sow-archived", sowPageId };
     }
-    // Parent read off the page itself (never the payload). An empty id is
-    // treated as unknown, not as a pass: the old check let it through.
+    // Parent read off the trigger item or the page. An empty id is treated as
+    // unknown, not as a pass.
     const rule = SOURCES[sow.dataSourceId];
     if (!rule) {
       console.log(
@@ -217,6 +294,7 @@ const workflow = defineDurable<Input, unknown>(
 
     return {
       source: rule.label,
+      read: fromTrigger.snap ? "trigger-item" : "page",
       sowPageId,
       sowTitle: sow.title,
       dealId,
