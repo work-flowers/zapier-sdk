@@ -76,6 +76,21 @@
       "paynow_note": "9 of the 14 active recipients on the live Wise account are PayNow aliases rather than bank accounts, so for most vendors here PayNow is the only payable rail. Wise returns the alias HASHED (details.identifierAliasHash) and never in plaintext, which is why the payment Zap's cache binds on wise_recipient_alias_hash for that rail and on wise_recipient_account_number for bank rails.",
       "known_gap": "No Xero contact id means no key, so no row: the ambiguous, deferred-to-new-bill and suppressed-* contact paths write nothing. Only deferred-to-new-bill loses anything real, and only for a brand-new vendor whose invoice prints a PayNow alias and nothing else at all — any bank account forces a contact create, which yields an id.",
       "failure_mode": "A Table error is caught and reported as vendorPaymentRow.outcome 'error'; the bill is still raised. Bookkeeping must never cost a bill."
+    },
+    "processed_files": {
+      "id": "01M9EKGA2TJ48QWVQKTJ3WAZQT",
+      "name": "Invoice Files Processed",
+      "key_field": "md5_checksum",
+      "fields": [
+        "md5_checksum",
+        "file_id",
+        "file_name",
+        "outcome",
+        "processed_on"
+      ],
+      "role": "Repeat-file guard (2026-12-10). Read right after the PDF gate: a file whose Drive md5Checksum has a row is skipped before any paid step (0 tasks). Written only on attached-to-existing-transaction, duplicate-bill-skipped and draft-bill-created, so a half-failed run's retry is not blocked. Delete a row to make that file process again.",
+      "owned_by": "this workflow is the sole reader and writer",
+      "why": "2026-12-09: four byte-identical copies of a Knoxx test PDF (EDOC-1773.pdf) cost 19 tasks; each copy after the first spent 4 (both AI reads, rename, Xero bill lookup) before the duplicate-bill guard stopped it."
     }
   },
   "ai_model": {

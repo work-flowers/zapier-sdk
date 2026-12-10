@@ -21,6 +21,9 @@ which is what files invoice PDFs into that folder in the first place.
 1. **Trigger** — Google Drive *New File in Folder* on **Invoices**, one run per file.
 2. **PDF gate** (plain code, no task cost) — anything that isn't `application/pdf`, or is in the
    trash, is skipped. Carried over from the classic Zap's "PDFs only" filter.
+2a. **Repeat-file gate** (free Zapier Table read) — a file whose Drive `md5Checksum` is already in
+   the *Invoice Files Processed* Table is skipped before any paid step. See
+   [Repeat-file guard](#repeat-file-guard).
 3. **Extract the invoice — AI call 1.** The PDF itself goes to AI by Zapier (`standard/auto`,
    built-in credentials) as a file input, and one call returns **both** the invoice header and the
    full line-item table. The prompt lives in
@@ -28,18 +31,22 @@ which is what files invoice PDFs into that folder in the first place.
 4. **Rename** — the Drive file becomes `<invoice date> <vendor>`.
 5. **Match** — look for a `SPEND` bank transaction for the same vendor, total and currency in the
    *Xero Bank Transactions* Zapier Table. See [Matching](#matching).
-6. **Extract the payment instructions — AI call 2.** A second, focused call reads how the vendor
+6. **Extract the payment instructions — AI call 2**, on the matched branch, or on the bill
+   branch only once the duplicate-bill check has passed. A second, focused call reads how the vendor
    wants to be paid — bank account, IBAN, SWIFT, bank/branch codes, PayNow alias, account holder.
    Prompt: [`payment-extraction-prompt.md`](payment-extraction-prompt.md). This is a separate call
    rather than more fields on the first one, and the measurement that forced that is in
    [Why two AI calls](#why-two-ai-calls).
 7. **Either / or:**
-   - **Matched** → upload the PDF as an attachment on that Xero bank transaction, record the
-     vendor's payment details, done.
+   - **Matched** → read the payment instructions, upload the PDF as an attachment on that Xero
+     bank transaction, record the vendor's payment details, done.
    - **Not matched** → check Xero for an existing bill with this invoice number, and if there
-     isn't one, resolve the vendor's **contact** (see [Vendor contacts](#vendor-contacts)), record
+     isn't one, read the payment instructions, resolve the vendor's **contact** (see [Vendor contacts](#vendor-contacts)), record
      the vendor's payment details, and create a **draft bill** against it. See
      [Line items](#line-items).
+
+Every finished outcome (attached, duplicate skipped, bill created) records the file's checksum in
+the *Invoice Files Processed* Table.
 
 Both finishing paths write the [Vendor Payment Details](#vendor-payment-details) row — a settled
 invoice still tells you where that vendor banks, which is what the *next* one gets paid into.
@@ -57,20 +64,23 @@ invoice still tells you where that vendor banks, which is what the *next* one ge
 flowchart TD
     T["📄 Google Drive: New File in Folder<br/><i>Invoices · one run per file</i>"] --> G{"PDF?<br/>not trashed?"}
     G -- no --> X["⏹ skip"]
-    G -- yes --> AI["🤖 AI call 1 · get_completion<br/><b>PDF as file input · 21 fields</b><br/>→ vendor · number · dates · currency · total<br/>· tax flag · tax basis · line items<br/>· vendor address · phone · tax no."]
+    G -- yes --> S{"same md5 already in<br/><i>Invoice Files Processed</i>?<br/>free read"}
+    S -- yes --> X0["⏹ skip — identical file · 0 tasks"]
+    S -- no --> AI["🤖 AI call 1 · get_completion<br/><b>PDF as file input · 21 fields</b><br/>→ vendor · number · dates · currency · total<br/>· tax flag · tax basis · line items<br/>· vendor address · phone · tax no."]
     AI --> V{"vendor<br/>extracted?"}
     V -- no --> X2["⏹ skip — file left alone"]
     V -- yes --> R["Google Drive<br/>rename → '&lt;invoice date&gt; &lt;vendor&gt;'"]
     R --> Q["🔎 Zapier Table<br/><i>Xero Bank Transactions</i><br/>±7d window · free read"]
-    Q --> AI2["🤖 AI call 2 · get_completion<br/><b>payment instructions · 16 fields</b><br/>inputs: PDF + the resolved vendor NAME<br/>→ account no · IBAN · SWIFT · bank/branch code<br/>· PayNow alias · account holder · legal type"]
-    AI2 --> M{"SPEND match?<br/>vendor + total + currency"}
+    Q --> M{"SPEND match?<br/>vendor + total + currency"}
 
-    M -- yes --> A["📎 Xero · upload_attachment<br/>on the bank transaction"]
+    M -- yes --> AI2["🤖 AI call 2 · get_completion<br/><b>payment instructions · 16 fields</b><br/>inputs: PDF + the resolved vendor NAME<br/>→ account no · IBAN · SWIFT · bank/branch code<br/>· PayNow alias · account holder · legal type"]
+    AI2 --> A["📎 Xero · upload_attachment<br/>on the bank transaction"]
     A --> VP1["💾 Vendor Payment Details<br/><i>contact id comes free off the<br/>matched Table row</i> · 0 tasks"]
     VP1 --> XA["⏹ done — attached"]
     M -- no --> D{"bill already in Xero<br/>with this invoice number?"}
     D -- "yes, live" --> X3["⏹ skip — duplicate"]
-    D -- no --> C["📇 GET /Contacts<br/>resolve the vendor"]
+    D -- no --> AI2b["🤖 AI call 2<br/>payment instructions"]
+    AI2b --> C["📇 GET /Contacts<br/>resolve the vendor"]
     C --> CT{"how did it<br/>resolve?"}
     CT -- "one match" --> CE["fill only its EMPTY fields<br/><i>bill binds to the STORED name</i>"]
     CT -- "several" --> CA["⚠️ change nothing<br/>log for a human merge"]
@@ -100,6 +110,41 @@ renders the same inside a Notion HTML block, in an artifact sandbox, or opened o
 > **Editing it means re-uploading it.** Notion re-hosts the file at attach time, so a change here
 > does not propagate. Re-upload with `ntn files create` and append a fresh `embed` block — see
 > [Notion embed](#notion-embed) below.
+
+## Repeat-file guard
+
+Zapier Table **`01M9EKGA2TJ48QWVQKTJ3WAZQT`** (*Invoice Files Processed*), one row per finished
+file: `md5_checksum`, `file_id`, `file_name` (after the rename), `outcome`, `processed_on`. Added
+2026-12-10 after four byte-identical copies of one Knoxx test PDF (`EDOC-1773.pdf`) landed in the
+folder on 2026-12-09 and cost 19 tasks: 7 for the bill, then 4 for each copy that the Xero
+duplicate-bill check stopped only after both AI reads, the rename and the Xero lookup.
+
+- The lookup runs straight after the PDF gate and is free, so a repeat costs **0 tasks**.
+- A row is written only when a run reaches `attached-to-existing-transaction`,
+  `duplicate-bill-skipped` or `draft-bill-created`. A run that fails half-way leaves no row, so
+  its retry still processes the file. `currency-not-supported` and `no vendor extracted` are not
+  recorded either, so those files process again if re-dropped.
+- **To reprocess a file on purpose** (say a wrong bill was deleted and the PDF re-dropped), delete
+  its row in the Table first. The run log of a skipped copy names the Table.
+- Two copies landing within the same ~40 s can both miss the lookup; the Xero duplicate-bill
+  check still stops the second bill, as before.
+- A Table read or write error is logged and ignored: the guard only saves tasks, so it must never
+  stop a real invoice or cost an outcome that has already landed.
+
+## Expected cost
+
+About 10 invoices a month (Nov–Dec 2026 run history). Tasks per run, Table reads and writes free:
+
+| Path | Tasks |
+| --- | --- |
+| Not a PDF, trashed, or an identical file already processed | 0 |
+| No vendor extracted | 1 (AI call 1) |
+| Already paid, attached | 4 (2 AI, rename, attach) |
+| Bill already in Xero | 3 (AI call 1, rename, bill lookup) |
+| Draft bill, existing contact | 6–8 (2 AI, rename, bill lookup, contact list, bill; +1 to read the contact when the invoice carries vendor details, +1 more to fill an empty field) |
+| Draft bill, new contact | 7 (2 AI, rename, bill lookup, contact list, contact create, bill) |
+
+So roughly 60–70 tasks a month. Before 2026-12-10 a repeat copy cost 4 and a re-sent invoice 4.
 
 ## Matching
 
