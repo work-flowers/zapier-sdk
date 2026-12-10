@@ -5,7 +5,7 @@ Publishes a Supercut recording to the workFlowers YouTube channel from Notion (T
 - Set a **Supercut Recordings** row's **YouTube Status** to **Ready for YouTube**. The Zap uploads the video **unlisted**, with an AI-written title, description, tags and chapters, then writes the **YouTube Video ID** and **YouTube URL** back and sets the status to **Uploaded (unlisted)**.
 - Review the video on YouTube, then set **YouTube Status** to **Public**. The Zap makes it public.
 
-**Status:** enabled on Zapier since 2026-11-20 (workflow `01a1f6dd-198a-722f-96e6-e11cecdaea47`). Nothing fires until the Notion automation below is set up. Catch URL: `https://hooks.zapier.com/hooks/catch/20495893/LY4BVo4YwqgHkKKS/`.
+**Status:** enabled on Zapier since 2026-11-20 (workflow `01a1f6dd-198a-722f-96e6-e11cecdaea47`). The Notion automation below has fired it live since 2026-11-20. Catch URL: `https://hooks.zapier.com/hooks/catch/20495893/LY4BVo4YwqgHkKKS/`.
 
 ## Workflow
 
@@ -15,11 +15,14 @@ flowchart TD
     B -- yes --> Z1(["skip (free)"])
     B -- no --> C{"Status in payload is<br/>Ready for YouTube or Public?"}
     C -- no --> Z2(["skip (free): includes the Zap's own<br/>Uploading / Uploaded / Failed writes"])
-    C -- yes --> D["Re-read the row from Notion"]
-    D --> E{"Status now?"}
-    E -- Public --> P{"Has YouTube Video ID?"}
+    C -- Public --> P{"Payload has<br/>YouTube Video ID?"}
     P -- no --> PF["Status Failed + error"]
-    P -- yes --> P2["YouTube videos.update part=status:<br/>public, resending embeddable, license,<br/>publicStatsViewable, madeForKids"] --> P3(["clear YouTube Error"])
+    P -- yes --> P2["YouTube videos.update part=status:<br/>public, resending embeddable, license,<br/>publicStatsViewable, madeForKids"] --> P3(["clear YouTube Error,<br/>only if it has text"])
+    C -- "Ready for YouTube" --> V{"Payload already has<br/>a YouTube Video ID?"}
+    V -- yes --> Z4(["skip (free): never upload twice"])
+    V -- no --> D["Re-read the row from Notion"]
+    D --> E{"Status now?"}
+    E -- "other" --> Z5(["skip"])
     E -- "Ready for YouTube" --> F{"Already has a<br/>YouTube Video ID?"}
     F -- yes --> Z3(["skip: never upload twice"])
     F -- no --> G["Status Uploading"]
@@ -61,6 +64,7 @@ YouTube Status started as a select and became a Status property on 2026-11-20. T
 
 ## Things to know before touching it
 
+- **What it reads from the payload.** The automation sends the whole page, so the Zap works from it where staleness can't hurt (since 2026-12-10). **Public** uses the payload alone: `videos.update` is idempotent, so a stale payload at worst makes a public video public again. **Ready for YouTube** still re-reads the row from Notion before doing anything, because the upload can't be undone and only a fresh read sees another run's Uploading status or a Video ID written since the event. A Ready payload that already carries a Video ID skips before that read. If the payload is missing any property the Zap reads (an automation set to send fewer properties, or a hand-run `{ "pageId": … }`), it falls back to reading the page, as does preview mode. Keep the automation sending all properties.
 - **Never uploads twice.** A row that already has a YouTube Video ID is skipped. The upload step runs once with no retry, because a retry after an ambiguous failure could put a second copy on the channel. If the upload fails, the row says Failed; check YouTube Studio before setting Ready again.
 - **Client check.** The AI step gets the names of every company with a Harvest Client ID and reports any the transcript names as a client (not as a tool, such as Notion or LinkedIn). Code keeps only names that are on the list. A hit stops the run before rendering, sets **Needs review**, and writes the names into YouTube Error. If it's fine, tick **YouTube Clients OK** and set Ready for YouTube again.
 - **Code enforces the format; the prompt asks for content.** The footer line, removing "quietly" and "silently", stripping `<` and `>`, the chapter rules (first at 0:00, at least three, at least 10 seconds apart, inside the duration; otherwise no chapters at all), and YouTube's title, description and tag limits are all applied in `workflow.ts`, so the model can't break them.
@@ -99,7 +103,8 @@ Runs are human-paced: a handful of publishes a month, each followed by one Publi
 | Path | Tasks |
 | --- | --- |
 | Empty ping, or any status other than Ready / Public in the payload (including the Zap's own writes) | 0 |
+| Ready for YouTube on a row that already has a Video ID (payload) | 0 |
 | Publish | ~9: read row 1, Uploading 1, transcript 1, AI 1, download polls 2–4, upload 1, write-back 1. The client Table read is free |
 | Needs review | 5: read, Uploading, transcript, AI, Needs review write |
-| Make public | 3: read row, videos.update, clear error |
+| Make public | 1: videos.update. Plus 1 to clear YouTube Error when it has text (after a failed attempt). Was 3 before 2026-12-10 |
 | Failure | whatever ran before it, plus 1 for the Failed write |
