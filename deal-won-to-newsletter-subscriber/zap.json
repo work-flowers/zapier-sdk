@@ -1,20 +1,8 @@
 {
   "name": "deal-won-to-newsletter-subscriber",
-  "workflow_id": "019febf8-3292-7656-81c7-1282de5e0937",
-  "current_version_id": "01a25915-30de-7eef-9181-09aa40ace60a",
-  "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AewcWF109tWHfnuXqx79yw",
-  "enabled": true,
   "is_private": false,
+  "is_private_note": "Required by the publisher to create the poll-status deployment. The original catch-hook container (2026-08-10) is account-visible.",
   "replaces_classic_zap": "Deal Won -> Add Lead Contact to Mailing List",
-  "trigger": {
-    "selected_api": "WebHookCLIAPI@1.2.2",
-    "action": "hook_v2",
-    "authentication_id": null,
-    "params": {},
-    "status": "active",
-    "webhook_url": "https://hooks.zapier.com/hooks/catch/20495893/CqdlciNMGmX51pfG/",
-    "trigger_note": "Catch hook, posted to by a Notion Deals database automation when a deal is won. `webhook_url` is the one external systems call; `trigger_url` is Zapier-internal and must never be handed out. THIS IS A NEW URL — the Notion automation must be repointed at it or this Zap never fires (see `cutover`)."
-  },
   "connections": {
     "notion_wf": "02b73654-15c8-85c3-b16a-07304d2beb17",
     "buttondown_wf": "02b2a81f-2fcf-8e3d-9219-826e4ffe4fbe"
@@ -38,7 +26,8 @@
     "deals_data_source": "21a91b07-11ac-808d-9657-000b1390d20b",
     "property_read": "Contact Email (rollup over the linked Contact's email)",
     "api_version": "2026-12-01",
-    "note": "The deal page is re-read with sdk.fetch against the Notion REST API rather than trusted from the webhook payload. A rollup in particular is computed downstream of the relation that triggered the automation, so the payload snapshot can be stale. Nothing is written to Notion."
+    "note": "The deal is used as the trigger delivered it: the native trigger item (flattened Status + Contact Email) or the automation payload (REST-shaped Contact Email rollup). Until 2026-12 the page was always re-read (1 task per run) for fear the rollup snapshot was stale; but the event is a Status change, not a change to the Contact relation, so the snapshot is current. The page is read only for a bare page id (hand replay) or a payload whose Status/Contact Email can't be parsed, and that read checks Status is still Closed Won. Nothing is written to Notion.",
+    "status_property": "Status (status; only Closed Won subscribes)"
   },
   "buttondown": {
     "action": "ButtondownCLIAPI write subscriber, with automatically_activate: true",
@@ -47,10 +36,11 @@
   "behaviour_changes_vs_classic_zap": [
     "Empty-payload guard (repo rule). A catch URL is public and gets pinged during setup; an empty body now returns {skipped: \"empty-payload\"} instead of raising. A payload with content but no usable page id still throws.",
     "Subscribes EVERY distinct address in the rollup, not just the first. The classic Zap mapped the flattened `array[]email`, which on a multi-contact deal would have sent Buttondown a single comma-joined, unusable string.",
-    "Re-reads the deal page instead of trusting the webhook snapshot.",
+    "Re-read the deal page instead of trusting the webhook snapshot (until 2026-12; now trusts the trigger's snapshot, see notion.note).",
     "Skips (does not raise) when the rollup is empty — the classic Zap's `Contact Email Populated` filter, which halted silently.",
     "Skips when the deal page is archived or in the trash.",
-    "Idempotent on a re-won deal: the pre-check finds the existing subscriber and short-circuits."
+    "Idempotent on a re-won deal: the pre-check finds the existing subscriber and short-circuits.",
+    "Since 2026-12: skips any deal whose Status is not Closed Won (native trigger item or page read). A deal marked won by mistake and corrected before it is processed subscribes nobody."
   ],
   "cutover": {
     "status": "complete — 2026-08-10, confirmed by Dennis. This durable is the only thing serving the Notion Deals won automation.",
@@ -65,7 +55,54 @@
     "untested": "The create branch. Every address reachable from a real won deal is already subscribed, and exercising it would have added a real person to the live mailing list.",
     "typecheck": "tsc --strict --skipLibCheck clean"
   },
-  "created_at": "2026-08-10T13:58:00.000Z",
-  "version_created_at": "2026-12-09T04:34:50.928Z",
-  "description": "Notion Deal Won webhook -> subscribe the deal's contact email(s) to the Buttondown newsletter."
+  "description": "Deal moved to Closed Won in Notion (native Status trigger, or the legacy Deals automation webhook) -> subscribe the deal's contact email(s) to the Buttondown newsletter. Uses the Contact Email rollup the trigger delivers; reads the deal page only for a hand replay or an unreadable payload.",
+  "deployments": [
+    {
+      "name": "catch-hook",
+      "workflow_id": "019febf8-3292-7656-81c7-1282de5e0937",
+      "current_version_id": "01a25915-30de-7eef-9181-09aa40ace60a",
+      "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AewcWF109tWHfnuXqx79yw",
+      "enabled": true,
+      "trigger": {
+        "selected_api": "WebHookCLIAPI@1.2.2",
+        "action": "hook_v2",
+        "authentication_id": null,
+        "params": {},
+        "status": "active",
+        "webhook_url": "https://hooks.zapier.com/hooks/catch/20495893/CqdlciNMGmX51pfG/",
+        "trigger_note": "Catch hook. Until 2026-12 the Notion Deals 'won' automation posted here; it is replaced by the native trigger below and its webhook action can be removed. Kept for replays by hand (`{pageId}`, which reads the page and checks Status) and as a fallback. A payload from that automation is still used as delivered (Contact Email rollup), with no Notion read. `webhook_url` is the one external systems call; `trigger_url` is Zapier-internal."
+      },
+      "created_at": "2026-08-10T13:58:00.000Z",
+      "version_created_at": "2026-12-09T04:34:50.928Z",
+      "description": "Webhooks by Zapier catch hook: the original deployment, served by the Notion Deals 'won' automation until the native Status trigger replaced it."
+    },
+    {
+      "name": "poll-status",
+      "workflow_id": null,
+      "current_version_id": null,
+      "trigger_url": null,
+      "enabled": null,
+      "trigger": {
+        "selected_api": "NotionCLIAPI@2.41.1",
+        "action": "updated_data_source_item_properties",
+        "authentication_id": "02b73654-15c8-85c3-b16a-07304d2beb17",
+        "params": {
+          "datasource": "21a91b07-11ac-808d-9657-000b1390d20b",
+          "watched_properties": [
+            "eog%3F"
+          ],
+          "_zap_polling_interval_minutes": 15
+        },
+        "trigger_note": "Polling trigger on the work.flowers Notion connection (the trigger itself is free): Updated Properties in Data Source Item on Deals, watching only Status (property id eog%3F, read from get_trigger_field_choices on 2026-12-10). It fires on EVERY Status change; the workflow skips anything but Closed Won before any paid call. The item's flattened properties carry Status and the Contact Email rollup, so a won deal costs no Notion read; an item whose Status or Contact Email can't be read falls back to one page read.",
+        "params_note": "`_zap_polling_interval_minutes: 15` (undocumented Zapier key, verified on Drive and Xero pollers 2026-11-04). Notion polling is free, so this is not about cost: it gives a deal marked Closed Won by mistake and corrected before the next poll a chance never to be seen, since the poller compares states and Status would be back where it was."
+      },
+      "description": "Native Notion trigger: Updated Properties in Data Source Item on Deals, watching Status.",
+      "deploy": {
+        "state": "pending-create",
+        "workflow_name": "deal-won-to-newsletter-subscriber · deal status changed",
+        "description": "Native Notion trigger: Updated Properties in Data Source Item on Deals, watching Status; subscribes the contact of a deal moved to Closed Won. One of two deployments of deal-won-to-newsletter-subscriber (source of truth: github.com/work-flowers/zapier-sdk/tree/main/deal-won-to-newsletter-subscriber).",
+        "enable_on_publish": true
+      }
+    }
+  ]
 }
