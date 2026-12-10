@@ -60,7 +60,7 @@
     {
       "name": "catch-hook",
       "workflow_id": "019febf8-3292-7656-81c7-1282de5e0937",
-      "current_version_id": "01a25915-30de-7eef-9181-09aa40ace60a",
+      "current_version_id": "01a25f71-4f88-7a8a-b1c2-50e9bf21c654",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AewcWF109tWHfnuXqx79yw",
       "enabled": true,
       "trigger": {
@@ -73,15 +73,15 @@
         "trigger_note": "Catch hook. Until 2026-12 the Notion Deals 'won' automation posted here; it is replaced by the native trigger below and its webhook action can be removed. Kept for replays by hand (`{pageId}`, which reads the page and checks Status) and as a fallback. A payload from that automation is still used as delivered (Contact Email rollup), with no Notion read. `webhook_url` is the one external systems call; `trigger_url` is Zapier-internal."
       },
       "created_at": "2026-08-10T13:58:00.000Z",
-      "version_created_at": "2026-12-09T04:34:50.928Z",
+      "version_created_at": "2026-12-10T10:13:11.413Z",
       "description": "Webhooks by Zapier catch hook: the original deployment, served by the Notion Deals 'won' automation until the native Status trigger replaced it."
     },
     {
       "name": "poll-status",
-      "workflow_id": null,
-      "current_version_id": null,
-      "trigger_url": null,
-      "enabled": null,
+      "workflow_id": "01a25f71-5b7e-71f2-b327-1fddf8045707",
+      "current_version_id": "01a25f71-6952-719e-aa2f-85f1a3ec15bc",
+      "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AuOGvwVS2fGOQBVUUjBzzK8",
+      "enabled": true,
       "trigger": {
         "selected_api": "NotionCLIAPI@2.41.1",
         "action": "updated_data_source_item_properties",
@@ -98,7 +98,7 @@
       },
       "description": "Native Notion trigger: Updated Properties in Data Source Item on Deals, watching Status.",
       "deploy": {
-        "state": "pending-create",
+        "state": "published",
         "workflow_name": "deal-won-to-newsletter-subscriber · deal status changed",
         "description": "Native Notion trigger: Updated Properties in Data Source Item on Deals, watching Status; subscribes the contact of a deal moved to Closed Won. One of two deployments of deal-won-to-newsletter-subscriber (source of truth: github.com/work-flowers/zapier-sdk/tree/main/deal-won-to-newsletter-subscriber).",
         "enable_on_publish": true
