@@ -44,6 +44,14 @@ const NO_COMPANY_COMMENT = "No Company linked. Please link and resubmit.";
 // must reflect Harvest's real is_active rather than a hardcoded true.
 const PROJECT_TABLE = "01K8A2KV9X1W95GAB6Y69D7G4C";
 
+// "Company IDs" — a mirror of the Notion Companies data source kept current by
+// `notion-companies-to-zapier-table`, keyed on "Notion Page ID" (dashed). Read
+// here instead of the Company page, because the page read is a paid task and
+// this Table is free. Harvest Client ID is permission-restricted in Notion, so
+// it can't come from a rollup on the Projects page either.
+const COMPANY_TABLE = "01JM8PH8YM93A482M8BFZ6WKW6";
+const COMPANY_TABLE_KEY = "Notion Page ID";
+
 // The trigger delivers whatever the Notion button / DB automation posts.
 // Accept anything and extract defensively.
 const InputSchema = z.unknown();
@@ -192,6 +200,34 @@ function parentDataSource(page: any): string {
   return dashUuid(firstString(parent.data_source_id, parent.database_id));
 }
 
+/**
+ * The Projects page carried by the webhook, or the reason it can't be used.
+ *
+ * A Notion automation (or the "Create Harvest Project" button) posts the page
+ * object under `data`: id, parent, in_trash and, when set to include them,
+ * every property. Trusted only when it is this page and carries every property
+ * the run reads, in the expected shape; anything less falls back to a Notion
+ * read rather than acting on a value that reads as empty. A Deals page is
+ * still returned, so its parent sends it to `not-a-projects-page` for free.
+ */
+function projectFromPayload(raw: unknown, pageId: string): { page?: any; reason?: string } {
+  const page = raw && typeof raw === "object" ? (raw as any).data : undefined;
+  if (!page || typeof page !== "object") return { reason: "no-page-object" };
+  if (page.object !== undefined && page.object !== "page") return { reason: "not-a-page" };
+  if (dashUuid(firstString(page.id)) !== pageId) return { reason: "page-id-mismatch" };
+  if (!parentDataSource(page)) return { reason: "no-parent" };
+  if (dashUuid(parentDataSource(page)) !== PROJECTS_DS) return { page };
+  const props = page.properties;
+  if (!props || typeof props !== "object") return { reason: "no-properties" };
+  const bad = [
+    Array.isArray(props[PROJECT_TITLE_PROP]?.title) ? "" : PROJECT_TITLE_PROP,
+    props[PROJECT_UID_PROP]?.type === "unique_id" ? "" : PROJECT_UID_PROP,
+    Array.isArray(props[PROJECT_COMPANIES_PROP]?.relation) ? "" : PROJECT_COMPANIES_PROP,
+  ].filter(Boolean);
+  if (bad.length) return { reason: `missing-or-unexpected: ${bad.join(", ")}` };
+  return { page };
+}
+
 /** First row of a Tables result. `find_record` returns `{ data: [] }` when
  *  nothing matches — not a row of nulls. Searches put the row under `old`,
  *  writes under `new`. */
@@ -224,20 +260,33 @@ const workflow = defineDurable<Input, unknown>(
     const projectPageId = extractPageId(payload);
     const previewOnly = previewOnlyFlag(payload);
 
-    // 1. Never trust the payload's property snapshot — a button click delivers
-    //    values that may already be stale. Re-read the page.
-    const projectPage = await ctx.step("fetch-project-page", async () => {
-      const res = await sdk.fetch(`${NOTION_API}/pages/${projectPageId}`, {
-        connection: NOTION_CONNECTION,
-        headers: { "Notion-Version": NOTION_VERSION },
+    // 1. Take the Project from the payload itself (free). The Projects
+    //    automation sends the whole page under `data`, including the Project ID
+    //    unique id that a native Notion trigger item leaves out. Only a payload
+    //    short of that (a hand-run with a bare id, an automation that stops
+    //    sending properties) costs a Notion read.
+    const fromPayload = projectFromPayload(payload, projectPageId);
+    let projectPage: any;
+    let projectSource: string;
+    if (fromPayload.page) {
+      projectPage = fromPayload.page;
+      projectSource = "payload";
+    } else {
+      console.log(`payload not usable (${fromPayload.reason}); reading the page from Notion`);
+      projectPage = await ctx.step("fetch-project-page", async () => {
+        const res = await sdk.fetch(`${NOTION_API}/pages/${projectPageId}`, {
+          connection: NOTION_CONNECTION,
+          headers: { "Notion-Version": NOTION_VERSION },
+        });
+        if (!res.ok) {
+          throw new Error(
+            `Notion get project page ${projectPageId} failed (${res.status}): ${await res.text()}`,
+          );
+        }
+        return res.json();
       });
-      if (!res.ok) {
-        throw new Error(
-          `Notion get project page ${projectPageId} failed (${res.status}): ${await res.text()}`,
-        );
-      }
-      return res.json();
-    });
+      projectSource = `notion (${fromPayload.reason})`;
+    }
 
     if ((projectPage as any)?.archived || (projectPage as any)?.in_trash) {
       return { skipped: "project-page-archived", projectPageId } satisfies Outcome;
@@ -324,25 +373,52 @@ const workflow = defineDurable<Input, unknown>(
     }
 
     // 4. Resolve the Harvest client. The Notion Company page is the source of
-    //    truth for Harvest Client ID — `notion-companies-to-zapier-table`
-    //    mirrors it into the Company IDs Table, so reading and writing the
-    //    page keeps that Table correct with no work here.
-    const companyPage = await ctx.step("fetch-company-page", async () => {
-      const res = await sdk.fetch(`${NOTION_API}/pages/${companyPageId}`, {
-        connection: NOTION_CONNECTION,
-        headers: { "Notion-Version": NOTION_VERSION },
+    //    truth for Harvest Client ID; `notion-companies-to-zapier-table`
+    //    mirrors it into the Company IDs Table, which is free to read.
+    //    - Table row with a Harvest Client ID: use it, no Notion read.
+    //    - No row, no name, or no client id: read the Company page (1 task).
+    //      Creating a Harvest client is permanent, so "no client yet" is only
+    //      ever believed from Notion itself, never from a mirror that may lag.
+    const companyRow = await ctx.step("find-company-row", async () => {
+      const res: any = await sdk.listTableRecords({
+        table: COMPANY_TABLE,
+        keyMode: "names",
+        filters: [{ fieldKey: COMPANY_TABLE_KEY, operator: "exact", value: companyPageId }],
+        pageSize: 10,
       });
-      if (!res.ok) {
-        throw new Error(
-          `Notion get company page ${companyPageId} failed (${res.status}): ${await res.text()}`,
-        );
-      }
-      return res.json();
+      const row = (res?.data ?? [])[0];
+      if (!row) return null;
+      return {
+        name: firstString(row.data?.[COMPANY_TITLE_PROP]),
+        harvestClientId: firstString(row.data?.[COMPANY_HARVEST_ID_PROP]),
+      };
     });
 
-    const companyProps = (companyPage as any)?.properties ?? {};
-    const companyName = plainText(companyProps[COMPANY_TITLE_PROP]?.title);
-    const existingClientId = plainText(companyProps[COMPANY_HARVEST_ID_PROP]?.rich_text);
+    let companyName: string;
+    let existingClientId: string;
+    let companySource: string;
+    if (companyRow?.name && companyRow.harvestClientId) {
+      companyName = companyRow.name;
+      existingClientId = companyRow.harvestClientId;
+      companySource = "company-ids-table";
+    } else {
+      const companyPage = await ctx.step("fetch-company-page", async () => {
+        const res = await sdk.fetch(`${NOTION_API}/pages/${companyPageId}`, {
+          connection: NOTION_CONNECTION,
+          headers: { "Notion-Version": NOTION_VERSION },
+        });
+        if (!res.ok) {
+          throw new Error(
+            `Notion get company page ${companyPageId} failed (${res.status}): ${await res.text()}`,
+          );
+        }
+        return res.json();
+      });
+      const companyProps = (companyPage as any)?.properties ?? {};
+      companyName = plainText(companyProps[COMPANY_TITLE_PROP]?.title);
+      existingClientId = plainText(companyProps[COMPANY_HARVEST_ID_PROP]?.rich_text);
+      companySource = companyRow ? "notion (table row has no Harvest Client ID)" : "notion (no table row)";
+    }
 
     // Harvest needs a name for both the client and the project. Missing either
     // is a real data problem on a page a human just clicked a button on, so
@@ -361,6 +437,8 @@ const workflow = defineDurable<Input, unknown>(
     if (previewOnly) {
       return {
         previewOnly: true,
+        projectSource,
+        companySource,
         wouldSkip: existingRow?.harvestProjectId ? "harvest-project-already-exists" : null,
         existingHarvestProjectId: existingRow?.harvestProjectId || null,
         existingTableRecordId: existingRow?.recordId || null,
@@ -502,6 +580,8 @@ const workflow = defineDurable<Input, unknown>(
 
     return {
       created: true,
+      projectSource,
+      companySource,
       projectPageId,
       project: projectName,
       projectCode,
