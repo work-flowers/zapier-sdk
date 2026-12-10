@@ -75,7 +75,7 @@ Until 2026-12 every run re-read the deal page (1 task), on the theory that the `
 
 The page is still read when the payload is a bare id (a hand replay) or when `Status` or `Contact Email` comes in a shape the parser doesn't know. That read checks `Status` is still Closed Won. An unreadable value never counts as "no email", because that would skip a real lead.
 
-**Mistaken wins.** On 2026-12-09 a deal marked Closed Won by mistake (Cebufirst) subscribed its contact. Nothing here makes that easier. Every path except the old automation payload checks Status, and the trigger polls at Zapier's default interval (about a minute), so a Status change that is still Closed Won when the poll runs subscribes the contact. It polled every 15 minutes for its first day (`_zap_polling_interval_minutes`), which gave a mistake a window to be corrected unseen; Dennis set it back to the default on 2026-12-10, since only Xero pollers need a slower interval.
+**Mistaken wins.** On 2026-12-09 a deal marked Closed Won by mistake (Cebufirst) subscribed its contact. Nothing here makes that easier. Every path except the old automation payload checks Status, and the trigger is instant (a Notion webhook; a run starts within about a minute of the edit), so a Status change to Closed Won subscribes the contact before there is time to correct it. Its first version set `_zap_polling_interval_minutes: 15`, which an instant trigger ignores; it was removed on 2026-12-10.
 
 ## Expected cost
 
@@ -107,7 +107,7 @@ About two won deals a month (run history shows three real ones between 2026-11-0
 | Notion connection | `02b73654-15c8-85c3-b16a-07304d2beb17` — **work.flowers**, never `Knoxx \| Dennis #2` |
 | Notion data source | Deals `21a91b07-11ac-808d-9657-000b1390d20b` (read only) |
 | Properties read | `Status` (only Closed Won subscribes), `Contact Email` (rollup) |
-| Native trigger | `NotionCLIAPI@2.41.1` `updated_data_source_item_properties`, watching `eog%3F` (Status), polled at Zapier's default (~1 min) |
+| Native trigger | `NotionCLIAPI@2.41.1` `updated_data_source_item_properties`, watching `eog%3F` (Status), instant (Notion webhook) |
 | Buttondown connection | `02b2a81f-2fcf-8e3d-9219-826e4ffe4fbe` (`workflowers`) |
 
 Repo rule 5 (default templates) does not apply: no Notion page is ever created.

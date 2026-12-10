@@ -22,7 +22,7 @@
         "title"
       ]
     },
-    "trigger_note": "Native Notion polling trigger, restored 2026-10-29 after Zapier fixed W6ZE93-VMEWP (verified 2026-10-28; see CLAUDE.md). The trigger item's top-level `id` is the bare page id, which extractPageId() reads. Watches only Company Name (`title`) on Companies, on the work.flowers Notion connection."
+    "trigger_note": "Native Notion instant trigger (a Notion webhook, despite earlier notes calling it polling), restored 2026-10-29 after Zapier fixed W6ZE93-VMEWP (verified 2026-10-28; see CLAUDE.md). The trigger item's top-level `id` is the bare page id, which extractPageId() reads. Watches only Company Name (`title`) on Companies, on the work.flowers Notion connection."
   },
   "connections": {
     "notion_wf": "02b73654-15c8-85c3-b16a-07304d2beb17",

@@ -54,7 +54,7 @@
             "Zq%5Bd"
           ]
         },
-        "trigger_note": "Polling trigger on the work.flowers Notion connection; the trigger itself is free. watched_properties are the property ids of Company Name (title), Website (myXl), Harvest Client ID (Uo%3AD), Google Drive Folder ID (P%7D%3AU), Slack Channel ID (aXqC), and Xero Contact ID (Zq%5Bd), read from get_trigger_field_choices on 2026-12-10. Linear Customer ID (%5D%7B%3AJ) and Linear Team ID (hdiH) were dropped from the watch list on 2026-12-10 when Linear was retired. The item's flattened properties include the four permission-restricted ID fields (verified on notion-company-renamed-to-xero-harvest-drive's run of 2026-12-10 09:12Z) but not the `ID` unique id."
+        "trigger_note": "Instant trigger (Notion webhook; runs start within ~30-45 s of the edit, verified from run history 2026-12-10) on the work.flowers Notion connection; the trigger itself is free. watched_properties are the property ids of Company Name (title), Website (myXl), Harvest Client ID (Uo%3AD), Google Drive Folder ID (P%7D%3AU), Slack Channel ID (aXqC), and Xero Contact ID (Zq%5Bd), read from get_trigger_field_choices on 2026-12-10. Linear Customer ID (%5D%7B%3AJ) and Linear Team ID (hdiH) were dropped from the watch list on 2026-12-10 when Linear was retired. The item's flattened properties include the four permission-restricted ID fields (verified on notion-company-renamed-to-xero-harvest-drive's run of 2026-12-10 09:12Z) but not the `ID` unique id."
       },
       "description": "Native Notion trigger: Updated Properties in Data Source Item on Companies, watching only the mirrored properties.",
       "deploy": {
@@ -77,7 +77,7 @@
         "params": {
           "datasource": "21991b07-11ac-80b0-b787-000b3d3995f6"
         },
-        "trigger_note": "Polling trigger on the work.flowers Notion connection; the trigger itself is free. A new company has no row yet, and the item lacks the `ID` unique id, so this path reads the page once (1 task) to create the row complete."
+        "trigger_note": "Instant trigger (Notion webhook; runs start within ~30-45 s of the edit, verified from run history 2026-12-10) on the work.flowers Notion connection; the trigger itself is free. A new company has no row yet, and the item lacks the `ID` unique id, so this path reads the page once (1 task) to create the row complete."
       },
       "description": "Native Notion trigger: New Data Source Item on Companies.",
       "deploy": {
