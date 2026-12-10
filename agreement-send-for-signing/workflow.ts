@@ -9,7 +9,12 @@
 //
 // One deployment for every agreement type. It replaces sow-send-for-signing,
 // project-addendum-send-for-signing and notion-nda-to-esignatures-draft
-// (TKT-1088), so a new document type is one row in DOC_TYPES below.
+// (TKT-1088). DOC_TYPES lists only the types that need something special (the
+// NDA shell, a Consultant signer, a required Parent or Counterparty); any other
+// Document type (Resolution, say) drafts with the bare shell and the Signatory.
+//
+// When the Signatory IS Dennis (a director's or member's resolution he signs
+// alone), he is the only signer: no auto-signing second copy of himself.
 //
 // Drafting is not sending: nothing reaches a signer. The Zap writes the draft
 // link to `eSignatures contract` and sets Status to "Ready to send". "Sent for
@@ -133,6 +138,21 @@ const SOW: DocTypeConfig = {
   needsParent: false,
   needsCounterparty: false,
 };
+
+/**
+ * Any Document type not in DOC_TYPES. The body is the whole contract, so a type
+ * needs an entry only when it differs from this: another shell, a Consultant
+ * signer, or a required Parent / Counterparty.
+ */
+function defaultDocType(docType: string): DocTypeConfig {
+  return {
+    label: docType,
+    templateId: TPL_GENERIC,
+    signer: "signatory",
+    needsParent: false,
+    needsCounterparty: false,
+  };
+}
 
 /** Keyed on the exact Document type option names (note the en dashes). */
 const DOC_TYPES: Record<string, DocTypeConfig> = {
@@ -773,7 +793,7 @@ interface Snapshot {
   status: string;
   counterparty: string;
   contractUrl: string;
-  /** Null when Document type is empty or not in DOC_TYPES. */
+  /** Null only when Document type is empty; a type not in DOC_TYPES gets defaultDocType. */
   cfg: DocTypeConfig | null;
   title: string;
   signer: Signer;
@@ -783,7 +803,11 @@ interface Snapshot {
 function readRow(page: any): Snapshot {
   const props = page?.properties ?? {};
   const docType = firstString(props[P.docType]?.select?.name);
-  const cfg = Object.prototype.hasOwnProperty.call(DOC_TYPES, docType) ? DOC_TYPES[docType] : null;
+  const cfg = !docType
+    ? null
+    : Object.prototype.hasOwnProperty.call(DOC_TYPES, docType)
+      ? DOC_TYPES[docType]
+      : defaultDocType(docType);
   const agreementName = plainText(props[P.title]?.title);
   // Registered legal name, typed by hand. Not derived from Companies, where the
   // name is often a trading name and an individual consultant has no Company.
@@ -858,13 +882,9 @@ interface Refusal {
 /** Why this row must not get a draft (before any paid eSignatures call), or null. */
 function propertyRefusal(snap: Snapshot): Refusal | null {
   if (!snap.cfg) {
-    const known = Object.keys(DOC_TYPES).join(", ");
     return {
-      reason: snap.docType ? "unknown-document-type" : "missing-document-type",
-      comment: snap.docType
-        ? `No draft was created: Document type "${snap.docType}" has no eSignatures setup yet. ` +
-          `Supported types: ${known}. Ask Dennis to add it to the agreement-send-for-signing Zap.`
-        : `No draft was created: Document type is empty. Set it (one of: ${known}) and press ${BUTTON} again.`,
+      reason: "missing-document-type",
+      comment: `No draft was created: Document type is empty. Set it and press ${BUTTON} again.`,
     };
   }
   if (DONE_STATUSES.has(snap.status)) {
@@ -1072,6 +1092,9 @@ export default defineDurable("agreement-send-for-signing", async (ctx, rawInput)
   let signerUpdated = false;
   let titleStale = false;
   let wfSignerMissing = false;
+  // Dennis signing as signer 1 (his own resolutions): he is the only signer,
+  // and signs it himself rather than being auto-signed a second time.
+  const soleSigner = snap.signer.email.toLowerCase() === WF_SIGNER.email;
   if (action === "update-draft") {
     // 5a. Update the existing draft in place. A draft's content is still the
     //     shell, so rewriting the body placeholder replaces the whole body.
@@ -1128,9 +1151,9 @@ export default defineDurable("agreement-send-for-signing", async (ctx, rawInput)
     // Neither eSignatures app can add a signer or rename a contract, so these
     // are reported, not fixed.
     const signers: any[] = Array.isArray(existing.contract?.signers) ? existing.contract.signers : [];
-    wfSignerMissing = !signers.some(
-      (s) => s !== current && firstString(s?.email).toLowerCase() === WF_SIGNER.email,
-    );
+    wfSignerMissing =
+      !soleSigner &&
+      !signers.some((s) => s !== current && firstString(s?.email).toLowerCase() === WF_SIGNER.email);
     if (wfSignerMissing) console.log(`draft ${contractId} has no workFlowers signer — add Dennis in eSignatures`);
     titleStale = firstString(existing.contract?.title) !== snap.title;
     if (titleStale) {
@@ -1159,11 +1182,15 @@ export default defineDurable("agreement-send-for-signing", async (ctx, rawInput)
             zapier_signer_email_1: snap.signer.email,
             zapier_signer_company_name_1: snap.signer.company,
             zapier_signer_signing_order_1: 1,
-            zapier_signer_name_2: WF_SIGNER.name,
-            zapier_signer_email_2: WF_SIGNER.email,
-            zapier_signer_company_name_2: WF_SIGNER.company,
-            zapier_signer_signing_order_2: 2,
-            zapier_signer_auto_sign_2: "yes",
+            ...(soleSigner
+              ? {}
+              : {
+                  zapier_signer_name_2: WF_SIGNER.name,
+                  zapier_signer_email_2: WF_SIGNER.email,
+                  zapier_signer_company_name_2: WF_SIGNER.company,
+                  zapier_signer_signing_order_2: 2,
+                  zapier_signer_auto_sign_2: "yes",
+                }),
             save_as_draft: "yes",
             test: "no",
           },

@@ -8,8 +8,10 @@ signer: you review the draft in eSignatures and send it from there.
 One Zap for every agreement type. It replaces three per-type deployments
 ([`sow-send-for-signing` and `project-addendum-send-for-signing`](../esignatures-send-for-signing/),
 and [`notion-nda-to-esignatures-draft`](../notion-nda-to-esignatures-draft/)), all disabled at
-the TKT-1092 cutover on 2026-12-04. Adding a document type is one entry in `DOC_TYPES` in
-[`workflow.ts`](workflow.ts). Built in TKT-1088.
+the TKT-1092 cutover on 2026-12-04. Built in TKT-1088. A new Document type needs no code: any
+type not in `DOC_TYPES` in [`workflow.ts`](workflow.ts) drafts with the bare shell and the
+Signatory as signer 1 (the last row of the table below). Add an entry only for a type that needs
+another shell, a Consultant signer, or a required Parent / Counterparty.
 
 - **Trigger:** Webhooks by Zapier catch hook (`WebHookCLIAPI@1.2.2` / `hook_v2`). The sender is
   the Agreement Pipeline **Send to eSignatures** button property, whose *Send webhook* action
@@ -25,6 +27,10 @@ the TKT-1092 cutover on 2026-12-04. Adding a document type is one entry in `DOC_
   request, and eSignatures adds his saved signature once signer 1 has signed. It only applies to
   drafts created after this change: `update_signer` has no auto-sign input, so a resend leaves an
   older draft's Dennis signer as it was.
+- **Except when signer 1 is Dennis himself** (the Signatory's or Override email is
+  `dennis@work.flowers`, e.g. a sole-director written resolution): the draft then has Dennis as
+  its **only** signer, without auto-sign, so he signs it himself. Added 2026-12-10, after AGR-30
+  (a `Resolution`) was refused as an unknown type.
 
 ## Config by Document type
 
@@ -36,6 +42,7 @@ the TKT-1092 cutover on 2026-12-04. Adding a document type is one entry in `DOC_
 | NDA | Mutual NDA (`6325d51d…`) | Signatory contact | Signatory with a name and email, Counterparty | `Mutual NDA – <Counterparty> (AGR-n)` |
 | Consulting agreement | Scope of Work (`6eaa0583…`), **interim** | Signatory contact | Signatory with a name and email | `Consulting Agreement – <Counterparty> (AGR-n)` |
 | Amendment | Scope of Work (`6eaa0583…`), **interim** | Signatory contact | Signatory with a name and email | `Amendment – <Counterparty> (AGR-n)` |
+| Any other type (e.g. Resolution) | Scope of Work (`6eaa0583…`) | Signatory contact | Signatory with a name and email | `<Document type> – <Counterparty> (AGR-n)` |
 
 - **Override email** wins over the Signatory's `Signer email` rollup, and over the Consultant's
   Notion email, on every type.
@@ -63,7 +70,7 @@ flowchart TD
     C --> D[GET page properties]
     D --> E{Parent is Agreement Pipeline?}
     E -- no --> Z2[throw: wrong database]
-    E -- yes --> F{Document type known,<br/>Status not done,<br/>required properties set?}
+    E -- yes --> F{Document type set,<br/>Status not done,<br/>required properties set?}
     F -- no --> K[Comment on the page<br/>saying why] --> Z3[skip]
     F -- yes --> G[Mapping Table: Contract ID for this page<br/>free]
     G --> H{Contract on the row<br/>or in the Table?}
@@ -79,7 +86,7 @@ flowchart TD
     O -- no --> P[Strip inline-code formatting]
     P --> Q{Existing draft?}
     Q -- yes --> R[update_contract_placeholder_fields<br/>+ update_signer if signer 1 changed]
-    Q -- no --> S[create_contract, maxAttempts 1<br/>shell by Document type<br/>signer 1 + Dennis, save_as_draft]
+    Q -- no --> S[create_contract, maxAttempts 1<br/>shell by Document type<br/>signer 1 + Dennis, or signer 1 alone<br/>when that is Dennis; save_as_draft]
     R --> T[PATCH row: eSignatures contract = draft link,<br/>Status = Ready to send]
     S --> T
     T --> U[Mapping Table: find by Page ID, update or create<br/>Page ID + Contract ID + Agreement Type = Agreement]
@@ -92,7 +99,7 @@ flowchart TD
 | Empty ping (`{}`, `null`, `""`, `{"querystring":{}}`, double-encoded) | Skip, no error |
 | Payload with content but no page id (`{"foo":1}`, `{"data":{}}`, `{"data":{"id":""}}`) | Throws (repo default) |
 | Page not in Agreement Pipeline | Throws: the button or a replay is wired to the wrong place |
-| Document type empty, or not in the config | Page comment listing the supported types, skip |
+| Document type empty | Page comment, skip. A type not in the config drafts with the default (table above) |
 | Status `Sent for signature`, `Signed`, `Cancelled` or `Lapsed` | Page comment, skip |
 | A required property missing (table above) | Page comment naming each one, skip |
 | Existing contract `signed`, sent, or any status other than draft/withdrawn | Page comment, nothing changed |
@@ -166,6 +173,7 @@ replaces put together.
 | Normaliser vs `esignatures-send-for-signing/shared.ts` | Byte-identical |
 | Payload shapes, local harness | The five empty shapes skip; the four content-but-no-id shapes throw |
 | Row reading, local harness: NDA, SOW with override, addendum, missing Counterparty / Signatory / Consultant + Parent, empty and unknown Document type, Signed status | Right title, signer and refusal for each |
+| 2026-12-10, local harness on AGR-30's properties: `Resolution` (not in the config), NDA, addendum, empty type | Resolution drafts as `Resolution – Dennis Chiuten (AGR-30)`, signer dennis@work.flowers; empty type still refused |
 | Placeholders, local harness | Bracketed span reported; one inside a fence ignored; filled values printed without backticks; tables and nested lists survive |
 | Agreement Pipeline read with `notion_wf`, 2026-11-27 | 200; every property name matches the live schema |
 | **End to end** | **Not yet run** — needs the merge, the catch URL in the button, and a test NDA row addressed to Dennis |
