@@ -118,6 +118,8 @@ interface RowState {
   statusKind: "status" | "select";
   videoId: string;
   clientsOk: boolean;
+  /** YouTube Error's text: lets the Public path skip clearing an empty one. */
+  errorText: string;
   dataSourceId: string;
 }
 
@@ -194,6 +196,42 @@ export function statusFromPayload(payload: unknown): string {
   const props = o?.data?.properties ?? o?.body?.data?.properties;
   if (!props || typeof props !== "object") return "";
   return statusName(props?.[PROP_STATUS]);
+}
+
+/** A Notion page object (from the REST API or an automation payload) as the
+ *  fields this Zap uses. */
+function rowFromPage(page: any): RowState {
+  const p = page?.properties ?? {};
+  const duration = p[PROP_DURATION]?.number;
+  return {
+    title: plainText(p[PROP_NAME]),
+    recordingId: plainText(p[PROP_RECORDING_ID]),
+    durationSeconds: typeof duration === "number" ? duration : null,
+    status: statusName(p[PROP_STATUS]),
+    statusKind: p[PROP_STATUS]?.type === "select" ? "select" : "status",
+    videoId: plainText(p[PROP_VIDEO_ID]),
+    clientsOk: p[PROP_CLIENTS_OK]?.checkbox === true,
+    errorText: plainText(p[PROP_ERROR]),
+    dataSourceId: dashUuid(str(page?.parent?.data_source_id)),
+  };
+}
+
+/** The row as the automation sent it, or null when the payload is not a whole
+ *  page carrying every property this Zap reads (a hand-run `{ pageId }`, an
+ *  automation set to send fewer properties, or a property Notion withheld).
+ *  Null means "read the page from Notion", never "skip". */
+export function rowFromPayload(payload: unknown): RowState | null {
+  const o = (payload ?? {}) as Record<string, any>;
+  const page = o?.data ?? o?.body?.data;
+  if (!page || typeof page !== "object" || page.object !== "page") return null;
+  const p = page.properties;
+  if (!p || typeof p !== "object") return null;
+  const has = (name: string, type: string) => p[name] && typeof p[name] === "object" && type in p[name];
+  if (!has(PROP_NAME, "title") || !has(PROP_RECORDING_ID, "rich_text") || !has(PROP_DURATION, "number")) return null;
+  if (!has(PROP_VIDEO_ID, "rich_text") || !has(PROP_ERROR, "rich_text") || !has(PROP_CLIENTS_OK, "checkbox")) return null;
+  if (!statusName(p[PROP_STATUS])) return null;
+  const row = rowFromPage(page);
+  return row.dataSourceId ? row : null;
 }
 
 function previewOnlyFlag(payload: unknown): boolean {
@@ -398,27 +436,32 @@ const workflow = defineDurable("supercut-to-youtube", async (ctx, rawInput) => {
     return { skipped: "status-not-actionable", status: reported } as Outcome;
   }
 
-  // 1. Re-read the row: the payload may be stale by the time the run starts.
-  const row: RowState = await ctx.step("read-row", async () => {
-    const res = await sdk.fetch(`${NOTION_API}/pages/${pageId}`, {
-      connection: NOTION_CONNECTION,
-      headers: { "Notion-Version": NOTION_VERSION },
+  // 1. The row. The automation sends the whole page, so:
+  //    - Public trusts the payload: videos.update is idempotent, so a stale
+  //      payload can at worst make an already-public video public again.
+  //    - Ready for YouTube still re-reads, because the upload cannot be undone
+  //      and the re-read is what sees another run's Uploading or Video ID.
+  //      A payload that already carries a Video ID skips for free first.
+  //    - Anything the payload doesn't fully describe (a hand-run `{ pageId }`,
+  //      preview mode, missing properties) re-reads too.
+  const fromPayload = previewOnly ? null : rowFromPayload(payload);
+  if (fromPayload && fromPayload.status === STATUS_READY && fromPayload.videoId) {
+    console.log(`"${fromPayload.title}" already has YouTube Video ID ${fromPayload.videoId} (payload); not uploading again`);
+    return { skipped: "already-uploaded", videoId: fromPayload.videoId } as Outcome;
+  }
+  let row: RowState;
+  if (fromPayload && fromPayload.status === STATUS_PUBLIC) {
+    row = fromPayload;
+  } else {
+    row = await ctx.step("read-row", async () => {
+      const res = await sdk.fetch(`${NOTION_API}/pages/${pageId}`, {
+        connection: NOTION_CONNECTION,
+        headers: { "Notion-Version": NOTION_VERSION },
+      });
+      if (!res.ok) throw new Error(`Notion get page ${pageId} failed (${res.status}): ${(await res.text()).slice(0, 300)}`);
+      return rowFromPage(await res.json());
     });
-    if (!res.ok) throw new Error(`Notion get page ${pageId} failed (${res.status}): ${(await res.text()).slice(0, 300)}`);
-    const page: any = await res.json();
-    const p = page?.properties ?? {};
-    const duration = p[PROP_DURATION]?.number;
-    return {
-      title: plainText(p[PROP_NAME]),
-      recordingId: plainText(p[PROP_RECORDING_ID]),
-      durationSeconds: typeof duration === "number" ? duration : null,
-      status: statusName(p[PROP_STATUS]),
-      statusKind: p[PROP_STATUS]?.type === "select" ? ("select" as const) : ("status" as const),
-      videoId: plainText(p[PROP_VIDEO_ID]),
-      clientsOk: p[PROP_CLIENTS_OK]?.checkbox === true,
-      dataSourceId: dashUuid(str(page?.parent?.data_source_id)),
-    };
-  });
+  }
 
   if (row.dataSourceId !== SUPERCUT_DS) {
     throw new Error(`page ${pageId} is not a Supercut Recordings row (parent ${row.dataSourceId || "unknown"}); refusing to act on it`);
@@ -486,7 +529,9 @@ const workflow = defineDurable("supercut-to-youtube", async (ctx, rawInput) => {
       );
       throw e;
     }
-    await ctx.step("clear-error-after-public", async () => notionPatch(pageId, { [PROP_ERROR]: richText("") }));
+    if (row.errorText) {
+      await ctx.step("clear-error-after-public", async () => notionPatch(pageId, { [PROP_ERROR]: richText("") }));
+    }
     console.log(`"${row.title}": ${row.videoId} is now public`);
     return { action: "made-public", pageId, videoId: row.videoId } as Outcome;
   }
