@@ -16,7 +16,7 @@
     {
       "name": "catch-hook",
       "workflow_id": "019f735e-b5fa-7bf1-be8b-82f35858b211",
-      "current_version_id": "01a25f31-9e21-7e9c-8de1-185d53d9f804",
+      "current_version_id": "01a25f44-31d4-702e-bf09-53c06aac6402",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AXhKjw5csbTysoZ2vuOC1g",
       "enabled": true,
       "trigger": {
@@ -30,15 +30,15 @@
         "params_note": "The static hook code PINS the catch URL above. It is live on Zapier and must stay declared here — republishing with empty params would have Zapier issue a NEW catch URL and silently orphan every caller of the old one."
       },
       "created_at": "2026-07-18T03:56:54.676Z",
-      "version_created_at": "2026-12-10T09:03:37.212Z",
+      "version_created_at": "2026-12-10T09:23:54.653Z",
       "description": "Webhooks by Zapier catch hook. Since 2026-12-10 kept for the company RESTORE forward from notion-page-deleted-to-zapier-tables (a restore fires no Notion trigger or automation). The Companies DB automation that used to post here can be turned off once the two Notion trigger deployments below are live: its payload leaves out the four external-ID properties (property-level permissions), so each of its runs costs a Notion read."
     },
     {
       "name": "poll-updated",
-      "workflow_id": null,
-      "current_version_id": null,
-      "trigger_url": null,
-      "enabled": null,
+      "workflow_id": "01a25f44-3eb4-7d41-9712-eaa061a3a301",
+      "current_version_id": "01a25f44-5093-7fac-8ef8-e115f8fd2aa6",
+      "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/Ah-EyVNVjXePc5xBHIPi0X8",
+      "enabled": true,
       "trigger": {
         "selected_api": "NotionCLIAPI@2.41.1",
         "action": "updated_data_source_item_properties",
@@ -60,7 +60,7 @@
       },
       "description": "Native Notion trigger: Updated Properties in Data Source Item on Companies, watching only the mirrored properties.",
       "deploy": {
-        "state": "pending-create",
+        "state": "published",
         "workflow_name": "notion-companies-to-zapier-table · updated company",
         "description": "Native Notion trigger: Updated Properties in Data Source Item on Companies, watching only the mirrored properties. One of three deployments of notion-companies-to-zapier-table (source of truth: github.com/work-flowers/zapier-sdk/tree/main/notion-companies-to-zapier-table).",
         "enable_on_publish": true
@@ -68,10 +68,10 @@
     },
     {
       "name": "poll-new",
-      "workflow_id": null,
-      "current_version_id": null,
-      "trigger_url": null,
-      "enabled": null,
+      "workflow_id": "01a25f44-5b51-7b42-8edc-9a98819fe24f",
+      "current_version_id": "01a25f44-6b14-70b9-bdb7-5ea1882473b1",
+      "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/Aqbw4KrfflPTiZwuMgMp-Fk",
+      "enabled": true,
       "trigger": {
         "selected_api": "NotionCLIAPI@2.41.1",
         "action": "new_data_source_item",
@@ -83,7 +83,7 @@
       },
       "description": "Native Notion trigger: New Data Source Item on Companies.",
       "deploy": {
-        "state": "pending-create",
+        "state": "published",
         "workflow_name": "notion-companies-to-zapier-table · new company",
         "description": "Native Notion trigger: New Data Source Item on Companies. One of three deployments of notion-companies-to-zapier-table (source of truth: github.com/work-flowers/zapier-sdk/tree/main/notion-companies-to-zapier-table).",
         "enable_on_publish": true
