@@ -12,6 +12,6 @@
   },
   "scripts": {
     "build": "tsc --target es2022 --module nodenext --moduleResolution nodenext --strict --skipLibCheck --noEmit --noUnusedLocals workflow.ts",
-    "test": "node --experimental-strip-types --no-warnings markdown.test.mjs"
+    "test": "node --experimental-strip-types --no-warnings markdown.test.mjs && node --experimental-strip-types --no-warnings payload.test.mjs"
   }
 }
