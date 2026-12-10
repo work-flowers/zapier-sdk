@@ -61,7 +61,7 @@ flowchart TD
 
 ## Trigger
 
-See the deployments table above. The two Notion triggers poll on the work.flowers connection (`notion_wf`) at Zapier's default durable interval (about a minute); polling is free. The catch hook keeps its static hook code, so the URL the restore forward posts to is unchanged. Input flag `previewOnly: true` returns the snapshot without writing.
+See the deployments table above. The two Notion triggers are instant (Notion webhooks, not polling, despite the `poll-` deployment names) on the work.flowers connection (`notion_wf`); runs start within about 30-45 seconds of the edit, and the trigger is free. The catch hook keeps its static hook code, so the URL the restore forward posts to is unchanged. Input flag `previewOnly: true` returns the snapshot without writing.
 
 **Cutover (manual, after the PR merges):** once the two Notion deployments show runs, turn off the Companies DB automation that posts to the catch URL. Until then a company edit runs the Zap twice, and the automation's run costs a Notion read.
 

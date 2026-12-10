@@ -54,7 +54,7 @@ flowchart TD
 
 ## Trigger
 
-Native Notion polling trigger **Updated Properties in Data Source Item**
+Native Notion instant trigger **Updated Properties in Data Source Item**
 (`NotionCLIAPI@2.41.1` / `updated_data_source_item_properties`) on Agreement Pipeline, through the
 work.flowers connection, watching only `Status` (property id `ND%5Di`). The trigger is free, and every
 Status change fires a run; the ones that aren't a signed client agreement skip before any paid call.

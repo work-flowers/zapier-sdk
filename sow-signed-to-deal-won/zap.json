@@ -15,7 +15,7 @@
         "ND%5Di"
       ]
     },
-    "trigger_note": "Native Notion polling trigger (Updated Properties in Data Source Item) on Agreement Pipeline, work.flowers connection; the trigger itself is free. watched_properties is the property id of Status (ND%5Di), read from get_trigger_field_choices on 2026-12-10, so only a Status change fires a run. The item's flattened properties (Status and Counterparty type as option names, Deals as page ids) carry the whole gate, so a skip costs 0 tasks. Replaced the catch hook https://hooks.zapier.com/hooks/catch/20495893/8DfHFErXShjCLRNn/ (fed by an Agreement Pipeline DB automation, Status -> Signed) on 2026-12-10; that URL stops working on publish, so turn the automation off."
+    "trigger_note": "Native Notion instant trigger (Updated Properties in Data Source Item) on Agreement Pipeline, work.flowers connection; the trigger itself is free. watched_properties is the property id of Status (ND%5Di), read from get_trigger_field_choices on 2026-12-10, so only a Status change fires a run. The item's flattened properties (Status and Counterparty type as option names, Deals as page ids) carry the whole gate, so a skip costs 0 tasks. Replaced the catch hook https://hooks.zapier.com/hooks/catch/20495893/8DfHFErXShjCLRNn/ (fed by an Agreement Pipeline DB automation, Status -> Signed) on 2026-12-10; that URL stops working on publish, so turn the automation off."
   },
   "connections": {
     "notion_wf": "02b73654-15c8-85c3-b16a-07304d2beb17"
