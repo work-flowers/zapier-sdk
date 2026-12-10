@@ -18,10 +18,12 @@ Supersedes the never-deployed
 
 ```mermaid
 flowchart TD
-    A["Notion Deals automation / button<br/>POSTs deal page to catch hook"] --> B{"Empty ping?"}
+    A["Notion Deals automation<br/>POSTs deal page to catch hook"] --> B{"Empty ping?"}
     B -- yes --> S1(["Skip — log only"])
-    B -- no --> C["Re-fetch deal page"]
-    C --> D{"Company relation set?"}
+    B -- no --> C{"Payload carries Deal Name<br/>and Company?"}
+    C -- yes --> D{"Company relation set?"}
+    C -- "no (bare id / hand-made POST)" --> C2["Fetch deal page"]
+    C2 --> D
     D -- no --> S2(["Skip"])
     D -- yes --> E["Fetch company page"]
     E --> F{"Google Drive Folder ID<br/>already set?"}
@@ -39,6 +41,46 @@ flowchart TD
     L --> M["Upload logo + brandmark (PNG),<br/>up to 3 social banners"]
     M --> N["Create '&lt;Company&gt; brand guide' Google Doc<br/>(description, colours, socials)"]
 ```
+
+## Trigger and payload
+
+Fired by a Notion **Deals database automation** whose body is Notion's
+automation envelope (`{ source, data: { object: "page", id, properties } }`).
+Every live run from 2026-10-13 to 2026-12-03 came from one automation
+(`…cb5b0b80`) with no `user_id`, and the same automation fires
+[`deal-to-client-slack-channel`](../deal-to-client-slack-channel/) in the same
+minute through a second webhook action. Its trigger condition isn't readable
+through the API; the runs (mostly deals at *Lead*, and three runs on one deal
+in four minutes as its Company was set, cleared and set again) fit "a deal is
+added or its Company is edited". Moving to a native Notion trigger would mean
+moving both Zaps off that shared automation together, so it is left as a
+separate decision; the catch hook is unchanged here.
+
+Since 2026-12-10 the deal's `Deal Name` and `Company` relation are read **off
+the payload** instead of re-fetching the deal page (one paid Notion read
+saved per run). Neither property is permission-restricted, so the payload
+always carries them. `dealFromPayload` requires both to be present, the
+`data.id` to match, and the relation not to be truncated (`has_more`);
+anything else (a bare page id, a hand-made POST, a property missing from the
+payload) falls back to the Notion read rather than reading "missing" as
+"empty". The Company page is still read, because its `Google Drive Folder ID`
+guard and `Website` aren't in the deal payload, and a fresh read is what
+keeps the guard safe when the automation fires twice in quick succession.
+
+## Cost
+
+About **4–5 runs a month** (9 live runs between 2026-10-13 and 2026-12-03).
+
+| Path | Paid calls | Tasks |
+| --- | --- | --- |
+| Empty ping | none | 0 |
+| Deal has no Company | none (payload only) | 0 |
+| Folder already exists | Company read | 1 |
+| Folder created, no brand kit | Company read, Drive folder, Notion PATCH, (logo.dev lookup) | 3–4 |
+| Folder created with brand kit | the above, + 1 more lookup after a first crawl, Brand Kit folder, logo, brandmark, up to 3 banners, guide Doc | 7–12 |
+
+Each path is one task cheaper than before 2026-12-10, when the deal page was
+re-read on every run.
 
 ## Brand kit
 
@@ -107,6 +149,13 @@ four affected kits (Knoxx, SCW, NUS, Masjid Al-Falah) were trashed and redone
 with the fix.
 
 Not exercised live: `no-website` / `unusable-website` (guard-only returns).
+
+**Payload read, 2026-12-10** — `dealFromPayload` run offline against all nine
+live payloads from 2026-10-13 to 2026-12-03: each produced the same deal name
+and Company id the Notion read had (including the Arkida press with an empty
+`Company`, which skips as `deal-has-no-company`). A payload with the
+`Company` property removed, a bare `{ pageId }` and a plain id string all fall
+back to the Notion read.
 
 **Folder creation, 2026-08-10:**
 

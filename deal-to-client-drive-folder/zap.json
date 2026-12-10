@@ -12,7 +12,7 @@
     "params": {},
     "status": "active",
     "webhook_url": "https://hooks.zapier.com/hooks/catch/20495893/CpCVkwCvMa719a7BM/",
-    "trigger_note": "Catch hook. The Notion DEALS database automation and/or the Deals 'Create Google Drive Folder' button property POST the deal page here. `webhook_url` is the one external systems call."
+    "trigger_note": "Catch hook. A Notion Deals database automation (21c91b07-11ac-802c-8789-004dcb5b0b80, the only sender of every live run 2026-10-13..2026-12-03, no user_id) POSTs the deal page here; a second webhook action of the same automation feeds deal-to-client-slack-channel. Deal Name and Company are read off the payload since 2026-12-10. `webhook_url` is the one external systems call."
   },
   "connections": {
     "notion_wf": "02b73654-15c8-85c3-b16a-07304d2beb17",
@@ -46,7 +46,7 @@
     "classic_zap_disabled": "2026-08-10 — confirmed by Dennis. Not machine-verifiable: classic Zaps are exposed by neither the SDK CLI nor the MCP connector",
     "status": "complete — this durable is the only thing serving this Notion sender"
   },
-  "description": "Deal webhook from Notion -> create the company's Google Drive folder under Client Docs (Work.Flowers HQ shared drive), write the folder id back to the Company.",
+  "description": "Deal automation webhook from Notion (deal read from the payload) -> create the company's Google Drive folder under Client Docs (Work.Flowers HQ shared drive), write the folder id back to the Company.",
   "logo_dev": {
     "connection_note": "`logo_dev` is an API by Zapier connection (App235435CLIAPI, titled 'logo.dev') that must hold the logo.dev SECRET key (sk_…) as `Authorization: Bearer` with its domain filter set to api.logo.dev. The publishable key / img.logo.dev scope cannot read brand profiles.",
     "endpoint": "GET https://api.logo.dev/v2/brands?domain=<Website host>&nosubscribe=true",
