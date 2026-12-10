@@ -57,6 +57,25 @@ const CATEGORY_FOLDERS: Record<string, { id: string; name: string }> = {
 const BLOCKED_SENDERS = new Set(["no-reply.1tdl9c@zapiermail.com"]);
 
 /**
+ * Sender domains that are a CLIENT's systems, not workFlowers' suppliers. Matched
+ * case-insensitively against the From address's domain, subdomains included.
+ * `agent.knoxxfoods.com` is Knoxx's procurement agent: on 2026-12-09 it mailed
+ * PO 1773 shipping documents straight to Dennis (no group, so BLOCKED_RECIPIENTS
+ * missed it) and a commercial invoice became a draft bill in OUR Xero. The
+ * trigger query's `-from:` exclusion stops these before a run; this is the
+ * authoritative check.
+ */
+const BLOCKED_SENDER_DOMAINS = ["agent.knoxxfoods.com"];
+
+/** The blocked domain `email` comes from (that domain or a subdomain of it), if any. */
+function senderDomainBlocked(email: string): string | undefined {
+  const at = email.lastIndexOf("@");
+  if (at < 0) return undefined;
+  const host = email.slice(at + 1);
+  return BLOCKED_SENDER_DOMAINS.find((d) => host === d || host.endsWith(`.${d}`));
+}
+
+/**
  * Subject substrings that disqualify an email outright (case-insensitive).
  * `from Company Flow` catches OUR OWN outgoing invoices, which Xero mails us a
  * copy of — those are accounts-receivable, not bills to pay.
@@ -336,6 +355,8 @@ function blockReason(email: Email): string | null {
   if (BLOCKED_SENDERS.has(email.fromEmail)) {
     return `blocked sender ${email.fromEmail}`;
   }
+  const domain = senderDomainBlocked(email.fromEmail);
+  if (domain) return `blocked sender domain ${domain}`;
   const list = email.recipients.find((r) => BLOCKED_RECIPIENTS.has(r));
   if (list) return `sent to client mailing list ${list}`;
   const subject = email.subject.toLowerCase();
