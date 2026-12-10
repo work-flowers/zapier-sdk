@@ -21,13 +21,12 @@ const KEY_FIELD = "Notion Page ID";
 const SPREADSHEET_ID = "1PzAG_XWwwmxFKo2LW9S8sJAnp8QVGndsnVhrSL8iQbo";
 const SHEET_TITLE = "Company IDs";
 
-/** Column order of the tab, A -> J. The workflow writes the header row from
- *  `header` on every run, so this list IS the tab's layout: add or remove a
- *  column here and the next run reshapes the tab. Table field name per column;
- *  `null` is the Table's own record id, which the sheet calls
- *  "tables_record_id". Fivetran maps columns by header name, so reordering is
- *  harmless; a renamed header is a new warehouse column. The two Linear
- *  columns were dropped 2026-12-10 when Linear was retired. */
+/** Column order of the tab, A -> J. Table field name per column; `null` is
+ *  the Table's own record id, which the sheet calls "tables_record_id".
+ *  The header row is NOT written here: row 1 is the header of a Google Sheets
+ *  table ("Table1") and is maintained by hand. Change this list and that
+ *  table's columns together. The two Linear columns were dropped 2026-12-10
+ *  when Linear was retired. */
 const COLUMNS: Array<{ header: string; field: string | null }> = [
   { header: "tables_record_id", field: null },
   { header: "Harvest Client ID", field: "Harvest Client ID" },
@@ -43,9 +42,9 @@ const COLUMNS: Array<{ header: string; field: string | null }> = [
 
 /** How far right the clear reaches: the width of the `companyIds` named range
  *  (columns A:L) that Fivetran reads. Wider than COLUMNS on purpose, so a
- *  column dropped from COLUMNS is wiped from the range rather than left stale
- *  beside the new layout. Don't go past the tab's grid (18 columns, A..R on
- *  2026-12-10): a clear outside the grid is rejected. */
+ *  column dropped from COLUMNS is wiped rather than left stale. Don't go past
+ *  the tab's grid (18 columns, A..R on 2026-12-10): Sheets rejects a range
+ *  outside the grid. */
 const CLEAR_THROUGH_COLUMN = "L";
 
 // z.unknown() on purpose: this scheduled run ignores its input, so nothing
@@ -173,29 +172,30 @@ const workflow = defineDurable({
         );
       }
 
-      // 2. Clear the whole tab, header included. The header is rewritten from
-      //    COLUMNS below, so the tab's layout always matches this file.
-      //    `values:clear` empties the cells but leaves the rows, so nothing
-      //    shifts.
-      await sheetsRequest("POST", `values/${range(`A1:${CLEAR_THROUGH_COLUMN}`)}:clear`, {});
+      // 2. Clear the data rows, keeping the header. Row 1 is the header of a
+      //    Google Sheets table ("Table1", A1:J1031): clearing it makes Sheets
+      //    rename every column "Column N", and Fivetran would then load those
+      //    names as new columns. `values:clear` empties the cells but leaves
+      //    the rows, so nothing below shifts.
+      await sheetsRequest("POST", `values/${range(`A2:${CLEAR_THROUGH_COLUMN}`)}:clear`, {});
 
-      // 3. Write the header and every row back. `:append` on an empty tab
-      //    starts at A1, and grows the grid if the Table outgrew it, which a
-      //    plain `values.update` would reject.
+      // 3. Append every row back. `:append` anchors after the table (its
+      //    range ends at row 1031, so data starts below it; Fivetran still
+      //    reads it through the `companyIds` named range and skips blank
+      //    rows) and grows the grid if the Table outgrew it, which a plain
+      //    `values.update` would reject.
       //    `valueInputOption` must go through `querystring`, not in the URL:
       //    `_zap_raw_request` strips URL query params before forwarding.
-      const values = [COLUMNS.map((c) => c.header), ...rows];
       const res = await sheetsRequest(
         "POST",
         `values/${range("A1")}:append`,
-        { values },
+        { values: rows },
         { valueInputOption: "RAW" },
       );
       const updatedRows = Number(res?.updates?.updatedRows ?? 0);
-      if (updatedRows !== values.length) {
+      if (updatedRows !== rows.length) {
         throw new Error(
-          `Wrote ${updatedRows} row(s) to the Fivetran sheet but had ${values.length} to write ` +
-            `(header + ${rows.length} companies) — ` +
+          `Wrote ${updatedRows} row(s) to the Fivetran sheet but had ${rows.length} to write — ` +
             `the tab is now incomplete and needs a manual re-run.`,
         );
       }

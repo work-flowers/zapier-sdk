@@ -32,8 +32,8 @@
     "worksheet_gid": "288457717",
     "worksheet_title": "Company IDs",
     "drive": "0AHY_MJFjT0WtUk9PVA (Work.Flowers HQ shared drive)",
-    "note": "The workflow addresses the tab by TITLE, not gid: the Sheets values API only takes A1 notation. Renaming the tab breaks this workflow — and Fivetran's own config — so the title is a contract. Since 2026-12-10 the workflow writes the header row itself from COLUMNS in workflow.ts (A-J; the Linear Customer ID and Linear Team ID columns were dropped when Linear was retired), so the tab's layout is defined in code. Fivetran reads the `companyIds` named range (columns A:L) and maps columns by header name.",
-    "api_route": "GoogleSheetsV2CLIAPI write `_zap_raw_request` (API Request (Beta)) against sheets.googleapis.com, so the calls keep the connection's auth and Zapier's audit trail. Two calls per run: values:clear on 'Company IDs'!A1:L (the named range's full width, header included), then values:append of the header plus every row at 'Company IDs'!A1."
+    "note": "The workflow addresses the tab by TITLE, not gid: the Sheets values API only takes A1 notation. Renaming the tab breaks this workflow — and Fivetran's own config — so the title is a contract. Columns A-J must match COLUMNS in workflow.ts (the Linear Customer ID and Linear Team ID columns were dropped 2026-12-10). Row 1 is the header of a Google Sheets table (Table1) kept by hand: the workflow must never clear it, or Sheets renames the columns 'Column N'. Fivetran reads the `companyIds` named range (columns A:L) and maps columns by header name.",
+    "api_route": "GoogleSheetsV2CLIAPI write `_zap_raw_request` (API Request (Beta)) against sheets.googleapis.com, so the calls keep the connection's auth and Zapier's audit trail. Two calls per run: values:clear on 'Company IDs'!A2:L, then values:append on 'Company IDs'!A1 (lands below the table's range)."
   },
   "tables": {
     "01JM8PH8YM93A482M8BFZ6WKW6": "[Table] Company IDs — READ ONLY here (every row whose f14 Notion Page ID is set, the classic Zap's filter). Owned by notion-companies-to-zapier-table. Table reads consume no Zapier tasks."

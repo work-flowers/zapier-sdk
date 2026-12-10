@@ -23,9 +23,9 @@ flowchart TD
     A["Schedule: Sundays 00:00 SGT"] --> B["Read ALL of [Table] Company IDs<br/>(Notion Page ID set) — free, paginated"]
     B --> C{"Any rows?"}
     C -- no --> E1(["Throw — refuse to blank the tab"])
-    C -- yes --> D["Sheets values:clear<br/>'Company IDs'!A1:L"]
-    D --> F["Sheets values:append at A1<br/>header + all rows, columns A-J"]
-    F --> G{"updatedRows == rows read + 1?"}
+    C -- yes --> D["Sheets values:clear<br/>'Company IDs'!A2:L"]
+    D --> F["Sheets values:append at A1<br/>all rows, columns A-J"]
+    F --> G{"updatedRows == rows read?"}
     G -- no --> E2(["Throw — tab is incomplete"])
     G -- yes --> H(["Done"])
 ```
@@ -34,11 +34,9 @@ Columns, in header order, are declared as `COLUMNS` in
 [`workflow.ts`](workflow.ts): `tables_record_id` (the Table's own record id),
 then Harvest Client ID, Google Drive Folder ID, Company Name, Slack Channel ID,
 Domain, Slack Channel Is Archived, Notion Company ID, Notion Page ID, Xero
-Contact ID. **The workflow writes the header row from that list on every run**
-(since 2026-12-10), so the tab's layout lives in code: change `COLUMNS` and the
-next run reshapes the tab. Linear Customer ID and Linear Team ID were dropped on
-2026-12-10 when Linear was retired; their old `google_sheets.company_ids`
-columns in BigQuery stay but stop being filled (nothing in BigQuery read them).
+Contact ID. Linear Customer ID and Linear Team ID were dropped on 2026-12-10
+when Linear was retired; their old `google_sheets.company_ids` columns in
+BigQuery stay but stop being filled (nothing in BigQuery read them).
 
 ## What changed vs the classic Zap
 
@@ -64,12 +62,22 @@ columns in BigQuery stay but stop being filled (nothing in BigQuery read them).
 - **The tab title is a contract.** The Sheets values API only accepts A1
   notation, so the workflow addresses the tab by name (`Company IDs`), not gid.
   Renaming it breaks this workflow — and Fivetran's own configuration.
-- **The header row is code-owned.** Fivetran reads the `companyIds` named range
-  (columns A:L) and maps columns by header name, so renaming a header creates a
-  new warehouse column. The clear reaches column L (`CLEAR_THROUGH_COLUMN`), the
-  named range's width, so a column dropped from `COLUMNS` is wiped rather than
-  left stale. Don't push it past the tab's grid (18 columns): Sheets rejects a
-  range outside the grid.
+- **The header row is a Google Sheets *table* header, and it is maintained by
+  hand.** Row 1 heads "Table1" (A1:J1031). Never clear or overwrite it from the
+  workflow: on 2026-12-10 a version that cleared `A1:L` to rewrite the header
+  from code made Sheets rename every column `Column 1`..`Column 12`, and
+  `:append` then wrote the new header and data *below* the table (row 1032),
+  so Fivetran would have loaded twelve new `column_n` columns. It was undone
+  by hand the same day (table resized to A:J and renamed, stray header
+  cleared) and the workflow went back to clearing `A2:L`. To change the
+  layout, edit `COLUMNS` and the table's columns (Data → Table, or a
+  `updateTable` batchUpdate) in the same change.
+- Data rows start below the table (row 1032 or 1033), not at row 2: `:append`
+  anchors after the table's range. Fivetran reads the `companyIds` named range
+  (columns A:L) and skips blank rows, so this is harmless.
+- The clear reaches column L (`CLEAR_THROUGH_COLUMN`), the named range's width,
+  so a column dropped from `COLUMNS` is wiped rather than left stale. Don't
+  push it past the tab's grid (18 columns): Sheets rejects a range outside it.
 - Sheets calls go through `GoogleSheetsV2CLIAPI` write `_zap_raw_request`
   (API Request (Beta)) rather than `sdk.fetch`, so they keep the connection's
   auth and Zapier's audit trail — see the raw-request note in `CLAUDE.md`.
