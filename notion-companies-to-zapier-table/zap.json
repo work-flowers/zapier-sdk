@@ -1,7 +1,7 @@
 {
   "name": "notion-companies-to-zapier-table",
   "workflow_id": "019f735e-b5fa-7bf1-be8b-82f35858b211",
-  "current_version_id": "01a25919-7fc6-7a07-99fb-7698f887439e",
+  "current_version_id": "01a25f31-9e21-7e9c-8de1-185d53d9f804",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AXhKjw5csbTysoZ2vuOC1g",
   "enabled": true,
   "trigger": {
@@ -21,7 +21,7 @@
     "@zapier/zapier-sdk": "0.130.3"
   },
   "created_at": "2026-07-18T03:56:54.676Z",
-  "version_created_at": "2026-12-09T04:39:33.280Z",
+  "version_created_at": "2026-12-10T09:03:37.212Z",
   "description": "Mirror Notion Companies records into Zapier Table 01JM8PH8YM93A482M8BFZ6WKW6, keyed on Notion Page ID. Reads the page from the automation payload (0 tasks); reads Notion only for restores, incomplete payloads or same-minute edits. Guards on last_edited_time, dedupes racing creates, reconciles against the table after 20s. Skips empty pings of the catch URL. Source of truth: https://github.com/work-flowers/zapier-sdk/tree/main/notion-companies-to-zapier-table",
   "connections": {
     "notion_wf": "02b73654-15c8-85c3-b16a-07304d2beb17"
