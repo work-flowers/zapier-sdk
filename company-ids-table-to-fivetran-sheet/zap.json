@@ -3,7 +3,8 @@
   "workflow_id": "01a028c6-fd9e-7720-bb75-e2acd7ffc4dc",
   "current_version_id": "01a25f85-7b8d-7e16-945d-46a5ef0c07bc",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AXQm4p69Og15gqEpzbe2tg",
-  "enabled": true,
+  "enabled": false,
+  "retired": "2026-12-10 — retired (Dennis): nothing read google_sheets.company_ids except the bq-sync Worker's hand-run proof of concept (last 3 July) and old manual queries. Disabled with disable_workflow; the Fivetran google_sheets connector `speckled_jack` that loaded the tab was paused the same day. Code kept for reference. The publisher never republishes a retired Zap.",
   "is_private": false,
   "deploy": {
     "state": "published",
