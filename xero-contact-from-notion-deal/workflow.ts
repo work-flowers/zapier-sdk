@@ -21,6 +21,13 @@ const XERO_ORGANIZATION = "62699a8c-3351-40e8-9265-bdca5e037b03";
 const COMPANIES_DS = "21991b07-11ac-80b0-b787-000b3d3995f6";
 const DEALS_DS = "21a91b07-11ac-808d-9657-000b1390d20b";
 
+// --- Zapier Table ------------------------------------------------------------
+// [Table] Company IDs: one row per company, mirrored from Notion by
+// notion-companies-to-zapier-table. Reads are free.
+const COMPANY_IDS_TABLE = "01JM8PH8YM93A482M8BFZ6WKW6";
+const TABLE_KEY_FIELD = "Notion Page ID";
+const TABLE_XERO_ID_FIELD = "Xero Contact ID";
+
 // --- Notion property names ----------------------------------------------------
 const COMPANY_TITLE_PROP = "Company Name";
 const COMPANY_DEALS_PROP = "Deals";
@@ -191,6 +198,37 @@ function parentDataSource(page: any): string {
   return dashUuid(firstString(parent.data_source_id) || firstString(parent.database_id));
 }
 
+/**
+ * The Notion page the payload carries, when it is complete enough to work from
+ * without a read; null otherwise.
+ *
+ * Complete means: it is the page whose id we extracted, it has a parent data
+ * source we recognise, every property this workflow reads for that page type
+ * is present, and no relation we use is truncated (`has_more`). `Xero Contact
+ * ID` is deliberately not required: it is never in the payload, and the guard
+ * reads it elsewhere.
+ */
+function payloadPage(payload: unknown, pageId: string): any | null {
+  if (!payload || typeof payload !== "object") return null;
+  const page = (payload as Record<string, any>).data;
+  if (!page || typeof page !== "object" || !page.properties || typeof page.properties !== "object") return null;
+  if (!sameNotionId(firstString(page.id), pageId)) return null;
+  const ds = parentDataSource(page);
+  const required =
+    ds === COMPANIES_DS
+      ? [COMPANY_TITLE_PROP, COMPANY_UID_PROP, COMPANY_DEALS_PROP, COMPANY_BILLING_PROP]
+      : ds === DEALS_DS
+        ? [DEAL_TITLE_PROP, DEAL_COMPANY_PROP, DEAL_CONTACT_PROP]
+        : null;
+  if (!required) return null;
+  for (const name of required) {
+    const prop = page.properties[name];
+    if (!prop || typeof prop !== "object") return null;
+    if (prop.type === "relation" && prop.has_more === true) return null;
+  }
+  return page;
+}
+
 function readCompany(page: any): CompanySnapshot {
   const props = page?.properties ?? {};
   const uid = props[COMPANY_UID_PROP]?.unique_id;
@@ -278,21 +316,31 @@ const workflow = defineDurable<Input, unknown>(
     const triggerPageId = extractPageId(payload);
     const previewOnly = previewOnlyFlag(payload);
 
-    // 1. Never trust the payload's property values — a button click and a
-    //    database automation both deliver a snapshot that may already be stale
-    //    by the time this runs. Re-read the page.
-    const triggerPage = await ctx.step("fetch-trigger-page", async () => {
-      const res = await sdk.fetch(`${NOTION_API}/pages/${triggerPageId}`, {
-        connection: NOTION_CONNECTION,
-        headers: { "Notion-Version": NOTION_VERSION },
-      });
-      if (!res.ok) {
-        throw new Error(`Notion get page ${triggerPageId} failed (${res.status}): ${await res.text()}`);
-      }
-      return res.json();
-    });
+    // 1. Use the page the payload carries when it is complete enough; read it
+    //    from Notion (1 task) only when it isn't. A Notion button or database
+    //    automation posts the full page object in API shape under `data`, so
+    //    the extra read used to cost a task on every run for nothing. Two
+    //    things the payload can't be trusted for are handled further down:
+    //    `Xero Contact ID` (property-level permissions keep it out of the
+    //    payload, so the guard reads the mirror Table) and anything missing
+    //    or truncated (`payloadPage` returns null and we read the page).
+    //    A replay by hand (`{ pageId }` or a bare id) has no page, so it reads.
+    const fromPayload = payloadPage(payload, triggerPageId);
+    const triggerPage =
+      fromPayload ??
+      (await ctx.step("fetch-trigger-page", async () => {
+        const res = await sdk.fetch(`${NOTION_API}/pages/${triggerPageId}`, {
+          connection: NOTION_CONNECTION,
+          headers: { "Notion-Version": NOTION_VERSION },
+        });
+        if (!res.ok) {
+          throw new Error(`Notion get page ${triggerPageId} failed (${res.status}): ${await res.text()}`);
+        }
+        return res.json();
+      }));
+    const triggerSource = fromPayload ? "payload" : "notion";
 
-    if ((triggerPage as any)?.archived || (triggerPage as any)?.in_trash) {
+    if ((triggerPage as any)?.archived || (triggerPage as any)?.in_trash || (triggerPage as any)?.is_archived) {
       return { skipped: "trigger-page-archived", triggerPageId } satisfies Outcome;
     }
 
@@ -340,6 +388,39 @@ const workflow = defineDurable<Input, unknown>(
       company = readCompany(companyPage);
     } else {
       company = readCompany(triggerPage);
+      // The payload never carries `Xero Contact ID` (property-level
+      // permissions), so the guard below would be blind. Read it from the
+      // Company IDs Table instead, which notion-companies-to-zapier-table
+      // mirrors from Notion within a minute or so (free). No row means the
+      // mirror doesn't know this company: read Notion rather than guess.
+      if (!(COMPANY_XERO_ID_PROP in triggerProps)) {
+        const mirrored = await ctx.step("lookup-xero-id-in-table", async () => {
+          const res = await sdk.listTableRecords({
+            table: COMPANY_IDS_TABLE,
+            keyMode: "names",
+            filters: [{ fieldKey: TABLE_KEY_FIELD, operator: "exact", value: company.pageId }],
+            pageSize: 10,
+          });
+          const rows = (res.data ?? []).slice().sort((a: any, b: any) => (a.id < b.id ? -1 : 1));
+          if (!rows.length) return { found: false, xeroContactId: "" };
+          return { found: true, xeroContactId: firstString((rows[0] as any).data?.[TABLE_XERO_ID_FIELD]).trim() };
+        });
+        if (mirrored.found) {
+          company.xeroContactId = mirrored.xeroContactId;
+        } else {
+          const companyPage = await ctx.step("fetch-company-page", async () => {
+            const res = await sdk.fetch(`${NOTION_API}/pages/${company.pageId}`, {
+              connection: NOTION_CONNECTION,
+              headers: { "Notion-Version": NOTION_VERSION },
+            });
+            if (!res.ok) {
+              throw new Error(`Notion get company ${company.pageId} failed (${res.status}): ${await res.text()}`);
+            }
+            return res.json();
+          });
+          company = readCompany(companyPage);
+        }
+      }
     }
 
     // 3. Idempotence guard, carried over from the classic Zap's Table lookup.
@@ -469,6 +550,7 @@ const workflow = defineDurable<Input, unknown>(
     }
 
     const plan = {
+      triggerSource,
       companyId: company.pageId,
       company: company.name,
       dealId: deal.pageId,

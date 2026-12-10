@@ -298,6 +298,31 @@ function extractPageId(raw: unknown): string {
   return dashUuid(id);
 }
 
+/**
+ * The page the button posted, when it is complete enough to use instead of a
+ * paid `GET /v1/pages/{id}`. A Notion button or automation's "Send webhook"
+ * posts `{ data: { object: "page", id, parent, properties } }` with every
+ * property the sender can see (checked on the 2026-12-09/10 runs). It SILENTLY
+ * leaves out a property restricted from the automation, though, so the payload
+ * is used only when it is the page we were asked about, carries its parent
+ * data source, and has every property readRow reads. Anything less (a replay by
+ * bare page id, a restricted property, a renamed one) returns null and the
+ * workflow reads the page instead: a missing property must never read as an
+ * empty one, which would refuse the row or drop a signer.
+ */
+function payloadPage(payload: unknown, pageId: string): any | null {
+  const data = (payload as any)?.data;
+  if (!data || typeof data !== "object" || data.object !== "page") return null;
+  if (dashUuid(firstString(data.id)) !== pageId) return null;
+  if (!firstString(data.parent?.data_source_id)) return null;
+  const props = data.properties;
+  if (!props || typeof props !== "object") return null;
+  for (const name of Object.values(P)) {
+    if (!Object.prototype.hasOwnProperty.call(props, name)) return null;
+  }
+  return data;
+}
+
 /** A rollup's first array entry. Rollups arrive as {rollup:{array:[…]}}. */
 function rollupFirst(prop: unknown): any {
   const arr = (prop as any)?.rollup?.array;
@@ -979,19 +1004,27 @@ export default defineDurable("agreement-send-for-signing", async (ctx, rawInput)
 
   const pageId = extractPageId(payload);
 
-  // 1. Read the row fresh. Fetched rather than taken from the button payload so
-  //    a replay by page id sees the same thing, and because the signer lives
-  //    behind rollups that SQL-mode queries cannot see.
-  const page = await ctx.step("fetch-agreement-page", async () => {
-    const res = await sdk.fetch(`${NOTION_API}/pages/${pageId}`, {
-      connection: NOTION_CONNECTION,
-      headers: { "Notion-Version": NOTION_VERSION },
+  // 1. The row's properties. The button posts the whole page, so use that and
+  //    save a task; read the page only when the payload lacks a property we
+  //    need (see payloadPage) or the run is a replay by page id. The signer
+  //    lives behind rollups, which both the payload and the REST read compute.
+  const fromPayload = payloadPage(payload, pageId);
+  let page = fromPayload;
+  if (page) {
+    console.log("using the page properties from the button payload");
+  } else {
+    console.log("payload has no complete page; reading it from Notion");
+    page = await ctx.step("fetch-agreement-page", async () => {
+      const res = await sdk.fetch(`${NOTION_API}/pages/${pageId}`, {
+        connection: NOTION_CONNECTION,
+        headers: { "Notion-Version": NOTION_VERSION },
+      });
+      if (!res.ok) {
+        throw new Error(`Notion get page ${pageId} failed (${res.status}): ${await res.text()}`);
+      }
+      return res.json();
     });
-    if (!res.ok) {
-      throw new Error(`Notion get page ${pageId} failed (${res.status}): ${await res.text()}`);
-    }
-    return res.json();
-  });
+  }
 
   const snap = readRow(page);
 
@@ -1271,5 +1304,6 @@ export default defineDurable("agreement-send-for-signing", async (ctx, rawInput)
     tableRowId: tableRow.id,
     tableRowCreated: tableRow.created,
     bodyChars: body.length,
+    propertiesFrom: fromPayload ? "payload" : "notion-read",
   };
 });

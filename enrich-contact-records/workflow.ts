@@ -253,12 +253,105 @@ interface ContactData {
   pressedByUser: boolean;
 }
 
+// --- Native Notion trigger items (2026-12-10) --------------------------------
+//
+// Two deployments poll Contacts with Zapier's native Notion triggers (New Data
+// Source Item, and Updated Properties watching `Linkedin`) instead of the
+// Contacts database automation; the catch hook stays for the Enrich button.
+// Their item is the page object at the top level with each property
+// flattened to a plain value: text as a string, an email or URL as a string
+// or null, a relation or multi-select as an array, a formula as
+// `{type, string}`. The shapes of a multi-select, a date and a URL rollup were
+// not seen in a live Contacts item before this shipped, so each reader below
+// accepts every form a flattened value plausibly takes, and anything it does
+// not recognise reads as empty: a missing Domain only weakens Apollo's match
+// and its corroboration, it never writes anything.
+
+/** The page object of a native Notion trigger item: top-level, untyped
+ *  (flattened) property values. A webhook nests the page under `data` and
+ *  types every value (`{type: "email", email}`). */
+function isTriggerItem(o: Record<string, any>): boolean {
+  if (o?.object !== "page" || o.data !== undefined) return false;
+  const props = o.properties;
+  if (!props || typeof props !== "object") return false;
+  // Judged on the properties this workflow reads, which flatten to strings or
+  // null. Not on every property: a flattened formula is `{type, string}` too.
+  const read = ["Name", "First Name", "Last Name", "Primary Email", "Linkedin"].filter((k) => k in props);
+  return read.length > 0 && read.every((k) => {
+    const v = (props as any)[k];
+    return v === null || typeof v === "string";
+  });
+}
+
+/** Text from a flattened value: a string, or rich text that slipped through. */
+function flatText(v: unknown): string {
+  if (typeof v === "string") return v;
+  if (typeof v === "number") return String(v);
+  if (Array.isArray(v)) {
+    return v.map((t: any) => (typeof t === "string" ? t : t?.plain_text ?? t?.text?.content ?? "")).join("");
+  }
+  if (v && typeof v === "object") {
+    const o = v as any;
+    if (typeof o.string === "string") return o.string;
+    if (typeof o.name === "string") return o.name;
+  }
+  return "";
+}
+
+/** Each string in a flattened list value (a multi-select or a URL rollup):
+ *  an array of strings or of `{name}` / `{url}` / `{string}` objects, a
+ *  rollup's `{array}`, or one comma-separated string. */
+function flatList(v: unknown): string[] {
+  if (v === null || v === undefined) return [];
+  if (typeof v === "string") return v.split(",").map((x) => x.trim()).filter(Boolean);
+  if (Array.isArray(v)) return v.flatMap((x) => flatList(x));
+  if (typeof v === "object") {
+    const o = v as any;
+    if (Array.isArray(o.array)) return flatList(o.array);
+    for (const k of ["url", "name", "string", "email"]) {
+      if (typeof o[k] === "string") return flatList(o[k]);
+    }
+  }
+  return [];
+}
+
+/** A date's start from a flattened value: an ISO string, `{start}` or a typed
+ *  `{date: {start}}`. */
+function flatDate(v: unknown): string {
+  if (typeof v === "string") return v;
+  const o = (v ?? {}) as any;
+  return firstString(o.start, o.date?.start) ?? "";
+}
+
+/** The trigger item's properties in the webhook's typed shape, for the
+ *  properties this workflow reads. */
+function webhookPropsFromTriggerItem(item: Record<string, any>): Record<string, any> {
+  const p = item.properties ?? {};
+  const text = (v: unknown) => [{ plain_text: flatText(v) }];
+  const email = flatText(p["Primary Email"]).trim();
+  const url = flatText(p["Linkedin"]).trim();
+  return {
+    Name: { title: text(p["Name"] ?? item.title) },
+    "First Name": { rich_text: text(p["First Name"]) },
+    "Last Name": { rich_text: text(p["Last Name"]) },
+    "Primary Email": { email: email || null },
+    Linkedin: { url: url || null },
+    "Secondary Email": { multi_select: flatList(p["Secondary Email"]).map((name) => ({ name })) },
+    "Primary Phone": { phone_number: flatText(p["Primary Phone"]).trim() || null },
+    Domain: { rollup: { array: flatList(p["Domain"]).map((u) => ({ url: u })) } },
+    "Last Enriched": { date: { start: flatDate(p["Last Enriched"]) || null } },
+  };
+}
+
 function extractContactData(raw: unknown): ContactData {
   const o = (raw ?? {}) as Record<string, any>;
   // Notion webhook payloads nest the page under `data`; manual/test input
   // may pass the page object directly.
   const data = o.data ?? o;
-  const props = data?.properties ?? {};
+  // A native Notion trigger item (New Data Source Item / Updated Properties)
+  // carries the page at the top level with FLATTENED property values; it is
+  // turned back into the webhook's typed shape so one reader serves both.
+  const props = isTriggerItem(o) ? webhookPropsFromTriggerItem(o) : data?.properties ?? {};
 
   const pageId = firstString(data?.id, o.id, o.page_id, o.pageId) ?? "";
   if (!pageId) {
@@ -393,6 +486,25 @@ function isOwnWriteEchoCandidate(contact: ContactData): boolean {
   if (edited === null || enriched === null) return false;
   const gap = edited - enriched;
   return gap >= -1 && gap <= ECHO_WINDOW_MINUTES;
+}
+
+// --- Skip without an identifier (2026-12-10) ----------------------------------
+//
+// Every new Contact fires this workflow, including the bare ones other Zaps
+// create (a name, maybe a company, nothing else). For those the only lookup
+// left was Apollo by name + company domain, whose fuzzy match must then be
+// corroborated, and a run that found nothing still paid for the Apollo call
+// and the Enrichment Notes PATCH. Decided 2026-12-10: an automatic
+// run on a contact with no Primary Email AND no LinkedIn URL is skipped on the
+// payload alone, before the first paid call, and writes nothing (not even the
+// notes). A button press still runs the full chain, name + domain included.
+// Adding an email or a LinkedIn URL later re-fires the workflow through the
+// Linkedin automation, or the button can be pressed.
+
+/** True when an automatic run has neither a Primary Email nor a LinkedIn URL
+ *  to enrich from. A button press is never skipped. */
+function lacksIdentifier(contact: ContactData): boolean {
+  return !contact.pressedByUser && !contact.primaryEmail.trim() && !contact.linkedinUrl.trim();
 }
 
 // --- Enrichment result extraction ------------------------------------------
@@ -1737,6 +1849,16 @@ const workflow = defineDurable(
         `Skipping ${contact.pageId}: triggered by this workflow's own write (last edit ${contact.lastEditedTime}, Last Enriched ${contact.lastEnriched}).`,
       );
       return { skipped: "own-write-echo", pageId: contact.pageId };
+    }
+
+    // Nothing reliable to look the person up by (see "Skip without an
+    // identifier"): an automatic run is skipped before any call, so it costs
+    // no task. A button press is an explicit request and still runs.
+    if (lacksIdentifier(contact)) {
+      console.log(
+        `Skipping ${contact.pageId}: no Primary Email and no LinkedIn URL (automatic run, not a button press).`,
+      );
+      return { skipped: "no-email-or-linkedin", pageId: contact.pageId };
     }
 
     console.log(

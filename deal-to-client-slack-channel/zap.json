@@ -1,7 +1,7 @@
 {
   "name": "deal-to-client-slack-channel",
   "workflow_id": "019feb0a-51c3-729c-9e8f-759eed70a2b2",
-  "current_version_id": "01a25915-13c6-7f70-9d47-eaa886a4e428",
+  "current_version_id": "01a25f68-7c7d-7144-bfaf-abbebe5422a6",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AcCtXqD8fx-eLcorQujkpQ",
   "enabled": true,
   "is_private": false,
@@ -22,7 +22,7 @@
     "companies_data_source": "21991b07-11ac-80b0-b787-000b3d3995f6",
     "deals_data_source": "21a91b07-11ac-808d-9657-000b1390d20b",
     "api_version": "2026-12-01",
-    "note": "Pages are read and written with sdk.fetch against the Notion REST API, matching the rest of this repo. Guard + write-back property: Companies 'Slack Channel ID' (rich_text); the 'Slack Channel' property is now a FORMULA rendering the URL from it, so the id is the only write."
+    "note": "Pages are read and written with sdk.fetch against the Notion REST API, matching the rest of this repo. Guard + write-back property: Companies 'Slack Channel ID' (rich_text); the 'Slack Channel' property is now a FORMULA rendering the URL from it, so the id is the only write. Since 2026-12-10 the deal's Deal Name / Company / Owner come from the automation payload (none is permission-restricted); the company page is still read for the Slack Channel ID guard."
   },
   "tables": {
     "01JM3J9SG5X6S8GBSSC8AS28AT": "[Table] Internal User IDs — Notion user id (f6) -> Slack user id (f3), for inviting the deal owner. A missing mapping throws (config gap, not a skip).",
@@ -39,12 +39,12 @@
     "@zapier/zapier-sdk": "0.130.3"
   },
   "created_at": "2026-08-10",
-  "version_created_at": "2026-12-09T04:34:43.716Z",
+  "version_created_at": "2026-12-10T10:03:34.312Z",
   "replaces_classic_zap": "Create Client Slack Channel from Notion",
   "cutover": {
     "notion_sender_repointed": "2026-08-10 — confirmed by Dennis. Not machine-verifiable: Notion automation/button config isn't exposed by the SDK CLI or MCP connector",
     "classic_zap_disabled": "2026-08-10 — confirmed by Dennis. Not machine-verifiable: classic Zaps are exposed by neither the SDK CLI nor the MCP connector",
     "status": "complete — this durable is the only thing serving this Notion sender"
   },
-  "description": "Deal webhook from Notion -> AI-shortened 'deal-*' Slack channel for the company, channel id written back to the Company, deal owner invited unless it's Dennis (whose connection created the channel)."
+  "description": "Deal webhook from Notion -> AI-shortened 'deal-*' Slack channel for the company, channel id written back to the Company, deal owner invited unless it's Dennis (whose connection created the channel). The deal is read from the automation's payload (since 2026-12-10); only a bare page id costs a Notion read."
 }

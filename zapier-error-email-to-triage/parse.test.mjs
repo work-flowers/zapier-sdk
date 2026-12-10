@@ -26,7 +26,7 @@ src = src
     "const createExperimentalSdk = () => ({}); const createZapierApi = (_: unknown) => ({}); const ZAPIER_BASE_URL = '';",
   );
 if (src.includes("@zapier/")) throw new Error("unstubbed @zapier import left in source");
-src += "\nexport const __test = { causeOf, extractAlert, signatureOf, titleOf, failureFromAlert, failureFromRun, pickRun, failingOperation, isEmptyPing, normalizeInput, normaliseMessage, alreadyCounted };\n";
+src += "\nexport const __test = { causeOf, extractAlert, signatureOf, titleOf, failureFromAlert, failureFromRun, pickRun, failingOperation, isEmptyPing, normalizeInput, normaliseMessage, alreadyCounted, hash53, ticketIndexKey, zapIndexKey, indexRowOf };\n";
 
 const tmp = join(dir, ".parse-under-test.ts");
 writeFileSync(tmp, src);
@@ -296,6 +296,24 @@ check("a long step message can't push the cause out of the signature", () => {
   const long = structuredClone(actionNotFoundRun);
   long.error.details.message = `Step "${"x".repeat(200)}" exhausted all retry attempts.`;
   assert.ok(t.signatureOf(XERO_WF, t.failureFromRun(long)).includes("← action_not_found"));
+});
+
+check("ticket index key: stable, short, and distinct per signature", () => {
+  const sig = `${XERO_WF} · StepExhaustedError · Step "fetch-invoices" exhausted all retry attempts.`;
+  assert.equal(t.ticketIndexKey(sig), t.ticketIndexKey(sig));
+  assert.match(t.ticketIndexKey(sig), /^ticket:[0-9a-f]{14}$/);
+  assert.notEqual(t.ticketIndexKey(sig), t.ticketIndexKey(`${sig} ← action_not_found: x`));
+  assert.equal(t.hash53(""), t.hash53(""));
+  assert.equal(t.zapIndexKey(XERO_WF), `zap:${XERO_WF}`);
+});
+
+check("index rows parse from find_record output; a miss or a row without a page id is null", () => {
+  const hit = [{ record_id: "r1", old: { data: { f1: "zap:x", f2: "page-1", f3: "sig" } } }];
+  assert.deepEqual(t.indexRowOf(hit), { recordId: "r1", pageId: "page-1", signature: "sig" });
+  assert.deepEqual(t.indexRowOf([{ record_id: "r2", old: { data: { f1: "zap:x", f2: "page-2" } } }]), { recordId: "r2", pageId: "page-2", signature: "" });
+  assert.equal(t.indexRowOf([]), null);
+  assert.equal(t.indexRowOf(undefined), null);
+  assert.equal(t.indexRowOf([{ record_id: "r3", old: { data: { f1: "zap:x", f2: "" } } }]), null);
 });
 
 console.log(`\n${passed} checks passed`);

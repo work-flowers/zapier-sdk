@@ -1,7 +1,7 @@
 {
   "name": "agreement-send-for-signing",
   "workflow_id": "01a21af2-c09d-736a-a5a3-fe7b0486163e",
-  "current_version_id": "01a25dba-a7d5-7364-b29a-023f7bdca2e4",
+  "current_version_id": "01a25f6b-2279-7e44-8d7e-1e875dde2852",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AtiZxCssjDv4KFAgYWh7Gk8",
   "enabled": true,
   "is_private": false,
@@ -34,7 +34,8 @@
     "api_version": "2026-12-01",
     "properties_read": "Agreement Name (title), Document type (select), Status (status), Signatory (relation to Contacts), Signer name / Signer email (rollups via Signatory), Override email (email), Consultant (people), Parent agreement (relation), Counterparty (rich_text, registered legal name), eSignatures contract (url) — plus the page BODY via GET /v1/pages/{id}/markdown, which is the contract text. Names checked against the live schema 2026-11-27.",
     "properties_written": "eSignatures contract (url) = the draft link, which contains the contract id; Status = \"Ready to send\". Nothing else: \"Sent for signature\" and \"Signed\" belong to esignatures-status-to-notion.",
-    "template_mode_note": "Repo rule 5 does not apply — this workflow only updates an existing page."
+    "template_mode_note": "Repo rule 5 does not apply — this workflow only updates an existing page.",
+    "properties_source": "The button payload's data.properties (whole page, rollups computed), when it is the requested page and holds every property in readRow's P; otherwise GET /v1/pages/{id}. Notion drops properties restricted from the automation without saying so, hence the completeness check. Since 2026-12-10."
   },
   "esignatures": {
     "templates": {

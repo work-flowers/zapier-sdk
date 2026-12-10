@@ -34,14 +34,33 @@ const TRIAGE_DS = "db78a092-515d-40e6-9416-aab114460f86";
  *  and still gets its ticket. */
 const ZAPS_DS = "261b21a7-7d9a-4d0e-bf8a-4aebcbbdee44";
 
-/** "Zapier Zap Runs", synced daily by the worker's `runsDelta`, keyed on
- *  `Run ID`. The failed run usually has no row yet when the alert arrives; it
- *  is linked when a later recurrence of the same signature finds it. */
-const RUNS_DS = "1714cb13-d1b1-4cab-9d2e-c56aadbfda47";
+/** "Zapier Error Triage index" Zapier Table (created 2026-12-10). Table reads
+ *  and writes cost no Zapier tasks, while every Notion call through `sdk.fetch`
+ *  costs one, so this Table answers the two lookups that used to be Notion
+ *  queries on every alert:
+ *
+ *  - `zap:<workflow id>` → the Zap's row in Zapier Zaps. Filled on the first
+ *    Notion hit and read from here afterwards; a miss falls back to Notion, so
+ *    a deleted row only costs one query.
+ *  - `ticket:<signature hash>` → the ticket for that signature. Written when a
+ *    ticket is created and backfilled for every ticket that existed on
+ *    2026-12-10, so a MISS here means a new signature and the ticket is created
+ *    without asking Notion first. A hit still reads the ticket by signature
+ *    from Notion, since `Status` and `Occurrences` are edited there by hand.
+ *
+ *  The Signature column holds the full signature, checked on read so a hash
+ *  collision can't land an alert on another fault's ticket. */
+const INDEX_TABLE = "01M9FP810XKYVW4V3AXZ932T2C";
+const IX_KEY = "f1";
+const IX_PAGE_ID = "f2";
+const IX_SIGNATURE = "f3";
 
-/** The `Zap Runs` relation is a sample, newest first; `Occurrences` is the
- *  count. Same cap the worker used. */
-const MAX_RUNS_PER_TICKET = 25;
+/** The Zap Runs relation is no longer written. The failed run is minutes old
+ *  when its alert arrives and the Runs DB is synced daily, so the lookup paid a
+ *  Notion query per alert and linked nothing: 0 of the 36 tickets this Zap
+ *  created from 2026-10-04 to 2026-12-10 had a run linked. The ticket's
+ *  signature carries the workflow id, and `First Seen`/`Last Seen` the run's
+ *  start, which is enough to find the run in Zapier. */
 
 /** Which failed run an alert email is about. Observed 2026-09: the email lands
  *  ~2s after the run's `updated_at`. The window is generous on the early side
@@ -123,6 +142,50 @@ function firstString(...vals: unknown[]): string | null {
 
 function clip(text: string, max = TEXT_MAX_CHARS): string {
   return text.length > max ? `${text.slice(0, max)}… (truncated)` : text;
+}
+
+/** cyrb53: a 53-bit string hash, as 14 hex characters. Pure integer maths (no
+ *  crypto import, nothing the durable guard patches). Keys the ticket rows in
+ *  the index Table, because a signature runs to ~300 characters. */
+function hash53(text: string): string {
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507);
+  h1 ^= Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507);
+  h2 ^= Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  const n = 4294967296 * (2097151 & h2) + (h1 >>> 0);
+  return n.toString(16).padStart(14, "0");
+}
+
+function zapIndexKey(workflowId: string): string {
+  return `zap:${workflowId}`;
+}
+
+function ticketIndexKey(signature: string): string {
+  return `ticket:${hash53(signature)}`;
+}
+
+interface IndexRow {
+  recordId: string;
+  pageId: string;
+  signature: string;
+}
+
+/** A `find_record` result → the first row, or null. */
+function indexRowOf(result: unknown): IndexRow | null {
+  const rows = Array.isArray(result) ? result : [];
+  const hit = rows[0] as { record_id?: unknown; old?: { data?: Record<string, unknown> } } | undefined;
+  const recordId = firstString(hit?.record_id);
+  const data = hit?.old?.data ?? {};
+  const pageId = firstString(data[IX_PAGE_ID]);
+  if (!recordId || !pageId) return null;
+  return { recordId, pageId, signature: firstString(data[IX_SIGNATURE]) ?? "" };
 }
 
 /**
@@ -477,6 +540,41 @@ async function createPageWithTemplate(properties: Record<string, unknown>): Prom
   }
 }
 
+// --- Zapier Table I/O (each must be called inside a ctx.step; free) ---------
+async function findIndexRow(key: string): Promise<IndexRow | null> {
+  const res = await sdk.runAction({
+    appKey: "TableCLIAPI",
+    actionType: "search",
+    actionKey: "find_record",
+    inputs: {
+      table_id: INDEX_TABLE,
+      filter_count: "1",
+      use_stored_order: false,
+      field_data_key: IX_KEY,
+      operator: "exact",
+      lookup_value: key,
+      _zap_search_multiple_results: "first",
+      _zap_search_success_on_miss: true,
+    },
+  });
+  return indexRowOf((res as { data?: unknown }).data);
+}
+
+/** Point `key` at `pageId`: update the row when one exists, else add one. */
+async function writeIndexRow(key: string, pageId: string, signature: string, recordId: string | null): Promise<void> {
+  const fields = {
+    [`new__data__${IX_KEY}`]: key,
+    [`new__data__${IX_PAGE_ID}`]: pageId,
+    [`new__data__${IX_SIGNATURE}`]: signature,
+  };
+  await sdk.runAction({
+    appKey: "TableCLIAPI",
+    actionType: "write",
+    actionKey: recordId ? "update_record" : "create_record",
+    inputs: recordId ? { table_id: INDEX_TABLE, record_id: recordId, ...fields } : { table_id: INDEX_TABLE, ...fields },
+  });
+}
+
 function numberProp(page: any, name: string): number {
   const v = page?.properties?.[name]?.number;
   return typeof v === "number" ? v : 0;
@@ -604,29 +702,47 @@ const workflow = defineDurable("zapier-error-email-to-triage", async (ctx, rawIn
   const signature = signatureOf(alert.workflowId, failure);
   const occurredAt = failure.at ?? seenAt;
 
-  const links = await ctx.step("find-links", async () => {
+  // The Zap's row, for the `Zap` relation: free from the index Table once
+  // cached. A miss asks Notion (1 task) and caches a hit. A Zap with no row yet
+  // (deployed since the last daily zapsSync) misses every time until it has one.
+  const zapId = await ctx.step("find-zap-row", async () => {
+    const key = zapIndexKey(alert.workflowId);
+    const cached = await findIndexRow(key);
+    if (cached) return cached.pageId;
     const zapPage = await queryOne(ZAPS_DS, { property: "Workflow ID", rich_text: { equals: alert.workflowId } }, ["title"]);
-    const runPage = failure.runId
-      ? await queryOne(RUNS_DS, { property: "Run ID", rich_text: { equals: failure.runId } }, ["title"])
-      : null;
-    return { zapId: zapPage ? String(zapPage.id) : null, runRowId: runPage ? String(runPage.id) : null };
+    if (!zapPage) return null;
+    await writeIndexRow(key, String(zapPage.id), "", null);
+    return String(zapPage.id);
   });
 
-  const existing = await ctx.step("find-ticket", async () => {
-    const page = await queryOne(TRIAGE_DS, {
-      property: "Signature",
-      rich_text: { equals: signature },
-    }, ["Occurrences", "Status", "Zap", "Zap Runs", "Last Seen"]);
-    if (!page) return null;
-    return {
-      id: String(page.id),
-      occurrences: numberProp(page, "Occurrences"),
-      status: statusProp(page, "Status"),
-      zapLinked: relationIds(page, "Zap").length > 0,
-      runIds: relationIds(page, "Zap Runs"),
-      lastSeen: (page?.properties?.["Last Seen"]?.date?.start as string | undefined) ?? null,
-    };
-  });
+  // The ticket. The index Table says whether this signature has one, for free;
+  // only then is Notion asked for its current state (1 task). A signature the
+  // Table doesn't know is new, so it costs nothing to rule out.
+  const indexRow = await ctx.step("find-ticket-index", async () => findIndexRow(ticketIndexKey(signature)));
+  const indexed = indexRow && indexRow.signature === signature ? indexRow : null;
+  if (indexRow && !indexed) {
+    console.log(`index row ${indexRow.recordId} has another signature under the same hash; treating as new`);
+  }
+
+  const existing = indexed
+    ? await ctx.step("find-ticket", async () => {
+        const page = await queryOne(TRIAGE_DS, {
+          property: "Signature",
+          rich_text: { equals: signature },
+        }, ["Occurrences", "Status", "Zap", "Last Seen"]);
+        if (!page) return null;
+        return {
+          id: String(page.id),
+          occurrences: numberProp(page, "Occurrences"),
+          status: statusProp(page, "Status"),
+          zapLinked: relationIds(page, "Zap").length > 0,
+          lastSeen: (page?.properties?.["Last Seen"]?.date?.start as string | undefined) ?? null,
+        };
+      })
+    : null;
+  // An index row whose ticket is gone (trashed, or its Signature edited) gets
+  // a new ticket, and the row is repointed below.
+  if (indexed && !existing) console.log(`index row ${indexed.recordId} points at a ticket that no longer matches; creating a new one`);
 
   if (existing && alreadyCounted(existing.lastSeen, occurredAt, Boolean(run))) {
     console.log(`ticket ${existing.id} already counted run ${failure.runId}; second alert for the same run, no change`);
@@ -643,14 +759,15 @@ const workflow = defineDurable("zapier-error-email-to-triage", async (ctx, rawIn
       };
       if (failure.failingStep) properties["Failing Step"] = { rich_text: richText(failure.failingStep) };
       if (reopen) properties.Status = { status: { name: STATUS_NEW } };
-      if (!existing.zapLinked && links.zapId) properties.Zap = { relation: [{ id: links.zapId }] };
-      if (links.runRowId && !existing.runIds.includes(links.runRowId)) {
-        const ids = [links.runRowId, ...existing.runIds].slice(0, MAX_RUNS_PER_TICKET);
-        properties["Zap Runs"] = { relation: ids.map((id) => ({ id })) };
-      }
+      if (!existing.zapLinked && zapId) properties.Zap = { relation: [{ id: zapId }] };
       await notion(`/pages/${existing.id}`, "PATCH", { properties });
       return null;
     });
+    if (existing.id !== indexed?.pageId) {
+      await ctx.step("repoint-ticket-index", async () =>
+        writeIndexRow(ticketIndexKey(signature), existing.id, signature, indexed?.recordId ?? null),
+      );
+    }
     return {
       action: "updated",
       ticketId: existing.id,
@@ -673,11 +790,19 @@ const workflow = defineDurable("zapier-error-email-to-triage", async (ctx, rawIn
       Status: { status: { name: STATUS_NEW } },
     };
     if (failure.failingStep) properties["Failing Step"] = { rich_text: richText(failure.failingStep) };
-    if (links.zapId) properties.Zap = { relation: [{ id: links.zapId }] };
-    if (links.runRowId) properties["Zap Runs"] = { relation: [{ id: links.runRowId }] };
+    if (zapId) properties.Zap = { relation: [{ id: zapId }] };
     const page = await createPageWithTemplate(properties);
     return { id: String(page?.id ?? ""), url: firstString(page?.url) };
   });
+
+  // Written after the ticket, so a failure here leaves a ticket the Table
+  // doesn't know; the next alert for it then opens a duplicate, which is the
+  // repo's accepted posture (README, "Concurrency"). Updating a row whose
+  // signature merely collided would hide the other ticket, so that case adds
+  // a row instead.
+  await ctx.step("write-ticket-index", async () =>
+    writeIndexRow(ticketIndexKey(signature), created.id, signature, indexed?.recordId ?? null),
+  );
 
   return { action: "created", ticketId: created.id, url: created.url, signature, runFound: Boolean(run) };
 });

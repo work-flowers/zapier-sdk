@@ -376,8 +376,26 @@ interface SyncContext {
   /** SPOT id → cache row, pre-loaded by the sweep; null means "look it up". */
   cache: Record<string, CacheRow> | null;
   partnerContacts: Record<string, string>;
-  /** client id → company page id, for legacy companies stamped with a client id. */
-  legacyCompanies: Record<string, string>;
+}
+
+/**
+ * The company stamped with this Zapier Client Id, for leads registered before
+ * the Partner Leads database existed. One task, so it runs only when a new
+ * referral lead's row is being created and the register Zap's Table has no
+ * company for it (until 2026-12-10 the sweep pre-loaded every such company,
+ * a task a day whether or not anything was created). Linked only on exactly
+ * one exact match: Notion's `equals` ignores case.
+ */
+async function findLegacyCompany(clientId: string): Promise<string> {
+  const body = await notion(
+    `/data_sources/${COMPANIES_DS}/query?filter_properties=${encodeURIComponent("Zapier Client Id")}`,
+    "POST",
+    { filter: { property: "Zapier Client Id", rich_text: { equals: clientId } }, page_size: 10 },
+  );
+  const matches = (Array.isArray(body?.results) ? body.results : []).filter(
+    (p: any) => pageText(p, "Zapier Client Id") === clientId,
+  );
+  return matches.length === 1 ? (firstString(matches[0]?.id) ?? "") : "";
 }
 
 type SyncOutcome = "unchanged" | "created" | "updated" | "skipped";
@@ -388,9 +406,10 @@ type SyncOutcome = "unchanged" | "created" | "updated" | "skipped";
  * template-literal step ids in the workflow body but does not follow `ctx` into
  * a helper; the runtime still needs them unique per record).
  *
- * Cost: unchanged = free (Table reads only). Update = 1 task. Create = 2–3
- * tasks (a duplicate-guard query, the create, and for a referral lead whose
- * owner is in the CRM, one contact read to find their company).
+ * Cost: unchanged = free (Table reads only). Update = 1 task. Create = 2–4
+ * tasks (a duplicate-guard query, the create, and for a referral lead the
+ * register Zap's Table doesn't know, a Companies query by client id and, if
+ * that finds nothing and the owner is in the CRM, one contact read).
  */
 async function syncRecord(ctx: DurableCtx, rec: SpotRecord, sc: SyncContext): Promise<SyncOutcome> {
   const key = `${rec.kind === "Referral Lead" ? "lead" : "req"}-${rec.spotId}`;
@@ -493,7 +512,13 @@ async function syncRecord(ctx: DurableCtx, rec: SpotRecord, sc: SyncContext): Pr
           company = firstString(reg?.["Notion Company Page ID"]) ?? "";
           if (reg) source = "Notion CRM";
         }
-        if (!company && rec.clientId) company = sc.legacyCompanies[rec.clientId] ?? "";
+        if (!company && rec.clientId) {
+          try {
+            company = await findLegacyCompany(rec.clientId);
+          } catch (err) {
+            console.log(`Legacy company lookup failed for ${rec.spotId}: ${String((err as Error)?.message ?? err)}`);
+          }
+        }
         const contactRow = await tableLookup(CONTACT_EMAIL_TABLE, "Email", rec.email);
         const contact = firstString(contactRow?.["Page ID"]) ?? "";
         if (!company && contact) {
@@ -600,7 +625,7 @@ const workflow = defineDurable(
       const rec = extractReferralLead(payload);
       console.log(`Lead ${rec.spotId} (client ${rec.clientId || "?"}) -> ${rec.rawStatus || "no status"}`);
       const partnerContacts = await ctx.step("event-partner-contacts", async () => readPartnerContactMap());
-      const outcome = await syncRecord(ctx, rec, { cache: null, partnerContacts, legacyCompanies: {} });
+      const outcome = await syncRecord(ctx, rec, { cache: null, partnerContacts });
       return { mode: "event", spotId: rec.spotId, status: rec.status || rec.rawStatus, outcome };
     }
 
@@ -627,22 +652,6 @@ const workflow = defineDurable(
     );
     const cache = await ctx.step("read-cache", async () => readAllCache());
     const partnerContacts = await ctx.step("partner-contacts", async () => readPartnerContactMap());
-    // One task: the few companies still stamped with a Zapier Client Id from
-    // before this database existed, so their leads link to them.
-    const legacyCompanies = await ctx.step("legacy-companies", async () => {
-      // Zapier Client Id is read below; list it (Notion-Version 2026-12-01).
-      const body = await notion(`/data_sources/${COMPANIES_DS}/query?filter_properties=${encodeURIComponent("Zapier Client Id")}`, "POST", {
-        filter: { property: "Zapier Client Id", rich_text: { is_not_empty: true } },
-        page_size: 100,
-      });
-      const out: Record<string, string> = {};
-      for (const p of Array.isArray(body?.results) ? body.results : []) {
-        const id = pageText(p, "Zapier Client Id");
-        if (id) out[id] = String(p.id);
-      }
-      return out;
-    });
-
     const dedupe = (recs: SpotRecord[]) => {
       const seen = new Set<string>();
       return recs.filter((r) => r.spotId && !seen.has(r.spotId) && seen.add(r.spotId));
@@ -654,7 +663,7 @@ const workflow = defineDurable(
       throw new Error("SPOT returned no referral leads and no project requests");
     }
 
-    const sc: SyncContext = { cache, partnerContacts, legacyCompanies };
+    const sc: SyncContext = { cache, partnerContacts };
     const budget = { left: MAX_WRITES_PER_RUN };
     // Project requests first: there are few, and they carry Deals.
     const requestTally = await syncAll(ctx, requestRecs, sc, budget);

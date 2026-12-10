@@ -6,7 +6,7 @@ Creates a company's contact in Xero from the Notion CRM, so a deal that is about
 
 ## What it does
 
-A webhook delivers a Notion page — either a **Company** (the `Create Xero Contact` button on the Companies record) or a **Deal** (a stage automation on the Deals database). The workflow re-reads that page's current state, resolves the Company/Deal pair, and creates the company's Xero contact with the right person on it.
+A webhook delivers a Notion page — either a **Company** (the `Create Xero Contact` button on the Companies record) or a **Deal** (a stage automation on the Deals database). The workflow works from the page in the payload (reading it from Notion only when the payload is incomplete), resolves the Company/Deal pair, and creates the company's Xero contact with the right person on it.
 
 Who ends up on the contact:
 
@@ -24,10 +24,11 @@ The Xero contact is named after the company and carries the company's Notion `ID
 
 ```mermaid
 flowchart TD
-    A["Webhook: Notion page<br/>(Companies button or Deals automation)"] --> B["Re-fetch the page's CURRENT state<br/>(never trust the payload)"]
-    B --> C{"Company or Deal?"}
+    A["Webhook: Notion page<br/>(Companies button or Deals automation)"] --> B{"Payload page complete?"}
+    B -- yes --> C{"Company or Deal?"}
+    B -- "no (replay, missing or truncated property)" --> B2["Read the page from Notion"] --> C
     C -- Deal --> D["Fetch its Company"]
-    C -- Company --> E["Use it directly"]
+    C -- Company --> E["Xero Contact ID from<br/>[Table] Company IDs (free)<br/>no row: read the company"]
     D --> F
     E --> F{"Company already has<br/>a Xero Contact ID?"}
     F -- yes --> G(["Skip — already in Xero"])
@@ -61,6 +62,28 @@ The classic Zap only understood the Company shape, so a Deal-shaped payload woul
 
 **An empty payload is treated as a ping, not an event.** A catch URL is public: opening it in a browser, curling it, or hitting "test" while wiring up the Notion side delivers `{"querystring":{}}`. Those return `skipped: "empty-payload"` rather than failing. A payload that *does* carry content but no page id still throws — that is a real event we failed to understand, and it should be loud.
 
+## Working from the payload (since 2026-12-10)
+
+Until 2026-12-10 every run re-read the trigger page from Notion before doing anything, which cost 1 task even when the answer was "already in Xero". Now:
+
+- **The payload page is used as is** when it is the page whose id we extracted, its parent is Companies or Deals, every property this workflow reads for that page type is present, and no relation it uses is truncated (`has_more`). Otherwise, and for a hand replay (`{ "pageId": … }` or a bare id), it reads the page as before. The run output's `triggerSource` says which (`payload` or `notion`).
+- **`Xero Contact ID` is never in the button payload.** The Companies database gives it property-level permissions, and Notion automation and button webhooks leave such properties out (found on `notion-companies-to-zapier-table`, PR #385). So on the Company path the guard reads it from `[Table] Company IDs` (free), which [`notion-companies-to-zapier-table`](../notion-companies-to-zapier-table/) mirrors from Notion through a native Notion trigger. If the Table has no row for the company, it reads the company page instead (1 task). On the Deal path the company page is read anyway, so the guard reads Notion directly.
+- **Staleness is accepted.** A payload is a snapshot from the moment of the click, and the Table trails Notion by about a minute. The one case that matters is pressing the button twice within that minute on a company that has just been created in Xero: the second run repeats Xero's name-matched upsert with the same people and writes the same id back, which changes nothing.
+
+## Cost
+
+About 5 real events a month: 9 button presses between 2026-10-13 and 2026-12-03, none from the Deals automation (the run history holds no Deal-shaped payload in that window).
+
+| Path | Tasks |
+| --- | --- |
+| Button, company already in Xero (Table has the id) | 0 |
+| Button, new Xero contact | 3 to 5: deal page, 0 to 2 contact pages, Xero create, Notion write-back |
+| Button, company missing from the Table | 1 more than the above (company page read) |
+| Deals automation | 1 (company page) on a skip; 4 to 6 on a create |
+| Empty ping, trashed page | 0 |
+
+Before 2026-12-10 every path cost 1 more, for the trigger page read.
+
 ## Verified cases
 
 All against live CRM records, 2026-08-02. The first three are dry runs (`previewOnly`, Notion reads only); the last two are real.
@@ -75,13 +98,15 @@ All against live CRM records, 2026-08-02. The first three are dry runs (`preview
 | `{"querystring":{}}` — the real payload that failed during cutover | — | replay | `skipped: "empty-payload"`, no longer a failed run |
 | `{"data":{"properties":{...}}}` with no id | — | replay | still fails loudly, as a malformed real event should |
 
+Payload handling (2026-12-10) was checked offline with a mocked SDK, using the real 2026-12-03 GMA Network button payload's shape: Table says already in Xero (0 paid calls); Table row empty (creates, 4 paid calls); no Table row (reads the company, then skips or creates); `previewOnly`; a payload missing a property or with a truncated relation (reads the page); a Deal payload (reads only the company); a `{ pageId }` replay (reads the page); a trashed page, an empty ping and content with no id (skip, skip, throw).
+
 ## What changed from the classic Zap
 
 Three deliberate differences; everything else is a straight port.
 
 - **The branch had a hole.** Its Path A required billing ≠ deal contact and Path C required *no* billing contact, and there was no Path B. So "billing contact **is** the deal contact" and "billing contact but no deal contact" matched no path and the Zap silently did nothing. Both now produce a single-person contact. This is not hypothetical: Knoxx hits the first case (see the table above).
 - **The dedupe guard now has teeth.** The classic Zap stopped when `[Table] Company IDs` held a `Xero Contact ID` — but nothing wrote that property, so it almost never fired, and Xero's Create/Update Contact matches on **name**, meaning a repeat trigger quietly *overwrote* the live contact's people. The durable writes the new id back onto the Notion company after creating, which [`notion-companies-to-zapier-table`](../notion-companies-to-zapier-table/) then mirrors into the Table for free.
-- **The guard reads Notion, not the Table.** The company page is already in hand, the Table is fed from that same property, and the Table read would only ever be staler. One less lookup.
+- **The guard reads Notion, not the Table.** The company page is already in hand, the Table is fed from that same property, and the Table read would only ever be staler. One less lookup. *(Changed 2026-12-10 for the button path: the company page is no longer re-read, and its payload lacks the property, so the guard reads the Table there. See "Working from the payload".)*
 
 Two smaller ones: the empty `address__type_of: "Postal Address"` is dropped (no address data was ever sent with it), and the `contact_person__first_name: "na"` placeholder is gone — when there is no second person the contact-person fields are simply omitted.
 
