@@ -114,6 +114,11 @@ type PageSnapshot = {
   archived: boolean;
   lastEdited: string; // ISO timestamp from Notion
   data: Record<string, string>;
+  // False when a column could not be read from the event (the native trigger
+  // leaves out the `ID` unique-id property, so "Notion Company ID" is missing).
+  // Missing columns are left untouched on an update, and a create reads the
+  // page from Notion first so a new row is never written half-filled.
+  complete: boolean;
 };
 
 // Every property the snapshot reads. The payload is trusted only when it
@@ -141,6 +146,49 @@ function snapshotFromPage(p: any): PageSnapshot {
     archived: Boolean(p.archived || p.is_archived || p.in_trash),
     lastEdited: String(p.last_edited_time ?? ""),
     data,
+    complete: true,
+  };
+}
+
+// Mirrored properties the native trigger must carry for its item to be used.
+// `ID` is not among them: the trigger's flattened properties never include
+// the unique-id property.
+const TRIGGER_PROPS = ["Company Name", "Website", ...RICH_TEXT_PROPS] as const;
+
+/**
+ * The snapshot carried by a native Notion trigger item (New / Updated Data
+ * Source Item). Its `properties` are flattened to plain values, so text comes
+ * as strings. Unlike the database automation's webhook it includes properties
+ * with property-level permissions (the four external-ID fields), because the
+ * trigger reads through the Zapier integration, which has access to them.
+ */
+function snapshotFromTriggerItem(raw: unknown, pageId: string): { snap?: PageSnapshot; reason?: string } {
+  const item = raw && typeof raw === "object" ? (raw as any) : undefined;
+  if (!item || item.object !== "page") return { reason: "not-a-trigger-item" };
+  if (dashUuid(String(item.id ?? "")) !== pageId) return { reason: "page-id-mismatch" };
+  if (!item.last_edited_time) return { reason: "no-last-edited-time" };
+  const props = item.properties;
+  if (!props || typeof props !== "object") return { reason: "no-properties" };
+  const missing = TRIGGER_PROPS.filter((k) => !(k in props));
+  if (missing.length) return { reason: `missing-properties: ${missing.join(", ")}` };
+  const bad = TRIGGER_PROPS.filter((k) => props[k] !== null && typeof props[k] !== "string");
+  if (bad.length) return { reason: `unexpected-shape: ${bad.join(", ")}` };
+  const str = (k: string) => String(props[k] ?? "").trim();
+  const data: Record<string, string> = {
+    "Company Name": str("Company Name"),
+    [LAST_EDITED_FIELD]: String(item.last_edited_time),
+  };
+  const website = str("Website");
+  if (website) data["Domain"] = website; // link field: leave untouched when empty
+  for (const f of RICH_TEXT_PROPS) data[f] = str(f);
+  return {
+    snap: {
+      pageId: dashUuid(String(item.id)),
+      archived: Boolean(item.archived || item.is_archived || item.in_trash),
+      lastEdited: String(item.last_edited_time),
+      data,
+      complete: false,
+    },
   };
 }
 
@@ -219,6 +267,7 @@ async function upsertSnapshot(snap: PageSnapshot, fromNotion = false): Promise<s
   }
 
   if (!existing.length) {
+    if (!snap.complete) return "needs-full-page"; // a new row gets every column
     await sdk.createTableRecords({
       table: TABLE_ID,
       keyMode: "names",
@@ -305,7 +354,7 @@ async function guardedUpdate(record: any, snap: PageSnapshot, fromNotion: boolea
 const workflow = defineDurable({
   name: "notion-companies-to-zapier-table",
   description:
-    "Mirror a Notion Companies record into the company-ID Zapier Table, keyed on Notion Page ID. Reads the page from the automation's webhook payload (0 tasks); reads Notion only when the payload is incomplete or two edits share a minute. Guards updates on last_edited_time, dedupes racing creates, and reconciles against the table after a short delay.",
+    "Mirror a Notion Companies record into the company-ID Zapier Table, keyed on Notion Page ID. Reads the page from the Notion trigger item or webhook payload (0 tasks); reads Notion only to create a row, when the payload is incomplete, or when two edits share a minute. Guards updates on last_edited_time, dedupes racing creates, and reconciles against the table after a short delay.",
   inputSchema: InputSchema,
   run: async (ctx, rawInput) => {
     const norm = normalizeInput(rawInput);
@@ -320,29 +369,49 @@ const workflow = defineDurable({
       norm && typeof norm === "object" && (norm as any).previewOnly,
     );
 
-    // 1. Take the page's state from the webhook itself (free). The Companies
-    //    automation sends every property; anything short of a full page
-    //    object (the restore forward, a hand-run) falls back to a Notion read.
-    const fromPayload = snapshotFromPayload(norm, pageId);
+    // 1. Take the page's state from the event itself (free). A database
+    //    automation webhook carries it under `data` (but leaves out properties
+    //    with property-level permissions, so it usually falls back); anything
+    //    short of a usable page (the restore forward, a hand-run) falls back to
+    //    a Notion read.
+    //    A native Notion trigger item carries the page at the top level
+    //    instead, with flattened property values.
+    const fromWebhook = snapshotFromPayload(norm, pageId);
+    const fromTrigger = fromWebhook.snap ? {} : snapshotFromTriggerItem(norm, pageId);
     let paidFetches = 0;
     let snap: PageSnapshot;
-    if (fromPayload.snap) {
-      snap = fromPayload.snap;
+    let source: string;
+    if (fromWebhook.snap) {
+      snap = fromWebhook.snap;
+      source = "webhook";
+    } else if (fromTrigger.snap) {
+      snap = fromTrigger.snap;
+      source = "trigger";
     } else {
-      console.log(`payload not usable (${fromPayload.reason}); reading the page from Notion`);
+      const reason = `webhook: ${fromWebhook.reason}; trigger: ${fromTrigger.reason}`;
+      console.log(`payload not usable (${reason}); reading the page from Notion`);
       snap = await ctx.step("fetch-notion-page", () => fetchPageSnapshot(pageId));
       paidFetches++;
+      source = `notion (${reason})`;
     }
+    const fromNotion = !fromWebhook.snap && !fromTrigger.snap;
 
     if (previewOnly) {
-      return { previewOnly: true, source: fromPayload.snap ? "payload" : "notion", snapshot: snap };
+      return { previewOnly: true, source, snapshot: snap };
     }
 
     // 2. Guarded upsert (create / update / dedupe / archive-delete). Table
     //    calls are free.
-    let outcome = await ctx.step("upsert-table-record", () =>
-      upsertSnapshot(snap, !fromPayload.snap),
-    );
+    let outcome = await ctx.step("upsert-table-record", () => upsertSnapshot(snap, fromNotion));
+
+    // 2a. A new row from a trigger item, which lacks the Company ID: read the
+    //     page once so the row is created complete.
+    if (outcome === "needs-full-page") {
+      const full = await ctx.step("fetch-notion-page-create", () => fetchPageSnapshot(pageId));
+      paidFetches++;
+      snap = full;
+      outcome = `full-page-${await ctx.step("upsert-full-page", () => upsertSnapshot(full, true))}`;
+    }
 
     // 2b. Same-minute edits: the webhook can't say which is newer, so read
     //     the page once and write what Notion has now.
@@ -369,7 +438,7 @@ const workflow = defineDurable({
     return {
       pageId,
       company: snap.data["Company Name"],
-      source: fromPayload.snap ? "payload" : `notion (${fromPayload.reason})`,
+      source,
       outcome,
       reconcile,
       paidFetches,

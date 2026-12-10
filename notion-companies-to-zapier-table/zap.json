@@ -1,29 +1,93 @@
 {
   "name": "notion-companies-to-zapier-table",
-  "workflow_id": "019f735e-b5fa-7bf1-be8b-82f35858b211",
-  "current_version_id": "01a25f31-9e21-7e9c-8de1-185d53d9f804",
-  "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AXhKjw5csbTysoZ2vuOC1g",
-  "enabled": true,
-  "trigger": {
-    "selected_api": "WebHookCLIAPI@1.2.2",
-    "action": "hook_v2",
-    "authentication_id": null,
-    "params": {
-      "_zap_static_hook_code": "b25a7dfde826bff6"
-    },
-    "webhook_url": "https://hooks.zapier.com/hooks/catch/20495893/b25a7dfde826bff6/",
-    "params_note": "The static hook code PINS the catch URL above. It is live on Zapier and must stay declared here — republishing with empty params would have Zapier issue a NEW catch URL and silently orphan every caller of the old one."
-  },
+  "is_private": false,
+  "is_private_note": "Required by the publisher to create the two new deployments. The original catch-hook container (2026-07-18) is account-visible.",
   "zapier_durable_version": "0.18.3",
   "dependencies_note": "Bumped 2026-12-05 from durable 0.6.1 / SDK 0.80.0 to durable 0.14.1 / SDK 0.115.1 (Zapier refuses publishes below SDK 0.107.0), so the Notion API 2026-12-01 bump can publish.",
   "dependencies": {
     "zod": "4.6.7",
     "@zapier/zapier-sdk": "0.130.3"
   },
-  "created_at": "2026-07-18T03:56:54.676Z",
-  "version_created_at": "2026-12-10T09:03:37.212Z",
-  "description": "Mirror Notion Companies records into Zapier Table 01JM8PH8YM93A482M8BFZ6WKW6, keyed on Notion Page ID. Reads the page from the automation payload (0 tasks); reads Notion only for restores, incomplete payloads or same-minute edits. Guards on last_edited_time, dedupes racing creates, reconciles against the table after 20s. Skips empty pings of the catch URL. Source of truth: https://github.com/work-flowers/zapier-sdk/tree/main/notion-companies-to-zapier-table",
   "connections": {
     "notion_wf": "02b73654-15c8-85c3-b16a-07304d2beb17"
-  }
+  },
+  "description": "Mirror Notion Companies records into Zapier Table 01JM8PH8YM93A482M8BFZ6WKW6, keyed on Notion Page ID. Reads the page from the native Notion trigger item (0 tasks); reads Notion once to create a new row, for restores, for incomplete payloads and for same-minute edits. Guards on last_edited_time, dedupes racing creates, reconciles against the table after 20s. Skips empty pings of the catch URL. Source of truth: https://github.com/work-flowers/zapier-sdk/tree/main/notion-companies-to-zapier-table",
+  "deployments": [
+    {
+      "name": "catch-hook",
+      "workflow_id": "019f735e-b5fa-7bf1-be8b-82f35858b211",
+      "current_version_id": "01a25f31-9e21-7e9c-8de1-185d53d9f804",
+      "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AXhKjw5csbTysoZ2vuOC1g",
+      "enabled": true,
+      "trigger": {
+        "selected_api": "WebHookCLIAPI@1.2.2",
+        "action": "hook_v2",
+        "authentication_id": null,
+        "params": {
+          "_zap_static_hook_code": "b25a7dfde826bff6"
+        },
+        "webhook_url": "https://hooks.zapier.com/hooks/catch/20495893/b25a7dfde826bff6/",
+        "params_note": "The static hook code PINS the catch URL above. It is live on Zapier and must stay declared here — republishing with empty params would have Zapier issue a NEW catch URL and silently orphan every caller of the old one."
+      },
+      "created_at": "2026-07-18T03:56:54.676Z",
+      "version_created_at": "2026-12-10T09:03:37.212Z",
+      "description": "Webhooks by Zapier catch hook. Since 2026-12-10 kept for the company RESTORE forward from notion-page-deleted-to-zapier-tables (a restore fires no Notion trigger or automation). The Companies DB automation that used to post here can be turned off once the two Notion trigger deployments below are live: its payload leaves out the four external-ID properties (property-level permissions), so each of its runs costs a Notion read."
+    },
+    {
+      "name": "poll-updated",
+      "workflow_id": null,
+      "current_version_id": null,
+      "trigger_url": null,
+      "enabled": null,
+      "trigger": {
+        "selected_api": "NotionCLIAPI@2.41.1",
+        "action": "updated_data_source_item_properties",
+        "authentication_id": "02b73654-15c8-85c3-b16a-07304d2beb17",
+        "params": {
+          "datasource": "21991b07-11ac-80b0-b787-000b3d3995f6",
+          "watched_properties": [
+            "title",
+            "myXl",
+            "Uo%3AD",
+            "P%7D%3AU",
+            "aXqC",
+            "Zq%5Bd",
+            "%5D%7B%3AJ",
+            "hdiH"
+          ]
+        },
+        "trigger_note": "Polling trigger on the work.flowers Notion connection; the trigger itself is free. watched_properties are the property ids of Company Name (title), Website (myXl), Harvest Client ID (Uo%3AD), Google Drive Folder ID (P%7D%3AU), Slack Channel ID (aXqC), Xero Contact ID (Zq%5Bd), Linear Customer ID (%5D%7B%3AJ) and Linear Team ID (hdiH), read from get_trigger_field_choices on 2026-12-10. The item's flattened properties include the four permission-restricted ID fields (verified on notion-company-renamed-to-xero-harvest-drive's run of 2026-12-10 09:12Z) but not the `ID` unique id."
+      },
+      "description": "Native Notion trigger: Updated Properties in Data Source Item on Companies, watching only the mirrored properties.",
+      "deploy": {
+        "state": "pending-create",
+        "workflow_name": "notion-companies-to-zapier-table · updated company",
+        "description": "Native Notion trigger: Updated Properties in Data Source Item on Companies, watching only the mirrored properties. One of three deployments of notion-companies-to-zapier-table (source of truth: github.com/work-flowers/zapier-sdk/tree/main/notion-companies-to-zapier-table).",
+        "enable_on_publish": true
+      }
+    },
+    {
+      "name": "poll-new",
+      "workflow_id": null,
+      "current_version_id": null,
+      "trigger_url": null,
+      "enabled": null,
+      "trigger": {
+        "selected_api": "NotionCLIAPI@2.41.1",
+        "action": "new_data_source_item",
+        "authentication_id": "02b73654-15c8-85c3-b16a-07304d2beb17",
+        "params": {
+          "datasource": "21991b07-11ac-80b0-b787-000b3d3995f6"
+        },
+        "trigger_note": "Polling trigger on the work.flowers Notion connection; the trigger itself is free. A new company has no row yet, and the item lacks the `ID` unique id, so this path reads the page once (1 task) to create the row complete."
+      },
+      "description": "Native Notion trigger: New Data Source Item on Companies.",
+      "deploy": {
+        "state": "pending-create",
+        "workflow_name": "notion-companies-to-zapier-table · new company",
+        "description": "Native Notion trigger: New Data Source Item on Companies. One of three deployments of notion-companies-to-zapier-table (source of truth: github.com/work-flowers/zapier-sdk/tree/main/notion-companies-to-zapier-table).",
+        "enable_on_publish": true
+      }
+    }
+  ]
 }
