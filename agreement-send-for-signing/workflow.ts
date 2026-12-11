@@ -3,9 +3,9 @@
 // Notion Agreement Pipeline "Send to eSignatures" button -> eSignatures.com
 // DRAFT contract. The contract text is the row's own page body; the row's
 // Document type picks the eSignatures shell template and where signer 1 comes
-// from. Dennis (Company Flow Pte. Ltd.) is always signer 2, with eSignatures'
-// auto-sign on: his saved signature is added once the counterparty has signed,
-// so he gets no signature request of his own.
+// from. The draft has signer 1 only: Dennis adds himself in eSignatures with
+// "Add myself as signer" + Auto sign before sending (2026-12-11). Creating him
+// through the API as auto-signed signer 2 still sent him a signing request.
 //
 // One deployment for every agreement type. It replaces sow-send-for-signing,
 // project-addendum-send-for-signing and notion-nda-to-esignatures-draft
@@ -14,7 +14,7 @@
 // Document type (Resolution, say) drafts with the bare shell and the Signatory.
 //
 // When the Signatory IS Dennis (a director's or member's resolution he signs
-// alone), he is the only signer: no auto-signing second copy of himself.
+// alone), he is that one signer, and signs it himself.
 //
 // Drafting is not sending: nothing reaches a signer. The Zap writes the draft
 // link to `eSignatures contract` and sets Status to "Ready to send". "Sent for
@@ -49,17 +49,13 @@ const ESIGN_CONNECTION = "esign";
 const BODY_PLACEHOLDER = "contract-body";
 
 /**
- * workFlowers' signatory — always signer 2, after the counterparty. Created
- * with `zapier_signer_auto_sign_2: "yes"` (the API's per-signer `auto_sign`,
- * the same as "Add myself as signer" + Auto sign in the eSignatures UI): his
- * signature is applied automatically after signer 1 signs, instead of a
- * signing email. Name and email still identify him on the contract.
+ * workFlowers' signatory. The Zap no longer adds him to a draft (2026-12-11):
+ * an API-created signer with `auto_sign: "yes"` still got a signing request,
+ * so Dennis adds himself in the eSignatures UI ("Add myself as signer" + Auto
+ * sign) before sending. His email is still used to tell him apart from the
+ * counterparty on drafts made before that change.
  */
-const WF_SIGNER = {
-  name: "Dennis Chiuten",
-  email: "dennis@work.flowers",
-  company: "Company Flow Pte. Ltd.",
-};
+const WF_SIGNER_EMAIL = "dennis@work.flowers";
 
 /** eSignatures user who owns the contract and receives its notifications. */
 const ASSIGNED_USER = "dennis@work.flowers";
@@ -435,7 +431,7 @@ function counterpartySigner(contract: any): any {
   const signers: any[] = Array.isArray(contract?.signers) ? contract.signers : [];
   return (
     signers.find((s) => firstString(s?.signing_order) === "1") ??
-    signers.find((s) => firstString(s?.email).toLowerCase() !== WF_SIGNER.email) ??
+    signers.find((s) => firstString(s?.email).toLowerCase() !== WF_SIGNER_EMAIL) ??
     signers[0] ??
     null
   );
@@ -1124,10 +1120,6 @@ export default defineDurable("agreement-send-for-signing", async (ctx, rawInput)
   let contractUrl: string;
   let signerUpdated = false;
   let titleStale = false;
-  let wfSignerMissing = false;
-  // Dennis signing as signer 1 (his own resolutions): he is the only signer,
-  // and signs it himself rather than being auto-signed a second time.
-  const soleSigner = snap.signer.email.toLowerCase() === WF_SIGNER.email;
   if (action === "update-draft") {
     // 5a. Update the existing draft in place. A draft's content is still the
     //     shell, so rewriting the body placeholder replaces the whole body.
@@ -1181,13 +1173,9 @@ export default defineDurable("agreement-send-for-signing", async (ctx, rawInput)
       signerUpdated = true;
     }
 
-    // Neither eSignatures app can add a signer or rename a contract, so these
-    // are reported, not fixed.
-    const signers: any[] = Array.isArray(existing.contract?.signers) ? existing.contract.signers : [];
-    wfSignerMissing =
-      !soleSigner &&
-      !signers.some((s) => s !== current && firstString(s?.email).toLowerCase() === WF_SIGNER.email);
-    if (wfSignerMissing) console.log(`draft ${contractId} has no workFlowers signer — add Dennis in eSignatures`);
+    // Neither eSignatures app can rename a contract, so this is reported, not
+    // fixed. Any other signer on the draft (Dennis, added in the UI or by an
+    // older version of this Zap) is left as it is.
     titleStale = firstString(existing.contract?.title) !== snap.title;
     if (titleStale) {
       console.log(`draft title left as "${firstString(existing.contract?.title)}" — eSignatures cannot rename`);
@@ -1215,15 +1203,7 @@ export default defineDurable("agreement-send-for-signing", async (ctx, rawInput)
             zapier_signer_email_1: snap.signer.email,
             zapier_signer_company_name_1: snap.signer.company,
             zapier_signer_signing_order_1: 1,
-            ...(soleSigner
-              ? {}
-              : {
-                  zapier_signer_name_2: WF_SIGNER.name,
-                  zapier_signer_email_2: WF_SIGNER.email,
-                  zapier_signer_company_name_2: WF_SIGNER.company,
-                  zapier_signer_signing_order_2: 2,
-                  zapier_signer_auto_sign_2: "yes",
-                }),
+            // No workFlowers signer: Dennis adds himself in eSignatures.
             save_as_draft: "yes",
             test: "no",
           },
@@ -1299,7 +1279,6 @@ export default defineDurable("agreement-send-for-signing", async (ctx, rawInput)
     replacedContract: action === "create-new" && existingId ? existingId : null,
     signerUpdated,
     titleStale,
-    wfSignerMissing,
     status: DRAFTED_STATUS,
     tableRowId: tableRow.id,
     tableRowCreated: tableRow.created,
