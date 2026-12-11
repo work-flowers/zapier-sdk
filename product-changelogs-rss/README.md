@@ -31,7 +31,9 @@ flowchart TD
   WP --> C
   C --> Q["Query Product Changelogs by Key"]
   Q -- found --> U["Replace page body;<br/>set icon if missing"]
-  Q -- none --> I["logo.dev brand logo -> Notion file upload"] --> N["Create page<br/>(Name, Product, Entry Date, URL, Key)"]
+  Q -- none --> IC{"logo domain in<br/>ICON_UPLOADS?"}
+  IC -- yes --> N["Create page<br/>(Name, Product, Entry Date, URL, Key)"]
+  IC -- no --> I["logo.dev brand logo -> Notion file upload"] --> N
 ```
 
 ## Feeds
@@ -62,6 +64,9 @@ both create, per the repo's idempotency posture; trash the extra by hand.
 ## Adding a feed
 
 1. Add a `Product` select option in Notion.
+   If the logo domain is new, the first page uploads its logo and logs the
+   file upload id; add that id to `ICON_UPLOADS` in `workflow.ts` so later
+   pages reuse it for free.
 2. Add an entry to `FEEDS` in `workflow.ts` (`mintlify` if it's a Mintlify
    changelog with a `.md` twin, else `page`; plus the logo domain) and its URL
    to `trigger.params.urls` in `zap.json`, then merge (merging republishes).
@@ -74,17 +79,28 @@ both create, per the repo's idempotency posture; trash the extra by hand.
 
 ## Cost
 
-Polls are free. Per new item (main path): **mintlify** 1 `.md` fetch + 1
-query + logo.dev lookup, logo download, file upload create + send + page
-create ≈ **7 tasks**; an update to an existing page is 3 (fetch, query,
-replace), plus 5 if the icon is missing. **page** feeds swap the `.md` fetch
-for one Web Parser action, same count. An unknown `feed_url` skips before any
-call: free. Volume is a few entries a week per feed across the four, so
-roughly **100–200 tasks a month**; a full backfill of a feed costs about 7 tasks
-per item.
+Polls are free. Per new item (main path): 1 body fetch (the `.md` page for
+**mintlify**, one Web Parser action for **page**) + 1 Key query + 1 page
+create = **3 tasks**. An update to an existing page is the same 3 (fetch,
+query, replace), plus 1 if the page has no icon. An unknown `feed_url` skips
+before any call: free.
 
-The Claude blog feed (added 2026-12-09) holds its 47 most recent articles, so a
-full backfill is ~330 tasks; pass `backfill_limit` to take only the newest N.
+**Icons are free since 2026-12-11.** Each logo is uploaded to Notion once, and
+the file upload id is kept in `ICON_UPLOADS` (one per logo domain: `notion.com`,
+`lovable.dev`, `claude.com`). Notion lets an attached file upload be attached
+again to any number of pages, and it never expires once attached, so new pages
+reuse it. Before, every new page paid 4 calls for its icon (logo.dev lookup,
+logo download, upload create, upload send), so a new page was 7 tasks. A domain
+missing from `ICON_UPLOADS` still uploads (those 4 tasks) and logs the id to
+add. If Notion ever rejects a stored id, the create is retried without the icon
+(the failed call is free), so the entry is still written, just without its
+logo.
+
+Volume, from run history Dec 5-11 2026: 9 runs in about 6 days (8 creates, 1
+update), so roughly 40 new pages a month: about **120 tasks a month**, down from
+about 280. A full backfill of a feed costs about 3 tasks per item; the Claude
+blog feed holds its 47 most recent articles (~140 tasks), and `backfill_limit`
+takes only the newest N.
 
 ## Gotchas found building it (2026-11-06)
 
