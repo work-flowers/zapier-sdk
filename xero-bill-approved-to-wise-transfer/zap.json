@@ -1,12 +1,12 @@
 {
   "name": "xero-bill-approved-to-wise-transfer",
-  "workflow_id": null,
-  "current_version_id": null,
-  "trigger_url": null,
+  "workflow_id": "01a2673e-c654-753c-b8b9-0777dca97dcd",
+  "current_version_id": "01a2673e-fd72-7df0-92cc-3b9abe704729",
+  "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AnadkBr-FAkcitHp-DPVork",
   "enabled": false,
   "is_private": false,
   "deploy": {
-    "state": "pending-create",
+    "state": "published",
     "workflow_name": "xero-bill-approved-to-wise-transfer",
     "description": "Xero bill approved (AUTHORISED) -> an UNFUNDED Wise transfer to the vendor's existing Wise recipient, in the bill's currency, for the amount due, reference = bill number. Recipient picked from the Wise Recipient Map Zapier Table (contact + currency) and checked live against the bill's currency. Dennis funds it in Wise. Source of truth: github.com/work-flowers/zapier-sdk/tree/main/xero-bill-approved-to-wise-transfer",
     "enable_on_publish": false
