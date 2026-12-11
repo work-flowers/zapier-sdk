@@ -1,0 +1,48 @@
+{
+  "name": "lumanu-payout-email-to-xero",
+  "workflow_id": null,
+  "current_version_id": null,
+  "trigger_url": null,
+  "enabled": false,
+  "is_private": false,
+  "deploy": {
+    "state": "pending-create",
+    "workflow_name": "lumanu-payout-email-to-xero",
+    "description": "Lumanu \"<payer> just paid you $X with Lumanu!\" email -> record the payout in Xero's Lumanu USD bank account: pay the payer's open invoice for exactly that amount, or, if none is approved yet, a prepayment coded to 2100 Unearned Revenue to allocate later. Deduped on Lumanu's invoice number in the Lumanu Payouts Recorded Table. Source of truth: github.com/work-flowers/zapier-sdk/tree/main/lumanu-payout-email-to-xero",
+    "enable_on_publish": true
+  },
+  "trigger": {
+    "selected_api": "GoogleMailV2CLIAPI@2.14.0",
+    "action": "search",
+    "authentication_id": "02a57b11-742e-8601-a7d4-99004bd654c7",
+    "params": {
+      "query": "from:lumanu.com subject:\"paid you\" -in:sent -in:drafts -in:trash -in:spam"
+    },
+    "authentication_note": "Gmail dennis@work.flowers (the non-shared connection, same as gmail-attachments-to-drive-by-type and luma-manager-email-to-table).",
+    "trigger_note": "Polling 'New Email Matching Search', one run per email; the poll itself is free. The query only narrows the poll: parsePayoutEmail() makes the authoritative sender/subject checks, skips other Lumanu mail, and throws on a payout email it cannot fully read."
+  },
+  "connections": {
+    "xero_wf": "02336808-1736-878b-a0a8-87e02bb0aec3"
+  },
+  "connections_note": "xero_wf is the work.flowers Xero connection (tenant 62699a8c-3351-40e8-9265-bdca5e037b03), the same one drive-invoice-to-xero binds. Never a Knoxx connection. All Xero calls go through `_zap_raw_request`.",
+  "connectionless_apps": {
+    "ZapierTables": "sdk.listTableRecords / createTableRecords, no connection, no task cost"
+  },
+  "zapier_durable_version": "0.18.3",
+  "dependencies": {
+    "@zapier/zapier-sdk": "0.130.3"
+  },
+  "version_pinning_note": "Same durable/SDK pair as every live Zap after the December bump. No zod: nothing imports it.",
+  "xero": {
+    "bank_account": "Lumanu USD, AccountID 7aa965ab-3583-4f19-a237-b0a11bb82795 (manual, no feed; created 2026-12-11)",
+    "prepayment_account": "2100 Unearned Revenue",
+    "payers": "PAYERS in workflow.ts. 'Notion - Setup Sessions' -> Notion Labs, Inc. (aff36f3e-ab8b-4277-ae8e-6317c761a331)."
+  },
+  "tables": {
+    "payouts": {
+      "id": "01M9HR7DFAZKREKR6G1F9YGDQ5",
+      "name": "Lumanu Payouts Recorded",
+      "role": "One row per payout recorded in Xero, keyed on Lumanu Invoice Number. Read first to skip a redelivered email; written only after the Xero write succeeds. Created 2026-12-11, empty."
+    }
+  }
+}

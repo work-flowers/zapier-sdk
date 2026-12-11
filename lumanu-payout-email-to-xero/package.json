@@ -1,0 +1,14 @@
+{
+  "type": "module",
+  "dependencies": {
+    "@zapier/zapier-durable": "0.18.3",
+    "@zapier/zapier-sdk": "0.130.3"
+  },
+  "devDependencies": {
+    "typescript": "latest"
+  },
+  "scripts": {
+    "build": "tsc --target es2022 --module nodenext --moduleResolution nodenext --strict --skipLibCheck --noEmit --noUnusedLocals workflow.ts",
+    "test": "node parse.test.mjs"
+  }
+}
