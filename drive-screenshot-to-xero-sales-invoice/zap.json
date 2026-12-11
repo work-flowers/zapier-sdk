@@ -1,7 +1,7 @@
 {
   "name": "drive-screenshot-to-xero-sales-invoice",
   "workflow_id": "019fd190-ba8f-73be-a6c0-555cc4c79f68",
-  "current_version_id": "01a263a4-ac2b-736e-a10c-bf41c8ed9c58",
+  "current_version_id": "01a263c3-a5b6-7311-8b0b-0dd76ccad49e",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AVr5t2p1OaZ_8JkxYlKJdQ",
   "enabled": true,
   "is_private": false,
@@ -86,7 +86,7 @@
     "model_change": "Classic Zap pinned OpenAI gpt-5.4-mini explicitly (provider_id/model_id on AI by Zapier). This migration uses the repo's tier-sentinel convention instead (advanced/auto), chosen after A/B testing per the ai_model note above rather than carried over unexamined."
   },
   "created_at": "2026-08-05T10:55:50.928Z",
-  "version_created_at": "2026-12-11T05:47:46.495Z",
+  "version_created_at": "2026-12-11T06:21:36.516Z",
   "csv_input": {
     "added": "2026-10-06",
     "download": "sdk.fetch GET https://www.googleapis.com/drive/v3/files/{id}?alt=media&supportsAllDrives=true on the gdrive connection (Relay); verified the Drive API answers through this connection with the CLI before shipping.",
