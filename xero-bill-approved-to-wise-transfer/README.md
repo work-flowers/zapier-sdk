@@ -1,90 +1,115 @@
 # Xero bill approved → Wise transfer
 
-> ## 🗄️ Shelved design record. There is no Zap, and no code in production.
->
-> This workflow was designed, built, reviewed — and then **deliberately not deployed**. On
-> **2026-08-12** Dennis decided to wait for **Wise's own first-party sync of Xero bills into Wise**
-> rather than have this repo own a payment rail.
->
-> Nothing was ever published. `xero-invoice-alerts` has exactly one live version
-> (`019fd4cc-b3c5-…`, 2026-08-06) and it does not contain any of this. The implementation that
-> briefly lived in that directory (`wise.ts`, `wise.test.mjs`, and a moved `recipient.ts`) was
-> reverted in full; `recipient.ts` is back here as prior art, at its pre-move version.
->
-> **Do not treat this as unfinished work to pick up.** Reopen only if Dennis asks, or if Wise's
-> official sync turns out not to cover bill payouts.
+When a bill is approved in Xero (status **AUTHORISED**, "Awaiting Payment"), this Zap prepares the
+matching **Wise transfer**, in the **bill's own currency**, for the **amount due**, to the vendor's
+**existing** Wise recipient, with the bill number as the reference. It does **not** fund it: the
+transfer waits in Wise until Dennis pays it, so a person still approves every payment.
 
-## Why it was shelved
+It exists to stop hand-keying errors when paying bills, like the Nasri bill that was paid in USD when
+it was due in SGD. The currency and amount come straight off the approved bill, and the recipient's
+own currency is checked against the bill's before anything is created.
 
-Dennis's words: *"This whole process feels too complicated and susceptible to errors."*
+> **History.** A much larger version was designed in July–August 2026 (bank details read off invoice
+> PDFs, recipients created automatically) and shelved on 2026-08-12 as *"too complicated and
+> susceptible to errors"*. This rebuild (2026-12-11) drops all of that: **recipients are made by hand
+> and never created or edited here**, and a hand-kept Table says which recipient pays which contact.
+> [`payment-details-design.md`](payment-details-design.md) is the old design record; its verified Wise
+> facts (profile id, PayNow-heavy recipients, the trigger firing on approval, no payment approvals
+> configured) still hold.
 
-That is a judgement about **ownership**, not about whether the code worked. Preparing a payout from
-bank details extracted off a PDF invoice means this repo owning corridor requirement mapping,
-recipient cache binding, and invoice-redirection fraud guards — permanently, and in money-adjacent
-code where a silent wrong answer pays the wrong account. A first-party Wise↔Xero sync moves all of
-that to the vendor, who can see both sides.
+## Flow
 
-## What the build learned, for whoever revisits this
+```mermaid
+flowchart TD
+    T["⚡ Xero bill, status = authorised<br/>polled every 15 min · free"] --> E{"empty ping?"}
+    E -- yes --> S0["⏹ skip"]
+    E -- no --> P{"approved bill with<br/>readable amount + currency?"}
+    P -- "not a bill / not AUTHORISED" --> S1["⏹ skip"]
+    P -- "unreadable money fields" --> X1["❌ throw"]
+    P -- yes --> G{"nothing due · part-paid ·<br/>updated > 7 days ago?"}
+    G -- yes --> S2["⏹ skip"]
+    G -- no --> D["🔎 Wise Transfers from Bills<br/>by Xero Invoice ID · free"]
+    D -- "already prepared" --> S3["⏹ skip"]
+    D -- new --> M["🔎 Wise Recipient Map<br/>contact + bill currency · free"]
+    M -- "no row / blank recipient" --> S4["⏹ skip — pay by hand"]
+    M -- "two rows" --> X2["❌ throw — fix the map"]
+    M -- "one recipient" --> R["🌐 Wise GET recipient · 1 task"]
+    R --> C{"active · ours? · same currency<br/>as the bill · our profile?"}
+    C -- no --> X3["❌ throw — no transfer"]
+    C -- yes --> Q["🌐 Wise quote · bill currency + amount · 1 task"]
+    Q --> W["🌐 Wise transfer · UNFUNDED · 1 task<br/>customerTransactionId = Xero InvoiceID<br/>reference = bill number"]
+    W --> L["📝 record row · free"]
+    L --> F["✅ Dennis funds it in Wise"]
+```
 
-Everything in [`payment-details-design.md`](payment-details-design.md) still holds — the Wise profile
-constant, the response envelope, the PayNow-is-dominant finding, the read-vs-write enum asymmetry,
-the two Tables, the write classes, and the cleared payment-approval rule.
+## The Wise Recipient Map
 
-Four findings from the build and its review are worth not rediscovering:
+Zapier Table `01M9KK2SXHW7TT2WR8QGG6QVQD`, one row per **Xero contact + currency**:
 
-1. **A poller was the wrong trigger by the time the code was written.** The design verified on
-   2026-07-30 that `XeroCLIAPI` / `bill` / `status: "authorised"` fires on the DRAFT → AUTHORISED
-   transition — correct, and load-bearing. Six days later, on 2026-08-06, five Xero pollers on tenant
-   `62699a8c` exhausted Xero's 5,000-calls/day limit, took every Xero Zap down for ~10 hours, and
-   dropped two invoices in [`drive-invoice-to-xero`](../drive-invoice-to-xero/). One of the pollers
-   retired in that clean-up carried *exactly this trigger*. Any revival should ride
-   [`xero-invoice-alerts`](../xero-invoice-alerts/)'s hourly pass (~0 extra Xero calls), not add a
-   poller (~1,440/day).
+| Column | Meaning |
+| --- | --- |
+| Xero Contact ID | the bill's `Contact.ContactID` |
+| Xero Contact Name | for humans only |
+| Currency | the bill currency this row pays (`SGD`, `USD`, …) |
+| Wise Recipient ID | the numeric Wise recipient id; blank = not picked yet |
+| Wise Recipient Name, Notes | for humans only |
 
-2. **Wise offers an `email` recipient type that needs no bank details at all.** Verified live on
-   2026-08-12 by taking a real SGD→USD quote and reading
-   `GET /v1/quotes/{id}/account-requirements`. Three types come back:
+- **No row** for a contact means it isn't paid by Wise transfer (card subscriptions, payroll), so the
+  Zap does nothing. That is the common case and costs nothing.
+- A contact paid in two currencies needs **two rows**, one per currency, each pointing at a recipient
+  that receives that currency. A bill in a currency with no row is skipped and has to be paid by hand.
+- Two rows for the same contact and currency is an error, never a guess.
+- To add a vendor: create the Wise recipient by hand (or ask Claude to create it through the Zapier
+  MCP), then add the row.
 
-   | type | required fields |
-   | --- | --- |
-   | `aba` (ACH) | `legalType`, `abartn`, `accountNumber`, `accountType`, `address.country/firstLine/city/postCode` |
-   | `swift_code` (SWIFT) | `legalType`, `accountNumber`, `swiftCode`, `address.country/city/firstLine/postCode` |
-   | `email` | **none** — only an optional `language` |
+Pre-filled on 2026-12-11 from the last six months of bills: Ernest Choo (USD), Brilliant Color,
+Private Venue Management and Dennis's expense claims (SGD and USD) have a recipient. Eugene
+Thuraisingam, Seth Lee and Vanta have two candidate recipients each and are left blank with the
+candidates in Notes. Nasri (and Beaver Guild from December) and Lantern Labs have no Wise recipient yet.
 
-   `email` is the Wise-to-Wise rail: Wise notifies the payee, who claims it into their balance. Both
-   subcontractors in `Vendor Payment Details` are already Wise users — their stored "bank" details
-   are Wise US receiving accounts (`TRWIUS35XXX` = Wise US Inc) — and Xero already holds their email
-   addresses. **But** an email address has no equivalent of the account-number cache binding and is
-   not covered by `drive-invoice-to-xero`'s `needs_review` conflict detection, so it is the *weakest*
-   rail against invoice redirection. That trade-off was never resolved.
+## Guards
 
-3. **Neither vendor on file can currently be paid in USD.** `aba` genuinely requires `accountType`
-   plus a full beneficiary address (finding 2), and both rows have neither. An SGD bill would build a
-   `swift_code` recipient pointing at a USD-only account, because `buildRecipient` takes the currency
-   from the *bill* and never reads the row's stored `account_currency`. That gap is real and unfixed.
+- **Currency.** The recipient is read live from Wise and must receive the bill's currency, be active,
+  belong to our business profile (`80913588`), and not be one of our own accounts. The quote is then
+  checked to be for exactly the bill's currency and amount. A mismatch throws and creates nothing.
+- **Duplicates.** The `Wise Transfers from Bills` Table (`01M9KK2VJ9G65K9XFQYN2RWK2F`) is checked
+  first. Behind it, the Xero `InvoiceID` (already a UUID) is sent as Wise's `customerTransactionId`,
+  so Wise itself refuses a second transfer for the same bill.
+- **First poll.** A bill last updated more than 7 days ago is skipped, so enabling the Zap can't
+  prepare transfers for bills approved (and probably paid) long ago.
+- **Part-paid bills** are skipped: pay the remainder by hand.
+- **Source currency.** SGD and USD bills are quoted from the same-currency balance; anything else
+  converts from SGD. Dennis can still choose how to fund it in Wise.
+- **Reference** is the bill number, cleaned to letters, digits, space, `-`, `.` and `/`, and cut to 18
+  characters, which every rail we use accepts. A bill without a number gets `Bill <first 8 of its id>`.
 
-4. **The claim row was a one-way latch.** The build rejected gating on the alert state's
-   `last_alerted_status` precisely because it is one-way — then blocked on the mere *existence* of a
-   claim row, which has the same flaw. A `dry-run`, a transient Wise error, or a row left at
-   `preparing` by a crash would each block that bill's real payment forever, silently. The fix is to
-   block only on a completed movement (`wise_transfer_id` present) and reuse the row otherwise. It
-   was written and tested but, like everything else here, never shipped.
+Nothing writes back to Xero. The transfer lands on the Wise bank feed with the bill number as its
+reference, which is what reconciles it against the bill.
 
-## Still true: nothing here would have moved money
+## Cost
 
-The design stops at an **unfunded** transfer; a human funds it in Wise. Wise documents that Singapore
-business accounts *can* fund over the API, so that was a choice — the house style shared with
-`drive-invoice-to-xero` stopping at a draft bill and `xero-overdue-invoice-to-gmail-reminder`
-stopping at a Gmail draft.
+- Polls: free. Skips (no map row, stale, duplicate, not a bill): **0 tasks**.
+- A prepared transfer: **3 tasks** (recipient read, quote, transfer).
+- Volume: about 5–10 transfer-paid bills a month in the second half of 2026 (Nasri, Ernest, a few
+  vendors, expense claims), so roughly **15–30 tasks a month**.
+- Xero: one 15-minute poller is ~96 calls a day against the tenant's 5,000.
+
+## Before enabling
+
+The Zap is created **disabled** (`enable_on_publish: false`).
+
+1. Check the pre-filled rows and fill in the blanks you want automated.
+2. Confirm **Wise → Settings → Payment approvals** is still empty. Approvals configured on wise.com
+   block API transfer creation (`Quote cannot be accepted with this request due to missing approval`).
+3. Enable it, approve one real bill for a mapped contact, and check the transfer in Wise
+   (currency, amount, recipient, reference) before funding it.
 
 ## Maintainer notes
 
-- The two Tables still exist and are **empty of transfer claims**: `Wise Transfers Prepared`
-  (`01KYR680X3GNT4PE1YYDMM43HJ`, 0 rows) and `Vendor Payment Details`
-  (`01KYR653H04DNMKKYAZ72534YG`, 2 rows). The latter is still written by `drive-invoice-to-xero` and
-  is **not** orphaned — leave it alone.
-- **Re-check Wise payment approvals if a team member is ever added.** Approvals configured on
-  wise.com are incompatible with API transfer creation (`Quote cannot be accepted with this request
-  due to missing approval`, no code workaround). None are configured today, and structurally cannot
-  be while this is a single-member account.
-- Repo rule 5 does not apply — no Notion pages are created.
+- `POST /v1/transfers` with this token was not exercised before the first live run. Quote creation and
+  recipient reads were verified on 2026-12-11.
+- Wise errors are thrown with Wise's own message (for example a corridor that needs a
+  `transferPurpose`), so a red run says what Wise wanted.
+- Repo rule 5 does not apply: no Notion pages are created.
+- Tests: `node bill.test.mjs` (Node ≥ 23, or 22 with type stripping) covers parsing, the map pick, the
+  live-recipient check and the reference.
