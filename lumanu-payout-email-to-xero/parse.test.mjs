@@ -75,9 +75,10 @@ ok("xero /Date/ literal", () => assert.equal(t.xeroDate("/Date(1793404800000+000
 const payout = t.parsePayoutEmail(fixture).payout;
 const inv = (n, due, date, extra = {}) => ({ InvoiceID: n, InvoiceNumber: n, Type: "ACCREC", Status: "AUTHORISED", CurrencyCode: "USD", AmountDue: due, DateString: date, ...extra });
 ok("one exact match is paid", () => assert.equal(t.pickInvoice([inv("INV-1", 1234.5, "2026-11-30T00:00:00"), inv("INV-2", 650, "2026-10-31")], payout).invoice.InvoiceNumber, "INV-1"));
-ok("no match -> prepayment", () => assert.equal(t.pickInvoice([inv("INV-2", 650, "2026-10-31")], payout).invoice, null));
+ok("no match -> wait (not ambiguous)", () => assert.equal(t.pickInvoice([inv("INV-2", 650, "2026-10-31")], payout).invoice, null));
 ok("draft or SGD invoice not paid", () => assert.equal(t.pickInvoice([inv("A", 1234.5, "2026-11-30", { Status: "DRAFT" }), inv("B", 1234.5, "2026-11-30", { CurrencyCode: "SGD" })], payout).invoice, null));
 ok("two matches split by period end", () => assert.equal(t.pickInvoice([inv("OCT", 1234.5, "2026-10-31T00:00:00"), inv("NOV", 1234.5, "2026-11-30T00:00:00")], payout).invoice.InvoiceNumber, "NOV"));
-ok("two matches, neither dated -> prepayment", () => assert.equal(t.pickInvoice([inv("X", 1234.5, "2026-09-30"), inv("Y", 1234.5, "2026-10-31")], payout).invoice, null));
+ok("two matches, neither dated -> ambiguous", () => { const r = t.pickInvoice([inv("X", 1234.5, "2026-09-30"), inv("Y", 1234.5, "2026-10-31")], payout); assert.equal(r.invoice, null); assert.equal(r.ambiguous, true); });
+ok("no match is not ambiguous", () => assert.equal(t.pickInvoice([inv("INV-2", 650, "2026-10-31")], payout).ambiguous, undefined));
 
 console.log(`\n${n} assertions passed`);
