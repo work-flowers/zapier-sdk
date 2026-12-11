@@ -21,23 +21,31 @@ it, from the email Lumanu sends for every payout:
 3. **Map the payer to a Xero contact** from `PAYERS` in `workflow.ts`. An unknown payer **throws**: add it
    to `PAYERS` and re-run.
 4. **Skip a repeat** (free): look up Lumanu's invoice number in the **Lumanu Payouts Recorded** Table.
-5. **Find an approved sales invoice to that contact for exactly that amount, in USD** (1 task). If two
-   match, the one dated on the payout period's last day wins.
-6. **Write to Xero** (1 task), into Lumanu USD, reference `Lumanu <invoice number>`:
-   - **Invoice found**: a payment against it, which marks it paid.
-   - **No invoice found** (not raised or not approved yet, or ambiguous): a **Receive Prepayment** from the
-     contact, coded **2100 Unearned Revenue**, `NoTax`. When the invoice is approved, allocate the
-     prepayment to it in Xero (contact → Prepayments → Allocate). Dennis chose this over a plain
-     Receive Money on 2026-12-11, so revenue isn't counted twice once the month's invoice is raised.
-7. **Record the row** in the Table (free), only after Xero accepted the write.
+5. **Find an approved sales invoice to that contact for exactly that amount, in USD** (1 task per check).
+   If two match, the one dated on the payout period's last day wins.
+   - **None yet** (the month's invoice is raised as a draft after the month ends, so a payout often
+     arrives first): the run **waits a day and checks again**, up to 60 checks. The waits are free. Once
+     the invoice is approved, the next check finds it. After 60 checks with nothing, the run **throws**:
+     approve the invoice and re-run the payout.
+   - **Several that the date can't tell apart**: the run **throws** at once, since waiting won't help.
+     Record that payment by hand.
+6. **Pay the invoice** (1 task) from Lumanu USD, reference `Lumanu <invoice number>`, which marks it paid.
+7. **Record the row** in the Table (free), only after Xero accepted the payment.
 
-Both writes are created **unreconciled** (`IsReconciled: false`): Dennis reconciles them himself in Xero.
+**Why not a prepayment:** the first version held an early payout as a Receive Prepayment coded 2100
+Unearned Revenue. Xero's API refuses that in a foreign-currency account (`multicurrency prepayments are
+currently not supported`, first live run, 2026-12-11), and Lumanu USD is USD in an SGD organisation. A plain
+Receive Money was also ruled out: the setup-session invoice is what books the revenue per session type and
+prices the consultants' bills (`drive-screenshot-to-xero-sales-invoice`), so receiving the money
+separately would count the revenue twice. Dennis chose waiting for the invoice on 2026-12-11.
+
+The payment is created **unreconciled** (`IsReconciled: false`): Dennis reconciles them himself in Xero.
 Xero's API can't create bank statement lines (that's the partner-only Bank Feeds API), so what appears is an
 unreconciled account transaction, not a line in the Reconcile tab; that tab only fills from an imported
 statement, where these entries show up as matches.
 
-Both Xero writes send an `Idempotency-Key` (`lumanu-<invoice number>-payment` or `-prepayment`), so a
-step retried after its write landed doesn't create a second record.
+The payment sends an `Idempotency-Key` (`lumanu-<invoice number>-payment`), so a step retried after its
+write landed doesn't create a second record.
 
 ```mermaid
 flowchart TD
@@ -53,28 +61,31 @@ flowchart TD
     TB -- no --> Q["🔎 Xero: approved USD sales invoices<br/>for the contact <i>(1 task)</i>"]
     Q --> M{"one with AmountDue = payout?"}
     M -- yes --> PAY["💸 Xero: payment on that invoice<br/>from Lumanu USD <i>(1 task)</i>"]
-    M -- "none / ambiguous" --> PRE["💸 Xero: Receive Prepayment<br/>Lumanu USD · 2100 Unearned Revenue <i>(1 task)</i>"]
+    M -- none --> W{"60 checks done?"}
+    W -- no --> D["⏳ wait 1 day <i>(free)</i>"] --> Q
+    W -- yes --> ERR3["🛑 throw: approve the invoice, re-run"]
+    M -- ambiguous --> ERR4["🛑 throw: record by hand"]
     PAY --> R["📋 Table row (free)"]
-    PRE --> R
 ```
 
 ## Cost
 
 | Path | Tasks |
 | --- | --- |
-| Payout recorded (invoice paid or prepayment) | 2 (invoice read + write) |
+| Invoice already approved when the email arrives | 2 (invoice read + payment) |
+| Invoice approved N days later | N + 2 (one read a day, then the payment) |
+| No invoice after 60 checks | 60, then the run throws |
 | Repeat email, non-payout Lumanu mail, ping | 0 |
 
-About one payout a month (Notion pays monthly), so ~2 tasks a month. The Gmail poll is free.
+About one payout a month (Notion pays monthly). Approving the invoice within a few days of the payout keeps
+it to a handful of tasks a month. The Gmail poll is free.
 
 ## Side effects to know about
 
 - **Paying a Notion invoice fires `xero-invoice-paid-to-gmail-confirmation`**, which emails Notion's
-  contact a payment confirmation, exactly as when the invoice was paid from Aspire before. A prepayment
-  does not; allocating it later in Xero marks the invoice paid and does.
-- **A prepayment is a new Xero bank transaction**, so `xero-bank-transactions-to-zapier-table`'s poller
-  mirrors it into the Xero Bank Transactions Table (free). A payment on an invoice is not a bank
-  transaction in Xero's API, so nothing else fires on it.
+  contact a payment confirmation, exactly as when the invoice was paid from Aspire before.
+- A payment on an invoice is not a bank transaction in Xero's API, so `xero-bank-transactions-to-zapier-table`
+  does not fire on it.
 - The email has no PDF, so `gmail-attachments-to-drive-by-type` does not fire.
 - **Withdrawals are not handled.** Moving money out of the Lumanu wallet to a bank account is a transfer
   between Lumanu USD and that account. Record it in Xero by hand until Lumanu's withdrawal email is known.
@@ -84,7 +95,7 @@ About one payout a month (Notion pays monthly), so ~2 tasks a month. The Gmail p
 - **New payer through Lumanu**: add `"<payer name as Lumanu prints it, lower-cased>": { contactId, contactName }`
   to `PAYERS`. The first such payout throws until then; re-run it after the PR merges.
 - **Lumanu USD is manual**: if you later import a statement, these entries match its lines.
-- Tests: `npm test` (33 offline assertions over the first real payout email in `fixtures/`, with its amount and invoice number changed, the ping shapes from
+- Tests: `npm test` (34 offline assertions over the first real payout email in `fixtures/`, with its amount and invoice number changed, the ping shapes from
   the shared rules, the date handling and the invoice matching). Type-check: `npm run build` after
   installing the pinned deps.
 
@@ -92,4 +103,4 @@ About one payout a month (Notion pays monthly), so ~2 tasks a month. The Gmail p
 
 | Email | Expected |
 | --- | --- |
-| 2026-12-11, first payout from Notion - Setup Sessions (Nov 1-30 2026) | Parses offline. No November invoice existed in Xero yet, so a live run would record a prepayment dated 2026-12-11. It arrived before this Zap existed, so it has to be recorded by hand or fed to the Zap once with `trigger-workflow`. |
+| 2026-12-11, first payout from Notion - Setup Sessions (Nov 1-30 2026) | Parses offline. Run live once on the first version: no November invoice existed, and Xero refused the prepayment (`multicurrency prepayments are currently not supported`). Nothing was written, which led to the wait-for-invoice design. To be re-run once the November invoice is approved. |

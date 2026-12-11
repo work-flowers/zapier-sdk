@@ -8,7 +8,7 @@
   "deploy": {
     "state": "published",
     "workflow_name": "lumanu-payout-email-to-xero",
-    "description": "Lumanu \"<payer> just paid you $X with Lumanu!\" email -> record the payout in Xero's Lumanu USD bank account: pay the payer's open invoice for exactly that amount, or, if none is approved yet, a prepayment coded to 2100 Unearned Revenue to allocate later. Deduped on Lumanu's invoice number in the Lumanu Payouts Recorded Table. Source of truth: github.com/work-flowers/zapier-sdk/tree/main/lumanu-payout-email-to-xero",
+    "description": "Lumanu \"<payer> just paid you $X with Lumanu!\" email -> record the payout in Xero's Lumanu USD bank account: pay the payer's approved invoice for exactly that amount, rechecking daily until it is approved. Deduped on Lumanu's invoice number in the Lumanu Payouts Recorded Table. Source of truth: github.com/work-flowers/zapier-sdk/tree/main/lumanu-payout-email-to-xero",
     "enable_on_publish": true
   },
   "trigger": {

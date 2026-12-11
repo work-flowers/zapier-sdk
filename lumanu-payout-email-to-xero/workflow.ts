@@ -16,9 +16,14 @@ const XERO_API = "https://api.xero.com/api.xro/2.0";
  *  Xero bank feed in Dec 2026). Every payout lands here. */
 const LUMANU_BANK_ACCOUNT_ID = "7aa965ab-3583-4f19-a237-b0a11bb82795";
 
-/** 2100 Unearned Revenue. A payout with no open invoice to pay becomes a
- *  prepayment coded here; allocating it to the invoice later moves it out. */
-const PREPAYMENT_ACCOUNT_CODE = "2100";
+/** A payout often lands before its invoice is approved in Xero (the
+ *  setup-session invoice is raised as a draft after the month ends). The run
+ *  then rechecks once a day, up to this many checks, and pays the invoice
+ *  once it is approved. Xero's API refuses a prepayment in a foreign-currency
+ *  account ("multicurrency prepayments are currently not supported",
+ *  2026-12-11), so holding the money as a prepayment is not an option. */
+const MAX_INVOICE_CHECKS = 60;
+const INVOICE_RECHECK_SECONDS = 86400;
 
 /** "Lumanu Payouts Recorded" Zapier Table: one row per payout, keyed on
  *  Lumanu's invoice number. Reads and writes cost no tasks. */
@@ -249,9 +254,13 @@ export function xeroDate(v: unknown): string | null {
  * Which open invoice a payout settles: exact AmountDue in USD. One match is
  * taken; two or more are told apart by the invoice date equal to the payout
  * period's last day (the setup-session invoice is dated the month end).
- * Anything else returns null and the payout becomes a prepayment.
+ * None returns null and the run waits for one; several that the date can't
+ * tell apart are `ambiguous`, which no amount of waiting resolves.
  */
-export function pickInvoice(invoices: any[], payout: Payout): { invoice: any | null; reason: string } {
+export function pickInvoice(
+  invoices: any[],
+  payout: Payout,
+): { invoice: any | null; reason: string; ambiguous?: boolean } {
   const candidates = invoices.filter(
     (inv) =>
       String(inv?.Type) === "ACCREC" &&
@@ -266,6 +275,7 @@ export function pickInvoice(invoices: any[], payout: Payout): { invoice: any | n
   if (dated.length === 1) return { invoice: dated[0], reason: `invoice dated ${end}, the payout period's end` };
   return {
     invoice: null,
+    ambiguous: true,
     reason: `${candidates.length} open invoices for that amount (${candidates.map((i) => i?.InvoiceNumber).join(", ")}); none singled out by date`,
   };
 }
@@ -309,6 +319,61 @@ export function xeroInputs(
   };
 }
 
+/**
+ * Look for the approved invoice this payout settles, rechecking once a day
+ * until it appears. Each check is 1 task; the waits are free. Step ids carry
+ * the check number, so they are built here rather than in the workflow body
+ * (the publish-time analyzer wants literal ids there and does not follow
+ * `ctx` into a helper).
+ */
+async function waitForInvoice(
+  ctx: any,
+  contactId: string,
+  payout: Payout,
+): Promise<{ invoice: any; reason: string; checks: number }> {
+  let last = "";
+  for (let i = 0; i < MAX_INVOICE_CHECKS; i++) {
+    const open = await ctx.step(`find-open-invoices-${i}`, async () => {
+      const res = await sdk.runAction({
+        appKey: "XeroCLIAPI",
+        actionType: "write",
+        actionKey: "_zap_raw_request",
+        connection: XERO_CONNECTION,
+        inputs: xeroInputs("GET", "Invoices", {
+          query: { ContactIDs: contactId, Statuses: "AUTHORISED", where: 'Type=="ACCREC"' },
+        }),
+      });
+      const body = xeroBody(res);
+      return ((body?.Invoices ?? []) as any[]).map((inv) => ({
+        InvoiceID: inv?.InvoiceID,
+        InvoiceNumber: inv?.InvoiceNumber,
+        Type: inv?.Type,
+        Status: inv?.Status,
+        CurrencyCode: inv?.CurrencyCode,
+        AmountDue: inv?.AmountDue,
+        DateString: inv?.DateString ?? inv?.Date,
+      }));
+    });
+    const pick = pickInvoice(open, payout);
+    if (pick.invoice) return { invoice: pick.invoice, reason: pick.reason, checks: i + 1 };
+    if (pick.ambiguous) {
+      throw new Error(
+        `Lumanu payout ${payout.lumanuInvoice} ($${payout.amount}): ${pick.reason}. ` +
+          `Record the payment on the right invoice by hand in Xero (from Lumanu USD).`,
+      );
+    }
+    last = pick.reason;
+    if (i < MAX_INVOICE_CHECKS - 1) {
+      console.log(`check ${i + 1}: ${pick.reason}; checking again in a day`);
+      await ctx.wait(`wait-for-invoice-${i}`, INVOICE_RECHECK_SECONDS);
+    }
+  }
+  throw new Error(
+    `Lumanu payout ${payout.lumanuInvoice} ($${payout.amount} from ${payout.payer}, ${payout.date}): ` +
+      `${last} after ${MAX_INVOICE_CHECKS} daily checks. Approve the invoice in Xero, then re-run this payout.`,
+  );
+}
+
 // --- Workflow ----------------------------------------------------------------
 const workflow = defineDurable("lumanu-payout-email-to-xero", async (ctx, rawInput: unknown) => {
   const payload = normalizeInput(rawInput);
@@ -349,104 +414,39 @@ const workflow = defineDurable("lumanu-payout-email-to-xero", async (ctx, rawInp
     return { skipped: "already-recorded", lumanuInvoice: payout.lumanuInvoice, xeroRecord: prior?.data?.["Xero Record"] ?? null };
   }
 
-  // 3. An approved invoice to this contact for exactly this amount? (1 task)
-  const open = await ctx.step("find-open-invoices", async () => {
+  // 3. The approved invoice to this contact for exactly this amount: 1 task
+  //    per check, rechecked daily until it is approved.
+  const found = await waitForInvoice(ctx, payer.contactId, payout);
+  const invoice = found.invoice;
+  const reference = `Lumanu ${payout.lumanuInvoice}`;
+
+  // 4. Pay it from Lumanu USD (1 task).
+  const paid = await ctx.step("pay-invoice", async () => {
     const res = await sdk.runAction({
       appKey: "XeroCLIAPI",
       actionType: "write",
       actionKey: "_zap_raw_request",
       connection: XERO_CONNECTION,
-      inputs: xeroInputs("GET", "Invoices", {
-        query: { ContactIDs: payer.contactId, Statuses: "AUTHORISED", where: 'Type=="ACCREC"' },
+      inputs: xeroInputs("PUT", "Payments", {
+        idempotencyKey: `lumanu-${payout.lumanuInvoice}-payment`,
+        body: {
+          Invoice: { InvoiceID: invoice.InvoiceID },
+          Account: { AccountID: LUMANU_BANK_ACCOUNT_ID },
+          Date: payout.date,
+          Amount: payout.amount,
+          Reference: reference,
+          // Left for Dennis to reconcile in Xero (also the API default).
+          IsReconciled: false,
+        },
       }),
     });
     const body = xeroBody(res);
-    return ((body?.Invoices ?? []) as any[]).map((i) => ({
-      InvoiceID: i?.InvoiceID,
-      InvoiceNumber: i?.InvoiceNumber,
-      Type: i?.Type,
-      Status: i?.Status,
-      CurrencyCode: i?.CurrencyCode,
-      AmountDue: i?.AmountDue,
-      DateString: i?.DateString ?? i?.Date,
-    }));
+    const p = body?.Payments?.[0];
+    if (!p?.PaymentID) throw new Error(`Xero returned no PaymentID: ${JSON.stringify(body).slice(0, 500)}`);
+    return { paymentId: p.PaymentID as string };
   });
-  const pick = pickInvoice(open, payout);
-  const reference = `Lumanu ${payout.lumanuInvoice}`;
-
-  let outcome: "invoice-paid" | "prepayment";
-  let xeroRecord: string;
-  if (pick.invoice) {
-    // 4a. Pay it from Lumanu USD (1 task).
-    const paid = await ctx.step("pay-invoice", async () => {
-      const res = await sdk.runAction({
-        appKey: "XeroCLIAPI",
-        actionType: "write",
-        actionKey: "_zap_raw_request",
-        connection: XERO_CONNECTION,
-        inputs: xeroInputs("PUT", "Payments", {
-          idempotencyKey: `lumanu-${payout.lumanuInvoice}-payment`,
-          body: {
-            Invoice: { InvoiceID: pick.invoice.InvoiceID },
-            Account: { AccountID: LUMANU_BANK_ACCOUNT_ID },
-            Date: payout.date,
-            Amount: payout.amount,
-            Reference: reference,
-            // Left for Dennis to reconcile in Xero (also the API default).
-            IsReconciled: false,
-          },
-        }),
-      });
-      const body = xeroBody(res);
-      const p = body?.Payments?.[0];
-      if (!p?.PaymentID) throw new Error(`Xero returned no PaymentID: ${JSON.stringify(body).slice(0, 500)}`);
-      return { paymentId: p.PaymentID as string };
-    });
-    outcome = "invoice-paid";
-    xeroRecord = `${pick.invoice.InvoiceNumber} payment ${paid.paymentId}`;
-  } else {
-    // 4b. No invoice to pay yet: hold it as a prepayment from the contact,
-    //     coded to Unearned Revenue, for Dennis to allocate once the invoice
-    //     is approved (1 task).
-    console.log(`no invoice to pay: ${pick.reason}; recording a prepayment`);
-    const pre = await ctx.step("record-prepayment", async () => {
-      const res = await sdk.runAction({
-        appKey: "XeroCLIAPI",
-        actionType: "write",
-        actionKey: "_zap_raw_request",
-        connection: XERO_CONNECTION,
-        inputs: xeroInputs("PUT", "BankTransactions", {
-          idempotencyKey: `lumanu-${payout.lumanuInvoice}-prepayment`,
-          body: {
-            Type: "RECEIVE-PREPAYMENT",
-            Contact: { ContactID: payer.contactId },
-            BankAccount: { AccountID: LUMANU_BANK_ACCOUNT_ID },
-            Date: payout.date,
-            Reference: reference,
-            CurrencyCode: "USD",
-            // Left for Dennis to reconcile in Xero (also the API default).
-            IsReconciled: false,
-            LineAmountTypes: "NoTax",
-            LineItems: [
-              {
-                Description: payout.description || `Lumanu payout from ${payout.payer}`,
-                Quantity: 1,
-                UnitAmount: payout.amount,
-                AccountCode: PREPAYMENT_ACCOUNT_CODE,
-                TaxType: "NONE",
-              },
-            ],
-          },
-        }),
-      });
-      const body = xeroBody(res);
-      const t = body?.BankTransactions?.[0];
-      if (!t?.BankTransactionID) throw new Error(`Xero returned no BankTransactionID: ${JSON.stringify(body).slice(0, 500)}`);
-      return { bankTransactionId: t.BankTransactionID as string };
-    });
-    outcome = "prepayment";
-    xeroRecord = `prepayment ${pre.bankTransactionId}`;
-  }
+  const outcome = "invoice-paid";
+  const xeroRecord = `${invoice.InvoiceNumber} payment ${paid.paymentId}`;
 
   // 5. Record it (free). Written only after Xero accepted the write, so a run
   //    that failed halfway does not block its own re-run. A Table error is
@@ -486,7 +486,8 @@ const workflow = defineDurable("lumanu-payout-email-to-xero", async (ctx, rawInp
     amountUsd: payout.amount,
     date: payout.date,
     xeroRecord,
-    match: pick.reason,
+    match: found.reason,
+    invoiceChecks: found.checks,
   };
 });
 
