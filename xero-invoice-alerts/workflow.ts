@@ -353,6 +353,18 @@ function readLineItems(inv: any): LineItem[] {
 }
 
 /** Any line item coded to the Subcontractor Fees account. */
+/**
+ * Notion setup-session payout bills (`SS-2026-10-NASIR`), raised as drafts by
+ * drive-screenshot-to-xero-sales-invoice. Their consultant already gets a
+ * payout-breakdown email from that Zap, so approving the bill sends no second
+ * one (Dennis, 2026-12-11).
+ */
+const SETUP_SESSION_BILL = /^SS-\d{4}-\d{2}-/i;
+
+export function isSetupSessionBill(invoiceNumber: string | null | undefined): boolean {
+  return SETUP_SESSION_BILL.test((invoiceNumber ?? "").trim());
+}
+
 function hasSubcontractorLineItem(lineItems: LineItem[]): boolean {
   return lineItems.some((li) => li.accountCode === SUBCONTRACTOR_ACCOUNT_CODE);
 }
@@ -832,16 +844,24 @@ const workflow = defineDurable<Record<string, unknown>, unknown>(
       let sendOutcome: string | null = null;
       let skipReason: string | null = null;
 
-      if (shouldAlert) {
+      // Setup-session payout bills already have their own email; skip them
+      // before the detail read, so the skip costs no Xero call.
+      if (shouldAlert && channel === "email-subcontractor" && isSetupSessionBill(inv.invoiceNumber)) {
+        skipReason = "setup-session bill (its consultant already gets a payout email)";
+      }
+
+      if (shouldAlert && !skipReason) {
         const detail = await indexedStep(ctx, `fetch-detail-${tag}`, async () => fetchInvoiceDetail(invoiceId));
         if (detail) full = readInvoice(detail);
       }
 
-      if (shouldAlert && channel === "email-subcontractor") {
+      if (shouldAlert && !skipReason && channel === "email-subcontractor") {
         // The classic Zap's "Subcontractor Fees" filter — only bills coding at
         // least one line item to account 490 get a confirmation. Every other
         // approved bill (rent, software, …) is out of scope.
-        if (!hasSubcontractorLineItem(full.lineItems)) {
+        if (isSetupSessionBill(full.invoiceNumber)) {
+          skipReason = "setup-session bill (its consultant already gets a payout email)";
+        } else if (!hasSubcontractorLineItem(full.lineItems)) {
           skipReason = `no line item coded to the Subcontractor Fees account (${SUBCONTRACTOR_ACCOUNT_CODE})`;
         } else if (!isEmail(full.contactEmail)) {
           skipReason = "vendor has no email address in Xero";
@@ -859,29 +879,31 @@ const workflow = defineDurable<Record<string, unknown>, unknown>(
                 : buildSalesInvoiceSlackText(full).split("\n")[0];
           console.log(`dry run: would send ${channel} for ${full.invoiceNumber ?? invoiceId} (${preview})`);
         } else if (channel === "email-subcontractor") {
-          // `from` is deliberately not set: the Gmail connection already sends
-          // as dennis@work.flowers, and the field is a dynamic enum that
-          // rejects an unvalidated literal.
-          const sent = await indexedStep(ctx, `send-email-${tag}`, async () =>
+          // Create a Gmail DRAFT, never send (Dennis, 2026-12-11): the vendor
+          // email goes out only after Dennis has read it and pressed Send.
+          // Recipient, subject and body are unchanged from the send version.
+          // `from` is deliberately not set: the Gmail connection is
+          // dennis@work.flowers, and the field is a dynamic enum that rejects
+          // an unvalidated literal.
+          const drafted = await indexedStep(ctx, `draft-email-${tag}`, async () =>
             sdk.runAction({
               appKey: GMAIL_APP_KEY,
               actionType: "write",
-              actionKey: "message",
+              actionKey: "draft_v2",
               connection: GMAIL_CONNECTION,
               inputs: {
                 to: [full.contactEmail],
                 subject: buildSubcontractorSubject(full),
                 body: buildSubcontractorBody(full),
                 body_type: "plain",
-                send_to_groups: false,
                 signature_delimiter: true,
               },
             }),
           );
-          sendOutcome = "email-sent";
+          sendOutcome = "email-drafted";
           console.log(
-            `confirmed approval of ${full.invoiceNumber ?? invoiceId} to ${full.contactEmail} ` +
-              `(message ${firstString((sent as any)?.data?.[0]?.id) ?? "?"})`,
+            `drafted approval email for ${full.invoiceNumber ?? invoiceId} to ${full.contactEmail} ` +
+              `(draft ${firstString((drafted as any)?.data?.[0]?.id) ?? "?"})`,
           );
         } else {
           const text =
