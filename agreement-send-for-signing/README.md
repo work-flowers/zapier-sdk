@@ -22,17 +22,17 @@ another shell, a Consultant signer, or a required Parent / Counterparty.
 - **Row properties:** taken from the button payload, which carries the whole page. The Zap
   reads the page itself (1 task) only when the payload is not complete, see below.
 - **eSignatures app:** the public `EsignaturesioCLIAPI` app for every call. Its `create_contract`
-  takes the body as `placeholder_fields_markdown_map.contract-body` plus two signers.
-- **Signer 2** is always Dennis (`dennis@work.flowers`, Company Flow Pte. Ltd.), after the
-  counterparty, **with auto-sign on** (`zapier_signer_auto_sign_2: "yes"`, the API's per-signer
-  `auto_sign`). That is the UI's "Add myself as signer" + *Auto sign*: Dennis gets no signature
-  request, and eSignatures adds his saved signature once signer 1 has signed. It only applies to
-  drafts created after this change: `update_signer` has no auto-sign input, so a resend leaves an
-  older draft's Dennis signer as it was.
-- **Except when signer 1 is Dennis himself** (the Signatory's or Override email is
-  `dennis@work.flowers`, e.g. a sole-director written resolution): the draft then has Dennis as
-  its **only** signer, without auto-sign, so he signs it himself. Added 2026-12-10, after AGR-30
-  (a `Resolution`) was refused as an unknown type.
+  takes the body as `placeholder_fields_markdown_map.contract-body` plus signer 1.
+- **The draft has one signer, the counterparty (signer 1). The Zap does not add Dennis.** Before
+  sending, Dennis ticks *Add myself as signer* with *Auto sign* in eSignatures, so his saved
+  signature is applied once signer 1 has signed and he gets no request. Changed 2026-12-11: from
+  2026-12-04 the Zap created Dennis as signer 2 with `zapier_signer_auto_sign_2: "yes"` (the API's
+  per-signer `auto_sign`), but on a real SOW sent from such a draft Dennis still got a "view and
+  sign" email, so the API flag did not do what the UI checkbox does. A resend of an older draft
+  leaves the Dennis signer it already has.
+- **When signer 1 is Dennis himself** (the Signatory's or Override email is
+  `dennis@work.flowers`, e.g. a sole-director written resolution), he is that one signer and signs
+  it himself, as before.
 
 ## Config by Document type
 
@@ -90,7 +90,7 @@ flowchart TD
     O -- no --> P[Strip inline-code formatting]
     P --> Q{Existing draft?}
     Q -- yes --> R[update_contract_placeholder_fields<br/>+ update_signer if signer 1 changed]
-    Q -- no --> S[create_contract, maxAttempts 1<br/>shell by Document type<br/>signer 1 + Dennis, or signer 1 alone<br/>when that is Dennis; save_as_draft]
+    Q -- no --> S[create_contract, maxAttempts 1<br/>shell by Document type<br/>signer 1 only; save_as_draft]
     R --> T[PATCH row: eSignatures contract = draft link,<br/>Status = Ready to send]
     S --> T
     T --> U[Mapping Table: find by Page ID, update or create<br/>Page ID + Contract ID + Agreement Type = Agreement]
@@ -140,9 +140,10 @@ never throws either.
   pressing the button again is the retry. The PATCH and the Table write keep default retries
   because replaying them lands in the same state.
 - **On an update, signer 1 is matched by `signing_order` "1"**, not by email, so a test row
-  addressed to Dennis's own email still updates the right signer. Neither eSignatures app can add
-  a signer or rename a contract, so a draft missing Dennis (`wfSignerMissing`) or with a changed
-  title (`titleStale`) is reported in the run output, not fixed.
+  addressed to Dennis's own email still updates the right signer. Any other signer on the draft
+  (Dennis, added in the UI or by an older version of this Zap) is left alone. Neither eSignatures
+  app can rename a contract, so a draft with a changed title (`titleStale`) is reported in the run
+  output, not fixed.
 - **Two quick clicks can create two drafts.** Both runs read an empty link before either writes
   one. Durables have no lock (see the shared rules); the cost is one stray draft to delete.
 - **Properties come from the button payload (since 2026-12-10).** The *Send webhook* action posts
