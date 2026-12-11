@@ -92,7 +92,10 @@ const SESSION_TYPES = Object.keys(ITEM_CODE_BY_SESSION_TYPE);
  */
 const SESSION_TYPE_BY_CSV_COLUMN: Record<string, string> = {
   "Calls Completed": "Calls Completed",
+  // Notion renamed this column between the Oct and Nov 2026 exports (ZAP-96);
+  // both spellings are accepted, the first one present is used.
   "No Shows": "No-Shows",
+  "No-Shows (by client)": "No-Shows",
   "Late Cancellations": "Late Cancellations",
   "Workspace Conversions": "Workspace Conversions",
   "Seats Added": "Seats Added",
@@ -103,8 +106,13 @@ const SESSION_TYPE_BY_CSV_COLUMN: Record<string, string> = {
  * for. A non-zero value throws rather than being dropped: an invoice missing
  * a line is under-billed revenue with no error anywhere. Add an item code
  * (and a SESSION_TYPE_BY_CSV_COLUMN entry) before letting these through.
+ * "Custom Adjustment Amount" must be present; "AE Assist Calls Completed" is
+ * optional, because the Nov 2026 export dropped it (ZAP-96). When it is
+ * absent there is nothing to throw about, and the Total Payout cross-check
+ * still catches any activity the export carries elsewhere.
  */
 const UNMAPPED_CSV_COLUMNS = ["AE Assist Calls Completed", "Custom Adjustment Amount"];
+const OPTIONAL_UNMAPPED_CSV_COLUMNS = ["AE Assist Calls Completed"];
 
 const CSV_NAME_COLUMN = "Name";
 const CSV_TIMEFRAME_COLUMN = "TIMEFRAME";
@@ -433,13 +441,19 @@ export function parseSetupSessionCsv(
   const [header, ...rows] = parseCsv(text);
   if (!header) throw new Error("CSV is empty");
   const col = new Map(header.map((h, i) => [h.trim(), i]));
-  const required = [
-    CSV_NAME_COLUMN,
-    CSV_TIMEFRAME_COLUMN,
-    ...Object.keys(SESSION_TYPE_BY_CSV_COLUMN),
-    ...UNMAPPED_CSV_COLUMNS,
+  // One column per session type: the first header (in SESSION_TYPE_BY_CSV_COLUMN
+  // order) that the export carries. A type with none of its headers is missing.
+  const sessionColumns = new Map<string, string>();
+  const headersBySessionType = new Map<string, string[]>();
+  for (const [h, sessionType] of Object.entries(SESSION_TYPE_BY_CSV_COLUMN)) {
+    headersBySessionType.set(sessionType, [...(headersBySessionType.get(sessionType) ?? []), h]);
+    if (col.has(h) && !sessionColumns.has(sessionType)) sessionColumns.set(sessionType, h);
+  }
+  const missing = [
+    ...[CSV_NAME_COLUMN, CSV_TIMEFRAME_COLUMN].filter((h) => !col.has(h)),
+    ...[...headersBySessionType].filter(([t]) => !sessionColumns.has(t)).map(([, hs]) => hs.join(" / ")),
+    ...UNMAPPED_CSV_COLUMNS.filter((h) => !col.has(h) && !OPTIONAL_UNMAPPED_CSV_COLUMNS.includes(h)),
   ];
-  const missing = required.filter((h) => !col.has(h));
   if (missing.length > 0) {
     throw new Error(`CSV is missing expected column(s): ${missing.join(", ")} — has the Notion export changed?`);
   }
@@ -458,7 +472,7 @@ export function parseSetupSessionCsv(
     if (!period) throw new Error(`CSV row "${consultantName}": unreadable TIMEFRAME "${cell(r, CSV_TIMEFRAME_COLUMN)}"`);
     periodsSeen.push(period);
 
-    for (const h of UNMAPPED_CSV_COLUMNS) {
+    for (const h of UNMAPPED_CSV_COLUMNS.filter((h) => col.has(h))) {
       const n = toNumber(cell(r, h));
       if (n) {
         throw new Error(
@@ -467,7 +481,7 @@ export function parseSetupSessionCsv(
       }
     }
 
-    for (const [h, sessionType] of Object.entries(SESSION_TYPE_BY_CSV_COLUMN)) {
+    for (const [sessionType, h] of sessionColumns) {
       const raw = cell(r, h);
       const quantity = toNumber(raw);
       if (raw !== "" && quantity === null) throw new Error(`CSV row "${consultantName}": ${h} is not a number ("${raw}")`);
