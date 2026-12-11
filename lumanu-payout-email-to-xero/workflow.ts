@@ -6,9 +6,8 @@ const sdk = createZapierSdk();
 
 // --- Bindings --------------------------------------------------------------
 // The Gmail credential lives on the TRIGGER (zap.json trigger.authentication_id);
-// this code never calls Gmail. Xero is the `xero_wf` alias: the work.flowers
+// this code never calls Gmail. Xero (XeroCLIAPI) is the `xero_wf` alias: the work.flowers
 // Xero connection, never a Knoxx one.
-const XERO_APP_KEY = "XeroCLIAPI";
 const XERO_CONNECTION = "xero_wf";
 const XERO_TENANT = "62699a8c-3351-40e8-9265-bdca5e037b03";
 const XERO_API = "https://api.xero.com/api.xro/2.0";
@@ -284,27 +283,30 @@ function xeroBody(res: any): any {
   return body ?? null;
 }
 
-async function xeroRequest(method: string, path: string, opts: { query?: Record<string, string>; body?: unknown; idempotencyKey?: string }) {
+/**
+ * Inputs for one `_zap_raw_request` call. The `sdk.runAction` itself is
+ * written out inside each `ctx.step`: the publish-time analyzer refuses
+ * (`malformed-run-action`) a step whose app, action type and action key are
+ * not visible on a runAction call in that step, and does not follow helpers.
+ */
+export function xeroInputs(
+  method: string,
+  path: string,
+  opts: { query?: Record<string, string>; body?: unknown; idempotencyKey?: string },
+): Record<string, unknown> {
   const headers: Record<string, string> = { "Xero-Tenant-Id": XERO_TENANT, Accept: "application/json" };
   if (opts.body !== undefined) headers["Content-Type"] = "application/json";
   // Xero honours Idempotency-Key on writes: a retried step that already
   // landed gets the first response back instead of a second record.
   if (opts.idempotencyKey) headers["Idempotency-Key"] = opts.idempotencyKey;
-  const res = await sdk.runAction({
-    appKey: XERO_APP_KEY,
-    actionType: "write",
-    actionKey: "_zap_raw_request",
-    connection: XERO_CONNECTION,
-    inputs: {
-      method,
-      url: `${XERO_API}/${path}`,
-      fail_on_errors: true,
-      headers,
-      ...(opts.query ? { querystring: opts.query } : {}),
-      ...(opts.body !== undefined ? { body: JSON.stringify(opts.body) } : {}),
-    },
-  });
-  return xeroBody(res);
+  return {
+    method,
+    url: `${XERO_API}/${path}`,
+    fail_on_errors: true,
+    headers,
+    ...(opts.query ? { querystring: opts.query } : {}),
+    ...(opts.body !== undefined ? { body: JSON.stringify(opts.body) } : {}),
+  };
 }
 
 // --- Workflow ----------------------------------------------------------------
@@ -349,9 +351,16 @@ const workflow = defineDurable("lumanu-payout-email-to-xero", async (ctx, rawInp
 
   // 3. An approved invoice to this contact for exactly this amount? (1 task)
   const open = await ctx.step("find-open-invoices", async () => {
-    const body = await xeroRequest("GET", "Invoices", {
-      query: { ContactIDs: payer.contactId, Statuses: "AUTHORISED", where: 'Type=="ACCREC"' },
+    const res = await sdk.runAction({
+      appKey: "XeroCLIAPI",
+      actionType: "write",
+      actionKey: "_zap_raw_request",
+      connection: XERO_CONNECTION,
+      inputs: xeroInputs("GET", "Invoices", {
+        query: { ContactIDs: payer.contactId, Statuses: "AUTHORISED", where: 'Type=="ACCREC"' },
+      }),
     });
+    const body = xeroBody(res);
     return ((body?.Invoices ?? []) as any[]).map((i) => ({
       InvoiceID: i?.InvoiceID,
       InvoiceNumber: i?.InvoiceNumber,
@@ -370,18 +379,25 @@ const workflow = defineDurable("lumanu-payout-email-to-xero", async (ctx, rawInp
   if (pick.invoice) {
     // 4a. Pay it from Lumanu USD (1 task).
     const paid = await ctx.step("pay-invoice", async () => {
-      const body = await xeroRequest("PUT", "Payments", {
-        idempotencyKey: `lumanu-${payout.lumanuInvoice}-payment`,
-        body: {
-          Invoice: { InvoiceID: pick.invoice.InvoiceID },
-          Account: { AccountID: LUMANU_BANK_ACCOUNT_ID },
-          Date: payout.date,
-          Amount: payout.amount,
-          Reference: reference,
-          // Left for Dennis to reconcile in Xero (also the API default).
-          IsReconciled: false,
-        },
+      const res = await sdk.runAction({
+        appKey: "XeroCLIAPI",
+        actionType: "write",
+        actionKey: "_zap_raw_request",
+        connection: XERO_CONNECTION,
+        inputs: xeroInputs("PUT", "Payments", {
+          idempotencyKey: `lumanu-${payout.lumanuInvoice}-payment`,
+          body: {
+            Invoice: { InvoiceID: pick.invoice.InvoiceID },
+            Account: { AccountID: LUMANU_BANK_ACCOUNT_ID },
+            Date: payout.date,
+            Amount: payout.amount,
+            Reference: reference,
+            // Left for Dennis to reconcile in Xero (also the API default).
+            IsReconciled: false,
+          },
+        }),
       });
+      const body = xeroBody(res);
       const p = body?.Payments?.[0];
       if (!p?.PaymentID) throw new Error(`Xero returned no PaymentID: ${JSON.stringify(body).slice(0, 500)}`);
       return { paymentId: p.PaymentID as string };
@@ -394,29 +410,36 @@ const workflow = defineDurable("lumanu-payout-email-to-xero", async (ctx, rawInp
     //     is approved (1 task).
     console.log(`no invoice to pay: ${pick.reason}; recording a prepayment`);
     const pre = await ctx.step("record-prepayment", async () => {
-      const body = await xeroRequest("PUT", "BankTransactions", {
-        idempotencyKey: `lumanu-${payout.lumanuInvoice}-prepayment`,
-        body: {
-          Type: "RECEIVE-PREPAYMENT",
-          Contact: { ContactID: payer.contactId },
-          BankAccount: { AccountID: LUMANU_BANK_ACCOUNT_ID },
-          Date: payout.date,
-          Reference: reference,
-          CurrencyCode: "USD",
-          // Left for Dennis to reconcile in Xero (also the API default).
-          IsReconciled: false,
-          LineAmountTypes: "NoTax",
-          LineItems: [
-            {
-              Description: payout.description || `Lumanu payout from ${payout.payer}`,
-              Quantity: 1,
-              UnitAmount: payout.amount,
-              AccountCode: PREPAYMENT_ACCOUNT_CODE,
-              TaxType: "NONE",
-            },
-          ],
-        },
+      const res = await sdk.runAction({
+        appKey: "XeroCLIAPI",
+        actionType: "write",
+        actionKey: "_zap_raw_request",
+        connection: XERO_CONNECTION,
+        inputs: xeroInputs("PUT", "BankTransactions", {
+          idempotencyKey: `lumanu-${payout.lumanuInvoice}-prepayment`,
+          body: {
+            Type: "RECEIVE-PREPAYMENT",
+            Contact: { ContactID: payer.contactId },
+            BankAccount: { AccountID: LUMANU_BANK_ACCOUNT_ID },
+            Date: payout.date,
+            Reference: reference,
+            CurrencyCode: "USD",
+            // Left for Dennis to reconcile in Xero (also the API default).
+            IsReconciled: false,
+            LineAmountTypes: "NoTax",
+            LineItems: [
+              {
+                Description: payout.description || `Lumanu payout from ${payout.payer}`,
+                Quantity: 1,
+                UnitAmount: payout.amount,
+                AccountCode: PREPAYMENT_ACCOUNT_CODE,
+                TaxType: "NONE",
+              },
+            ],
+          },
+        }),
       });
+      const body = xeroBody(res);
       const t = body?.BankTransactions?.[0];
       if (!t?.BankTransactionID) throw new Error(`Xero returned no BankTransactionID: ${JSON.stringify(body).slice(0, 500)}`);
       return { bankTransactionId: t.BankTransactionID as string };
