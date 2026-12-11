@@ -74,11 +74,17 @@ The CSV is Notion's export of the monthly payouts view (file name like
 | CSV column | Session Type | Item code |
 | --- | --- | --- |
 | `Calls Completed` | Calls Completed | `NOTION-CALL` |
-| `No Shows` | No-Shows | `NOTION-NOSHOW` |
+| `No Shows` (Oct 2026 export) or `No-Shows (by client)` (Nov 2026 onward) | No-Shows | `NOTION-NOSHOW` |
 | `Late Cancellations` | Late Cancellations | `NOTION-CANCEL` |
 | `Workspace Conversions` | Workspace Conversions | `NOTION-UPGRADE` |
 | `Seats Added` | Seats Added | `NOTION-SEATS` |
 
+- **Column names drift between exports.** Notion's payouts view is edited by hand, and the Nov 2026
+  export renamed `No Shows` to `No-Shows (by client)`, dropped `AE Assist Calls Completed`, and
+  swapped the PartnerStack columns for Lumanu ones (ZAP-96). Either No-Shows header is accepted
+  (the first one present is used, never both); add further aliases to `SESSION_TYPE_BY_CSV_COLUMN`.
+  `AE Assist Calls Completed` is optional: if it is absent there is nothing to bill, and if it is
+  present and non-zero the run still throws.
 - **Consultant name** is the `Name` column with its trailing reporting-month suffix removed:
   `Ernest Choo (WF) (Sep 2026)` → `Ernest Choo (WF)`, matching how names have always appeared on
   these invoices.
@@ -87,8 +93,8 @@ The CSV is Notion's export of the monthly payouts view (file name like
 - **Each non-zero column becomes one line.** Empty or zero columns are skipped, as on the screenshot
   path.
 - **Parsing is deterministic, so a surprise throws instead of being guessed at.** The run fails
-  if an expected column is missing (the export changed shape), if rows report different periods,
-  or if **`AE Assist Calls Completed` or `Custom Adjustment Amount` is non-zero**. Neither has a
+  if an expected column is missing under every known name (the export changed shape), if rows report different periods,
+  or if **`AE Assist Calls Completed` (when present) or `Custom Adjustment Amount` is non-zero**. Neither has a
   Xero item code yet, and dropping them would under-bill silently. When one fires, invoice that
   month by hand, or add the item code to `SESSION_TYPE_BY_CSV_COLUMN` in `workflow.ts`.
 - **`Total Payout` is a cross-check, not an input.** Its sum is logged and returned as
