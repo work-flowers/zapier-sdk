@@ -62,10 +62,9 @@ Zapier Table `01M9KK2SXHW7TT2WR8QGG6QVQD`, one row per **Xero contact + currency
 - To add a vendor: create the Wise recipient by hand (or ask Claude to create it through the Zapier
   MCP), then add the row.
 
-Pre-filled on 2026-12-11 from the last six months of bills: Ernest Choo (USD), Brilliant Color,
-Private Venue Management and Dennis's expense claims (SGD and USD) have a recipient. Eugene
-Thuraisingam, Seth Lee and Vanta have two candidate recipients each and are left blank with the
-candidates in Notes. Nasri (and Beaver Guild from December) and Lantern Labs have no Wise recipient yet.
+Pre-filled on 2026-12-11 from the last six months of bills: contacts with exactly one matching
+recipient got it; contacts with two candidates were left blank with the candidates in Notes, for
+Dennis to pick.
 
 ## Guards
 
