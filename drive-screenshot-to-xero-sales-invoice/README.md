@@ -206,7 +206,7 @@ Type`, so this is a defensive backstop, not the expected path.
 | Contact | `Notion Labs, Inc.` | Fixed literal, not read off the screenshot — no vendor-spelling drift for Xero's by-name match to trip over |
 | Status | `draft` | Never auto-approved or sent |
 | Currency | `USD` | |
-| Branding theme | `742441f1-81a7-498b-9f8b-bc685bb0183c` ("USD Payments") | Verified live against the org |
+| Branding theme | `f3c4760b-0b65-4b72-aac7-833d95d1b343` ("USD Wise (New)") | Verified live against the org 2026-12-11. The earlier "USD Payments" theme was removed from Xero, which failed the Nov 2026 run at the invoice step |
 | Account code | `460` ("Affiliate / Referral Income") | Verified live against the chart of accounts |
 | Tax type | `NONE` ("No Tax") | Verified live |
 | Reference | `PO #8900` | Fixed, per Dennis — the classic Zap held this in a Zap Component variable whose value the exported Zap JSON didn't carry, so it couldn't be recovered from the migration source and was supplied directly |

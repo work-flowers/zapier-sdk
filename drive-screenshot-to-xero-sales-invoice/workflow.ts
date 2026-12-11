@@ -22,8 +22,9 @@ const AI_APP_KEY = "AICLIAPI";
 /** Xero organisation ("tenant") — work.flowers. Same org drive-invoice-to-xero writes bills into. */
 const XERO_ORGANIZATION = "62699a8c-3351-40e8-9265-bdca5e037b03";
 
-/** "USD Payments" branding theme, verified live against this organization. */
-const XERO_BRANDING_THEME = "742441f1-81a7-498b-9f8b-bc685bb0183c";
+/** "USD Wise (New)" branding theme, verified live against this organization 2026-12-11
+ *  ("USD Payments", 742441f1-…, was removed from Xero and failed the Nov 2026 run). */
+const XERO_BRANDING_THEME = "f3c4760b-0b65-4b72-aac7-833d95d1b343";
 
 const XERO_CURRENCY = "USD";
 
