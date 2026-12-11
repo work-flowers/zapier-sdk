@@ -1,4 +1,8 @@
-# Wise payment preparation — design notes
+# Wise payment preparation — design notes (Aug 2026, shelved)
+
+> **Historical.** This is the July–August 2026 design that was shelved on 2026-08-12. The Zap rebuilt on
+> 2026-12-11 keeps only the verified Wise facts below; it creates no recipients, reads no
+> `Vendor Payment Details`, and maps contacts to recipients through a hand-kept Table. See [`README.md`](README.md).
 
 Companion to [`README.md`](README.md), in the spirit of
 [`drive-invoice-to-xero/vendor-contact-design.md`](../drive-invoice-to-xero/vendor-contact-design.md):

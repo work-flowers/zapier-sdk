@@ -1,0 +1,52 @@
+{
+  "name": "xero-bill-approved-to-wise-transfer",
+  "workflow_id": null,
+  "current_version_id": null,
+  "trigger_url": null,
+  "enabled": false,
+  "is_private": false,
+  "deploy": {
+    "state": "pending-create",
+    "workflow_name": "xero-bill-approved-to-wise-transfer",
+    "description": "Xero bill approved (AUTHORISED) -> an UNFUNDED Wise transfer to the vendor's existing Wise recipient, in the bill's currency, for the amount due, reference = bill number. Recipient picked from the Wise Recipient Map Zapier Table (contact + currency) and checked live against the bill's currency. Dennis funds it in Wise. Source of truth: github.com/work-flowers/zapier-sdk/tree/main/xero-bill-approved-to-wise-transfer",
+    "enable_on_publish": false
+  },
+  "trigger": {
+    "selected_api": "XeroCLIAPI@2.22.1",
+    "action": "bill",
+    "authentication_id": "02336808-1736-878b-a0a8-87e02bb0aec3",
+    "params": {
+      "organization": "62699a8c-3351-40e8-9265-bdca5e037b03",
+      "status": "authorised",
+      "_zap_polling_interval_minutes": 15
+    },
+    "params_note": "Same trigger as xero-invoice-alerts' poll-bill-authorised. `_zap_polling_interval_minutes: 15` (undocumented, verified 2026-11-04) keeps it to ~96 Xero calls a day; polls cost no tasks. Fires on the DRAFT -> AUTHORISED transition (measured 2026-07-30, payment-details-design.md).",
+    "authentication_note": "Xero work.flowers (tenant 62699a8c-3351-40e8-9265-bdca5e037b03), the same connection as xero-invoice-alerts. Never a Knoxx connection."
+  },
+  "connections": {
+    "wise_wf": "023b4433-c4cc-8857-9613-4637679d35b0"
+  },
+  "connections_note": "wise_wf is the API by Zapier connection 'Wise - workFlowers' (App235435CLIAPI), holding the Wise personal token for business profile 80913588; called with sdk.fetch. Verified 2026-12-11: GET /v2/accounts/{id} and POST /v3/profiles/80913588/quotes both answer 200. POST /v1/transfers is first exercised by the live test.",
+  "connectionless_apps": {
+    "ZapierTables": "sdk.listTableRecords / createTableRecords, no connection, no task cost"
+  },
+  "zapier_durable_version": "0.18.3",
+  "dependencies": {
+    "@zapier/zapier-sdk": "0.130.3"
+  },
+  "version_pinning_note": "Same durable/SDK pair as every live Zap after the December bump. No zod: nothing imports it.",
+  "tables": {
+    "recipient_map": {
+      "id": "01M9KK2SXHW7TT2WR8QGG6QVQD",
+      "name": "Wise Recipient Map",
+      "role": "Xero Contact ID + Currency -> Wise Recipient ID. Kept by hand (Dennis). No row = contact not paid by transfer (free skip); blank recipient = waiting for a pick (free skip); two rows = error. Created and pre-filled 2026-12-11."
+    },
+    "transfers": {
+      "id": "01M9KK2VJ9G65K9XFQYN2RWK2F",
+      "name": "Wise Transfers from Bills",
+      "role": "One row per bill a transfer was prepared for, keyed on Xero Invoice ID. Read first to skip a re-delivered bill; written after Wise accepted the transfer. Created 2026-12-11, empty."
+    },
+    "legacy_note": "The Aug 2026 design's Tables (Wise Transfers Prepared 01KYR680X3GNT4PE1YYDMM43HJ, Vendor Payment Details 01KYR653H04DNMKKYAZ72534YG) are not used. Vendor Payment Details is still written by drive-invoice-to-xero."
+  },
+  "cost": "Unmapped contact, stale, duplicate or non-bill: 0 tasks. Prepared transfer: 3 tasks (recipient read, quote, transfer)."
+}
