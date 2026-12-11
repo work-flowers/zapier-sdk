@@ -16,6 +16,19 @@ const NOTION_VERSION = "2026-12-01";
 const LOGO_DEV = "logo_dev";
 const ICON_PX = 256;
 
+// Notion file uploads already attached to a page, one per logo domain. Once a
+// file upload is attached it never expires and can be attached again to any
+// number of pages (Notion's "upload once, attach many times"), so a known
+// domain costs no calls for its icon instead of four (logo.dev lookup, logo
+// download, upload create, upload send). Each id is the `upload-brand-icon`
+// result of the first run that uploaded that logo. A domain missing here falls
+// back to uploading, and the run logs the id to add.
+const ICON_UPLOADS: Record<string, string> = {
+	"notion.com": "43291b07-11ac-8166-bcf1-00b23a94eab1", // run 01a261ee, 2026-12-10
+	"claude.com": "43291b07-11ac-813d-adb8-00b2d64a7477", // run 01a25fd0, 2026-12-10
+	"lovable.dev": "42f91b07-11ac-81c4-8edb-00b2256e5a61", // run 01a24fde, 2026-12-07
+};
+
 /**
  * How a feed's page body is obtained:
  * - "mintlify": Mintlify changelogs, one RSS item per date. The body is that
@@ -220,8 +233,36 @@ async function notion(method: string, path: string, body: unknown): Promise<any>
 		body: JSON.stringify(body),
 	});
 	const json: any = await res.json();
-	if (!res.ok) throw new Error(`Notion ${method} ${path} → ${res.status}: ${JSON.stringify(json)}`);
+	if (!res.ok) throw new NotionError(`Notion ${method} ${path} → ${res.status}: ${JSON.stringify(json)}`, res.status, json);
 	return json;
+}
+
+// Plain fields, not constructor parameter properties: those aren't erasable syntax.
+class NotionError extends Error {
+	status: number;
+	json: unknown;
+	constructor(message: string, status: number, json: unknown) {
+		super(message);
+		this.status = status;
+		this.json = json;
+	}
+}
+
+/**
+ * Run a write that carries a stored icon; if Notion rejects that file upload,
+ * write again without the icon (a failed call costs no task) so a bad id only
+ * costs the page its icon, never the entry.
+ */
+async function withIconFallback<T>(write: (withIcon: boolean) => Promise<T>): Promise<T> {
+	try {
+		return await write(true);
+	} catch (err) {
+		if (err instanceof NotionError && isIconUploadRejection(err.status, err.json)) {
+			console.log(`Icon upload rejected, writing without it: ${err.message.slice(0, 300)}`);
+			return write(false);
+		}
+		throw err;
+	}
 }
 
 const keyOf = (page: any): string =>
@@ -274,6 +315,20 @@ async function uploadBrandIcon(domain: string): Promise<string | null> {
 }
 
 const iconFrom = (uploadId: string) => ({ type: "file_upload", file_upload: { id: uploadId } });
+
+/** The feed's icon upload id: the stored one (free), else a fresh upload (4 tasks). */
+async function brandIcon(ctx: any, feed: Feed, prefix: string): Promise<string | null> {
+	const stored = ICON_UPLOADS[feed.logoDomain];
+	if (stored) return stored;
+	const uploaded: string | null = await ctx.step(`${prefix}upload-brand-icon`, async () => uploadBrandIcon(feed.logoDomain));
+	if (uploaded) console.log(`Uploaded the ${feed.logoDomain} logo as ${uploaded}: add it to ICON_UPLOADS so later pages reuse it.`);
+	return uploaded;
+}
+
+/** Notion refused the icon's file upload id (wrong, or not usable by this integration). */
+function isIconUploadRejection(status: number, json: unknown): boolean {
+	return status === 400 && /file_upload/i.test(JSON.stringify(json ?? ""));
+}
 
 /** Write one RSS item to Notion. `prefix` keeps step names unique in a backfill. */
 async function processItem(ctx: any, feed: Feed, item: Item, prefix = ""): Promise<Record<string, unknown>> {
@@ -351,7 +406,7 @@ async function processItem(ctx: any, feed: Feed, item: Item, prefix = ""): Promi
 			}),
 		);
 		if (!existing.hasIcon) {
-			const iconId = await ctx.step(`${prefix}upload-brand-icon`, async () => uploadBrandIcon(feed.logoDomain));
+			const iconId = await brandIcon(ctx, feed, prefix);
 			if (iconId) {
 				await ctx.step(`${prefix}set-page-icon`, async () =>
 					notion("PATCH", `/pages/${existing.id}`, { icon: iconFrom(iconId), notifications: { mode: "silent" } }),
@@ -361,11 +416,11 @@ async function processItem(ctx: any, feed: Feed, item: Item, prefix = ""): Promi
 		return { action: "updated", key, pageId: existing.id };
 	}
 
-	const iconId = await ctx.step(`${prefix}upload-brand-icon`, async () => uploadBrandIcon(feed.logoDomain));
+	const iconId = await brandIcon(ctx, feed, prefix);
 	const created = await ctx.step(`${prefix}create-changelog-page`, async () =>
-		notion("POST", "/pages", {
+		withIconFallback((withIcon) => notion("POST", "/pages", {
 			parent: { type: "data_source_id", data_source_id: DATA_SOURCE_ID },
-			...(iconId ? { icon: iconFrom(iconId) } : {}),
+			...(iconId && withIcon ? { icon: iconFrom(iconId) } : {}),
 			properties: {
 				Name: { title: [{ text: { content: title } }] },
 				Product: { select: { name: feed.product } },
@@ -375,7 +430,7 @@ async function processItem(ctx: any, feed: Feed, item: Item, prefix = ""): Promi
 			},
 			markdown: body,
 			notifications: { mode: "silent" },
-		}),
+		})),
 	);
 	return { action: "created", key, pageId: created.id as string };
 }
