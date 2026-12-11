@@ -206,6 +206,30 @@ export function checkRecipient(recipient: any, bill: Pick<Bill, "currency">): st
   return null;
 }
 
+/**
+ * The quote must be for exactly the bill's currency and amount, to the mapped
+ * recipient. A recipient we could not read must be a Wise account (payOut
+ * BALANCE), which takes any currency; anything else unreadable is refused.
+ */
+export function checkQuote(
+  quote: { targetCurrency?: unknown; targetAmount?: unknown; targetAccount?: unknown; payOut?: string | null },
+  bill: Pick<Bill, "currency" | "amountDue">,
+  recipientId: string,
+  recipientRead: boolean,
+): string | null {
+  const cur = String(quote.targetCurrency ?? "").toUpperCase();
+  if (cur !== bill.currency || parseAmount(quote.targetAmount) !== bill.amountDue) {
+    return `Wise quoted ${cur || "?"} ${quote.targetAmount}, not the bill's ${bill.currency} ${bill.amountDue}`;
+  }
+  if (quote.targetAccount !== undefined && quote.targetAccount !== null && String(quote.targetAccount) !== recipientId) {
+    return `Wise quoted to recipient ${quote.targetAccount}, not ${recipientId}`;
+  }
+  if (!recipientRead && quote.payOut !== "BALANCE") {
+    return `recipient ${recipientId} can't be read and isn't a Wise account (payOut ${quote.payOut ?? "?"})`;
+  }
+  return null;
+}
+
 function tableRows(res: any): Record<string, any>[] {
   return ((res?.data ?? []) as any[]).map((r) => (r?.data ?? {}) as Record<string, any>);
 }
@@ -291,28 +315,37 @@ const workflow = defineDurable("xero-bill-approved-to-wise-transfer", async (ctx
   }
 
   // 5. Read the recipient live and check it pays out in the bill's currency (1 task).
-  //    This is the guard against paying a USD account for an SGD bill.
+  //    This is the guard against paying a USD account for an SGD bill. A
+  //    Wise-account recipient (Wise-to-Wise, paid into the payee's own Wise
+  //    balance in any currency) can't be read through this API: Wise answers
+  //    401. For those the bill's currency is checked on the quote instead.
   const recipient = await ctx.step("read-wise-recipient", async () => {
     const res = await sdk.fetch(`${WISE_API}/v2/accounts/${pick.recipientId}`, {
       connection: WISE_CONNECTION,
       method: "GET",
     });
+    if (res.status === 401 || res.status === 403 || res.status === 404) {
+      return { readable: false as const, status: res.status };
+    }
     const r = await wiseJson(res, `GET recipient ${pick.recipientId}`);
     return {
+      readable: true as const,
       id: r?.id,
       profileId: r?.profileId ?? r?.profile,
       currency: r?.currency,
       active: r?.active,
       ownedByCustomer: r?.ownedByCustomer,
-      name: firstString(r?.name?.fullName, r?.accountHolderName),
+      name: firstString(r?.name?.fullName, r?.accountHolderName) as string | null,
     };
   });
-  const bad = checkRecipient(recipient, bill);
-  if (bad) {
-    throw new Error(
-      `${label}: ${bad} (recipient ${pick.recipientId}). No transfer created. ` +
-        `Fix the Wise Recipient Map row for this contact and currency, then re-run.`,
-    );
+  if (recipient.readable) {
+    const bad = checkRecipient(recipient, bill);
+    if (bad) {
+      throw new Error(
+        `${label}: ${bad} (recipient ${pick.recipientId}). No transfer created. ` +
+          `Fix the Wise Recipient Map row for this contact and currency, then re-run.`,
+      );
+    }
   }
 
   // 6. Quote: the bill's currency and amount, to that recipient (1 task).
@@ -327,18 +360,20 @@ const workflow = defineDurable("xero-bill-approved-to-wise-transfer", async (ctx
         targetCurrency: bill.currency,
         targetAmount: bill.amountDue,
         targetAccount: Number(pick.recipientId),
-        payOut: "BANK_TRANSFER",
       }),
     });
     const q = await wiseJson(res, "create quote");
     if (!q?.id) throw new Error(`Wise quote has no id: ${JSON.stringify(q).slice(0, 300)}`);
-    return { id: String(q.id), targetCurrency: q.targetCurrency, targetAmount: q.targetAmount };
+    return {
+      id: String(q.id),
+      targetCurrency: q.targetCurrency,
+      targetAmount: q.targetAmount,
+      targetAccount: q.targetAccount,
+      payOut: firstString(q.payOut),
+    };
   });
-  if (String(quote.targetCurrency).toUpperCase() !== bill.currency || parseAmount(quote.targetAmount) !== bill.amountDue) {
-    throw new Error(
-      `${label}: Wise quoted ${quote.targetCurrency} ${quote.targetAmount}, not the bill's ${bill.currency} ${bill.amountDue}. No transfer created.`,
-    );
-  }
+  const badQuote = checkQuote(quote, bill, pick.recipientId, recipient.readable);
+  if (badQuote) throw new Error(`${label}: ${badQuote}. No transfer created.`);
 
   // 7. The transfer, UNFUNDED (1 task). customerTransactionId is the Xero
   //    InvoiceID (already a UUID), so Wise itself refuses a second transfer for
@@ -392,7 +427,7 @@ const workflow = defineDurable("xero-bill-approved-to-wise-transfer", async (ctx
 
   console.log(
     `prepared Wise transfer ${transfer.id} for ${label} to recipient ${pick.recipientId} ` +
-      `(${recipient.name ?? pick.recipientName ?? "?"}), reference "${reference}". Fund it in Wise.`,
+      `(${(recipient.readable ? recipient.name : null) ?? pick.recipientName ?? "Wise account"}), reference "${reference}". Fund it in Wise.`,
   );
   return {
     outcome: "transfer-prepared",

@@ -34,10 +34,12 @@ flowchart TD
     M -- "no row / blank recipient" --> S4["⏹ skip — pay by hand"]
     M -- "two rows" --> X2["❌ throw — fix the map"]
     M -- "one recipient" --> R["🌐 Wise GET recipient · 1 task"]
-    R --> C{"active · ours? · same currency<br/>as the bill · our profile?"}
+    R --> C{"bank recipient: active · not ours ·<br/>same currency as the bill · our profile?<br/>(Wise account: unreadable, skip)"}
     C -- no --> X3["❌ throw — no transfer"]
     C -- yes --> Q["🌐 Wise quote · bill currency + amount · 1 task"]
-    Q --> W["🌐 Wise transfer · UNFUNDED · 1 task<br/>customerTransactionId = Xero InvoiceID<br/>reference = bill number"]
+    Q --> QC{"quote = bill currency, amount,<br/>recipient? Wise account → payOut BALANCE?"}
+    QC -- no --> X4["❌ throw — no transfer"]
+    QC -- yes --> W["🌐 Wise transfer · UNFUNDED · 1 task<br/>customerTransactionId = Xero InvoiceID<br/>reference = bill number"]
     W --> L["📝 record row · free"]
     L --> F["✅ Dennis funds it in Wise"]
 ```
@@ -68,9 +70,13 @@ Dennis to pick.
 
 ## Guards
 
-- **Currency.** The recipient is read live from Wise and must receive the bill's currency, be active,
-  belong to our business profile (`80913588`), and not be one of our own accounts. The quote is then
-  checked to be for exactly the bill's currency and amount. A mismatch throws and creates nothing.
+- **Currency.** A bank-account recipient is read live from Wise and must receive the bill's currency,
+  be active, belong to our business profile (`80913588`), and not be one of our own accounts. A
+  **Wise-account** recipient (Wise-to-Wise, paid into the payee's Wise balance) can't be read through
+  the API (Wise answers 401) and takes any currency, so for those the quote must come back with
+  `payOut: BALANCE`. Either way the quote must be for exactly the bill's currency, amount and mapped
+  recipient. A mismatch throws and creates nothing. Most contractors are paid this way, and the same
+  recipient id can have one row per currency.
 - **Duplicates.** The `Wise Transfers from Bills` Table (`01M9KK2VJ9G65K9XFQYN2RWK2F`) is checked
   first. Behind it, the Xero `InvoiceID` (already a UUID) is sent as Wise's `customerTransactionId`,
   so Wise itself refuses a second transfer for the same bill.

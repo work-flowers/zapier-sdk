@@ -118,4 +118,15 @@ ok("live recipient check stops the wrong currency", () => {
   assert.match(t.checkRecipient(null, { currency: "SGD" }), /no recipient/);
 });
 
+ok("quote check: exact currency, amount and recipient; unreadable must be a Wise account", () => {
+  const bill = { currency: "USD", amountDue: 450 };
+  const q = { targetCurrency: "USD", targetAmount: 450, targetAccount: 1367557607, payOut: "BALANCE" };
+  assert.equal(t.checkQuote(q, bill, "1367557607", false), null);
+  assert.equal(t.checkQuote({ ...q, payOut: "BANK_TRANSFER" }, bill, "1367557607", true), null);
+  assert.match(t.checkQuote({ ...q, payOut: "BANK_TRANSFER" }, bill, "1367557607", false), /isn't a Wise account/);
+  assert.match(t.checkQuote({ ...q, targetCurrency: "SGD" }, bill, "1367557607", false), /not the bill's USD 450/);
+  assert.match(t.checkQuote({ ...q, targetAmount: 449.99 }, bill, "1367557607", false), /not the bill's/);
+  assert.match(t.checkQuote({ ...q, targetAccount: 1 }, bill, "1367557607", false), /not 1367557607/);
+});
+
 console.log(`\n${n} groups passed`);
