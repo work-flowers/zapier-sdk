@@ -378,6 +378,8 @@ const workflow = defineDurable("lumanu-payout-email-to-xero", async (ctx, rawInp
           Date: payout.date,
           Amount: payout.amount,
           Reference: reference,
+          // Left for Dennis to reconcile in Xero (also the API default).
+          IsReconciled: false,
         },
       });
       const p = body?.Payments?.[0];
@@ -401,6 +403,8 @@ const workflow = defineDurable("lumanu-payout-email-to-xero", async (ctx, rawInp
           Date: payout.date,
           Reference: reference,
           CurrencyCode: "USD",
+          // Left for Dennis to reconcile in Xero (also the API default).
+          IsReconciled: false,
           LineAmountTypes: "NoTax",
           LineItems: [
             {

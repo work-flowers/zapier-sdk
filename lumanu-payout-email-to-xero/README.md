@@ -31,6 +31,11 @@ it, from the email Lumanu sends for every payout:
      Receive Money on 2026-12-11, so revenue isn't counted twice once the month's invoice is raised.
 7. **Record the row** in the Table (free), only after Xero accepted the write.
 
+Both writes are created **unreconciled** (`IsReconciled: false`): Dennis reconciles them himself in Xero.
+Xero's API can't create bank statement lines (that's the partner-only Bank Feeds API), so what appears is an
+unreconciled account transaction, not a line in the Reconcile tab; that tab only fills from an imported
+statement, where these entries show up as matches.
+
 Both Xero writes send an `Idempotency-Key` (`lumanu-<invoice number>-payment` or `-prepayment`), so a
 step retried after its write landed doesn't create a second record.
 
