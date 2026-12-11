@@ -44,6 +44,11 @@ const BLOCKLIST_TABLE = "01KQY6RB1TJ9X7BAYBRRRKB35S";
 // agent@), so only an @work.flowers address with NO row falls back to
 // users.list.
 const USER_IDS_TABLE = "01JM3J9SG5X6S8GBSSC8AS28AT";
+// Company IDs Table: one row per Notion Company, mirrored by
+// notion-companies-to-zapier-table. Read here for `Domain` (the company's
+// Website) -> `Notion Page ID`, to predict which Company a brand-new contact
+// will be linked to without reading the contact back (see companyForNewContact).
+const COMPANY_TABLE = "01JM8PH8YM93A482M8BFZ6WKW6";
 
 // Notion data sources.
 const CONTACTS_DS = "21991b07-11ac-81a6-a894-000be4a09a67";
@@ -68,9 +73,27 @@ const DEAL_STATUS_PROP = "Status";
  */
 const CLOSED_DEAL_STATUSES = ["closed won", "closed lost", "declined"];
 
-/** How long to let enrich-contact-records fill in a brand-new contact's
- *  Related Company before inheriting. Free while the durable is suspended. */
+/** How long to let the link-contact-to-company Notion Worker set a brand-new
+ *  contact's Related Company before reading it back. Only used when the
+ *  company can't be predicted from the Company IDs Table. Free while the
+ *  durable is suspended. */
 const ENRICHMENT_SETTLE_SECONDS = 90;
+
+/**
+ * Personal email providers, matched as substrings of the domain. A byte-for-
+ * byte copy of PERSONAL_DOMAIN_TOKENS in the link-contact-to-company Notion
+ * Worker (work-flowers/notion-workers), which links a new contact to a Company
+ * by its email domain and skips these. Change both together: a token here that
+ * the Worker lacks would leave a company the Worker links off the email.
+ */
+const PERSONAL_DOMAIN_TOKENS = [
+  "gmail.com",
+  "outlook.com",
+  "yahoo.com",
+  "hotmail",
+  "icloud.com",
+  "privaterelay.appleid.com",
+];
 
 const INTERNAL_DOMAIN = "@work.flowers";
 
@@ -655,13 +678,14 @@ async function resolveInheritance(
   contactIds: string[],
   currentCompanies: string[],
   currentDeals: string[],
+  extraCompanies: string[] = [],
 ): Promise<Inheritance> {
   const relationIds = (page: any, prop: string): string[] =>
     (page?.properties?.[prop]?.relation ?? [])
       .map((r: any) => String(r?.id ?? ""))
       .filter(Boolean);
 
-  const companies = new Set<string>();
+  const companies = new Set<string>(extraCompanies);
   const deals = new Set<string>();
   for (const contactId of contactIds) {
     let contact: any;
@@ -778,6 +802,69 @@ async function listNotionPersonUsers(): Promise<Record<string, string>> {
     cursor = body.has_more ? body.next_cursor : null;
   } while (cursor);
   return map;
+}
+
+/** Every company row of the Company IDs Table with a Domain (free reads). */
+async function loadCompanyDomains(): Promise<CompanyDomainRow[]> {
+  const out: CompanyDomainRow[] = [];
+  let cursor: string | undefined = undefined;
+  for (let page = 0; page < 10; page++) {
+    const res: any = await sdk.listTableRecords({
+      table: COMPANY_TABLE,
+      keyMode: "names",
+      pageSize: 1000,
+      ...(cursor ? { cursor } : {}),
+    });
+    for (const r of res?.data ?? []) {
+      // A link field: a plain string, or { link, text } depending on the API.
+      const raw = r?.data?.["Domain"];
+      const website = (
+        typeof raw === "object" && raw !== null
+          ? firstString((raw as any).link, (raw as any).text)
+          : firstString(raw)
+      )?.toLowerCase();
+      const id = firstString(r?.data?.["Notion Page ID"]);
+      if (website && id) out.push({ website, pageId: id });
+    }
+    cursor = res?.nextCursor ?? undefined;
+    if (!cursor) return out;
+  }
+  throw new Error(`Company IDs Table did not finish paginating (${out.length} rows read)`);
+}
+
+interface CompanyDomainRow {
+  /** The company's Website, lowercased, as the Table stores it. */
+  website: string;
+  pageId: string;
+}
+
+/** What a brand-new contact will contribute to the email's Companies. */
+export type NewContactCompany =
+  | { kind: "none" } // personal address: the Worker links nothing
+  | { kind: "company"; pageId: string } // exactly one Company matches
+  | { kind: "unknown" }; // no or several matches: read the contact later
+
+/**
+ * Predict the Company the link-contact-to-company Worker will link a new
+ * contact to, mirroring its rule: take the address's domain, skip personal
+ * providers, and pick the Company whose Website CONTAINS the domain, creating
+ * one when none does. A single match in the Table is that Company. No match
+ * means the Worker is about to create one, and several matches means it picks
+ * whichever Notion returns first, so both are "unknown" and the caller falls
+ * back to waiting and reading the contact. Pure, so it is unit-testable.
+ */
+export function companyForNewContact(
+  email: string,
+  companies: CompanyDomainRow[],
+): NewContactCompany {
+  const at = email.lastIndexOf("@");
+  const domain = at < 0 ? "" : email.slice(at + 1).trim().toLowerCase();
+  if (!domain) return { kind: "unknown" };
+  if (PERSONAL_DOMAIN_TOKENS.some((t) => domain.includes(t))) return { kind: "none" };
+  const ids = [
+    ...new Set(companies.filter((c) => c.website.includes(domain)).map((c) => c.pageId)),
+  ];
+  return ids.length === 1 ? { kind: "company", pageId: ids[0] } : { kind: "unknown" };
 }
 
 // --- Workflow ----------------------------------------------------------------
@@ -1132,20 +1219,52 @@ const workflow = defineDurable<Record<string, unknown>, unknown>(
     // does not fire on API-driven updates. The email's own current relations
     // come from the mail-block fetch above, so the page is never re-read.
     //
-    // With no new contact there is nothing to wait for, so the inheritance is
-    // resolved FIRST and rides the same PATCH as everything else: one write
-    // instead of two. A brand-new contact has no Related Company yet
-    // (enrich-contact-records fills it in within about a minute), so that path
-    // still writes now, waits, then inherits and writes again.
+    // Existing contacts are read now and their relations ride the same PATCH
+    // as everything else. A brand-new contact has no Deals and no Related
+    // Company yet: the link-contact-to-company Notion Worker links it to a
+    // Company by its email domain within seconds. That rule is deterministic,
+    // so the Company is predicted from the free Company IDs Table instead of
+    // waiting and reading the contact back (1 task each, plus a second PATCH).
+    // Only a new contact whose Company can't be predicted (a domain no Company
+    // has yet, or several matching) still waits, is read, and gets the
+    // second write.
     let inherited: Inheritance | null = null;
-    const contactIds = mergedContactIds;
+    const createdIds = new Set(createdContacts.map((c) => c.pageId));
+    const settledContactIds = mergedContactIds.filter((id) => !createdIds.has(id));
     const currentCompanies = meta.existingCompanyIds;
     const currentDeals = meta.existingDealIds;
-    const inheritLater = contactIds.length > 0 && createdContacts.length > 0;
 
-    if (contactIds.length > 0 && !inheritLater) {
+    let predictedCompanies: string[] = [];
+    let unresolvedNewIds: string[] = [];
+    if (createdContacts.length > 0) {
+      const createdEmails = createdContacts.map((c) => ({ email: c.email, pageId: c.pageId }));
+      const prediction = await ctx.step("predict-new-contact-companies", async () => {
+        // A Table error only costs the prediction: every new contact then
+        // takes the wait-and-read path, as before this step existed.
+        let rows: CompanyDomainRow[] = [];
+        try {
+          rows = await loadCompanyDomains();
+        } catch (err) {
+          console.log(`Company IDs Table unreadable, reading new contacts later: ${(err as Error)?.message ?? err}`);
+          return { companies: [] as string[], unresolved: createdEmails.map((c) => c.pageId) };
+        }
+        const companies: string[] = [];
+        const unresolved: string[] = [];
+        for (const c of createdEmails) {
+          const p = companyForNewContact(c.email, rows);
+          console.log(`New contact ${c.email}: company ${p.kind === "company" ? p.pageId : p.kind}`);
+          if (p.kind === "company") companies.push(p.pageId);
+          else if (p.kind === "unknown") unresolved.push(c.pageId);
+        }
+        return { companies, unresolved };
+      });
+      predictedCompanies = prediction.companies;
+      unresolvedNewIds = prediction.unresolved;
+    }
+
+    if (settledContactIds.length > 0 || predictedCompanies.length > 0) {
       inherited = await ctx.step("resolve-inheritance", async () =>
-        resolveInheritance(contactIds, currentCompanies, currentDeals),
+        resolveInheritance(settledContactIds, currentCompanies, currentDeals, predictedCompanies),
       );
       Object.assign(properties, inherited.patch);
     }
@@ -1164,22 +1283,26 @@ const workflow = defineDurable<Record<string, unknown>, unknown>(
       `Updated ${pageId}: contacts=${mergedContactIds.length} (existing=${meta.existingContactIds.length}, resolved=${existingPageIds.length}, created=${createdContacts.length}), internal=${internalUserIds.length}`,
     );
 
-    if (inheritLater) {
+    if (unresolvedNewIds.length > 0) {
       await ctx.wait("enrichment-settle", ENRICHMENT_SETTLE_SECONDS);
       const emailPageId = pageId;
+      const laterIds = unresolvedNewIds;
+      const companiesNow = inherited?.companies ?? currentCompanies;
+      const dealsNow = inherited?.deals ?? currentDeals;
       // Reads and the conditional write live in ONE step so a retry re-reads
       // the contacts rather than writing relations computed from stale data.
-      inherited = await ctx.step("inherit-companies-deals", async () => {
-        const result = await resolveInheritance(
-          contactIds,
-          currentCompanies,
-          currentDeals,
-        );
+      const later = await ctx.step("inherit-companies-deals", async () => {
+        const result = await resolveInheritance(laterIds, companiesNow, dealsNow);
         if (Object.keys(result.patch).length > 0) {
           await notionPatchPage(emailPageId, result.patch, "companies/deals");
         }
         return result;
       });
+      inherited = {
+        ...later,
+        companiesAdded: later.companiesAdded + (inherited?.companiesAdded ?? 0),
+        dealsAdded: later.dealsAdded + (inherited?.dealsAdded ?? 0),
+      };
     }
 
     return {

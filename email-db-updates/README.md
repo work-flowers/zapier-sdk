@@ -15,7 +15,9 @@ Notion DB automation on the **Emails** data source — **When page added** → *
    - Unknown addresses are classified with AI by Zapier (individual vs. service account); a Contact page is created for each individual (capped at 10 per run), **with the Contacts default template applied** (repo rule 5) and **with the person's name when the email reveals one** (see below), and its address indexed straight into the Table so back-to-back emails from the same new sender can't race the sync durable into a duplicate contact.
    - Internal addresses → Notion workspace user IDs via **[Table] Internal User IDs** (`01JM3J9SG5X6S8GBSSC8AS28AT`; free reads; `Email` → `Notion User ID`), the same Table [`internal-user-ids-to-table-and-notion`](../internal-user-ids-to-table-and-notion/) and [`gws-new-user-provisioning`](../gws-new-user-provisioning/) maintain. This Zap only reads it. A row with no `Notion User ID` (e.g. `agent@`) is a known address that isn't a Notion user. Notion's `users.list` (a paid call) runs only for an `@work.flowers` address with **no row at all**, so an alias that appears on email often (e.g. `billing@`) should get an Email-only row to stop it costing a task each time; the run log names the address. A Table row for someone who has since left Notion still maps to their old user id, which `users.list` would have dropped.
 4. **Patches the page** (one PATCH, which also carries step 5's relations when no contact was created this run): `From` (email), `To` / `Cc` (multi-select), `Gmail Message ID`, `Gmail Thread ID` (falls back to the message ID), `Date Received` (only if Notion didn't already set it), `Contacts` (**merged** with any relations Notion set natively — never overwritten), `Internal Recipients` and `Comment Access` (people; Comment Access is deliberately overwritten, same as the Worker and Zap).
-5. **Inherits `Companies` and `Deals` from the linked contacts** — read *before* the step-4 PATCH and sent in it, unless the run created a contact (then it waits, see below, and writes separately). The email's current `Companies`/`Deals` come from the mail-block fetch in step 1 rather than a re-read of the page, so a hand edit made in the minute between page creation and the write is not seen (it is still never dropped by a later run, since every write merges). Each contact's `Related Company` relations, plus their **open** `Deals`, are merged onto the email (existing links are never dropped). A deal counts as open unless its `Status` is `Closed Won` / `Closed Lost` / `Declined` — the closed set is enumerated so a future open-pipeline status is included automatically, and a deal whose status can't be read is linked (with a log line) rather than silently dropped. This replaces the native "set Companies when a contact is linked" Emails DB automation, which **does not fire on API-driven property updates** (the same finding recorded in the meeting-note worker). When the run created a brand-new contact, it waits 90s first so [`enrich-contact-records`](../enrich-contact-records/) has time to fill in the contact's `Related Company` (the wait is free while the durable is suspended).
+5. **Inherits `Companies` and `Deals` from the linked contacts** — read *before* the step-4 PATCH and sent in it, unless the run created a contact (then it waits, see below, and writes separately). The email's current `Companies`/`Deals` come from the mail-block fetch in step 1 rather than a re-read of the page, so a hand edit made in the minute between page creation and the write is not seen (it is still never dropped by a later run, since every write merges). Each contact's `Related Company` relations, plus their **open** `Deals`, are merged onto the email (existing links are never dropped). A deal counts as open unless its `Status` is `Closed Won` / `Closed Lost` / `Declined` — the closed set is enumerated so a future open-pipeline status is included automatically, and a deal whose status can't be read is linked (with a log line) rather than silently dropped. This replaces the native "set Companies when a contact is linked" Emails DB automation, which **does not fire on API-driven property updates** (the same finding recorded in the meeting-note worker).
+
+   **A contact created this run is not read back** (since 2026-12-11). It has no Deals yet, and its `Related Company` is set seconds later by the [`link-contact-to-company`](https://github.com/work-flowers/notion-workers/tree/main/workers/link-contact-to-company) Notion Worker (not `enrich-contact-records`, as this README used to say), whose rule is deterministic: skip a personal-provider domain, otherwise link the Company whose Website contains the email's domain, creating one if none does. `companyForNewContact` applies the same rule to the free Company IDs Table (`01JM8PH8YM93A482M8BFZ6WKW6`, mirrored by [`notion-companies-to-zapier-table`](../notion-companies-to-zapier-table/)): a personal address adds nothing, and exactly one matching company is added to the email in the main PATCH. Only when no company matches (the Worker is about to create one) or several do (the Worker takes whichever Notion returns first) does the run fall back to the old path for that contact: write now, wait 90s, read it, patch `Companies` again. `PERSONAL_DOMAIN_TOKENS` is a copy of the Worker's list; change both together.
 
 ```mermaid
 flowchart TD
@@ -37,11 +39,14 @@ flowchart TD
     D -- yes --> K
     G --> K
     I --> K{"New contact<br/>created this run?"}
-    K -- no --> R["Read contacts + candidate deals:<br/>Related Company → Companies,<br/>open Deals → Deals (merged with<br/>the page's current relations)"]
+    K -- yes --> Q["Predict each new contact's Company<br/>from the Company IDs Table (free):<br/>personal domain → none;<br/>one Website match → that company"]
+    K -- no --> R
+    Q --> R["Read EXISTING contacts + candidate deals:<br/>Related Company → Companies,<br/>open Deals → Deals (merged with<br/>the page's current relations<br/>and predicted companies)"]
     R --> P1["ONE patch: From/To/Cc, IDs, Date,<br/>Contacts (merged), Internal Recipients,<br/>Comment Access, Companies, Deals"]
-    K -- yes --> P2["Patch Email page<br/>(everything but Companies/Deals)"]
-    P2 --> W["Wait 90s<br/>(enrichment settles)"]
-    W --> M["Read contacts + candidate deals,<br/>patch Companies/Deals if new"]
+    P1 --> U{"Any new contact's company<br/>unpredictable? (no match<br/>or several)"}
+    U -- no --> Z(["Done"])
+    U -- yes --> W["Wait 90s<br/>(link-contact-to-company Worker)"]
+    W --> M["Read those contacts,<br/>patch Companies if new"]
 ```
 
 ## Mail-block format
@@ -158,11 +163,13 @@ Billing per the repo's task rules: each Notion `sdk.fetch`, MCP fetch, contact c
 | `users.list` | 1 per 100 users | only when an `@work.flowers` address has no row in [Table] Internal User IDs |
 | AI classifier (`standard/auto`) | 1 | only when an external address is unknown |
 | Contact create | 1 each | per new individual (max 10) |
-| Contact reads | 1 each | per linked contact |
+| Contact reads | 1 each | per linked contact that already existed; a contact created this run is read only when its company can't be predicted |
 | Deal reads | 1 each | per candidate deal not already on the email |
-| Email page PATCH | 1, or 2 | 2 only when a contact was created this run |
+| Email page PATCH | 1, or 2 | 2 only when a new contact's company couldn't be predicted |
 
 A typical email from one known contact with no open deal now costs **3** (fetch, contact read, PATCH), down from 6. Before 2026-12-07 every email also paid a `users.list` call and a re-read of the email page, and a run that added Companies/Deals paid a second PATCH. BigQuery's run estimate put the Zap at ~7 tasks per email over Dec 2 to 7, about 3 emails a weekday, so the change saves ~2 to 3 tasks per email. A skipped run (no page id, no mail block) costs only its MCP fetches.
+
+An email that creates contacts cost ~7-9 before 2026-12-11 (9 of the 20 runs Dec 1-11 did): fetch, AI, one create per contact, PATCH, then after the 90s wait a read of **every** linked contact and a second PATCH. Now the new contacts are not read and the second PATCH is gone whenever their companies are predictable, which saves 1 task plus 1 per new contact, ~2-3 a run. At ~25 such runs a month that is ~50-70 tasks/month, about a fifth of this Zap's ~300.
 
 ## Connections
 
@@ -171,7 +178,7 @@ A typical email from one known contact with no open deal now costs **3** (fetch,
 | `notion_wf` | `NotionCLIAPI` | `work.flowers \| Dennis` | `02b73654-15c8-85c3-b16a-07304d2beb17` |
 | `notion_mcp` | `App222157CLIAPI` (MCP Client by Zapier) | `Notion MCP (1.2.0)` | `025ea818-da55-8691-b4d0-5647c50a0e59` |
 
-Connectionless: `AICLIAPI` (built-in credentials), Zapier Tables (email → page-id `01JYEPSEARXB2Z6BJRCMFGXBC2`, blocklist `01KQY6RB1TJ9X7BAYBRRRKB35S`, Internal User IDs `01JM3J9SG5X6S8GBSSC8AS28AT`).
+Connectionless: `AICLIAPI` (built-in credentials), Zapier Tables (email → page-id `01JYEPSEARXB2Z6BJRCMFGXBC2`, blocklist `01KQY6RB1TJ9X7BAYBRRRKB35S`, Internal User IDs `01JM3J9SG5X6S8GBSSC8AS28AT`, Company IDs `01JM8PH8YM93A482M8BFZ6WKW6`).
 
 ## Test
 
