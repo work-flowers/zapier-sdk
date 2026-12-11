@@ -5,8 +5,8 @@ matching **Wise transfer**, in the **bill's own currency**, for the **amount due
 **existing** Wise recipient, with the bill number as the reference. It does **not** fund it: the
 transfer waits in Wise until Dennis pays it, so a person still approves every payment.
 
-It exists to stop hand-keying errors when paying bills, like the Nasri bill that was paid in USD when
-it was due in SGD. The currency and amount come straight off the approved bill, and the recipient's
+It exists to stop hand-keying errors when paying bills, like a bill that was paid in USD when it was
+due in SGD. The currency and amount come straight off the approved bill, and the recipient's
 own currency is checked against the bill's before anything is created.
 
 > **History.** A much larger version was designed in July–August 2026 (bank details read off invoice
@@ -89,8 +89,8 @@ reference, which is what reconciles it against the bill.
 
 - Polls: free. Skips (no map row, stale, duplicate, not a bill): **0 tasks**.
 - A prepared transfer: **3 tasks** (recipient read, quote, transfer).
-- Volume: about 5–10 transfer-paid bills a month in the second half of 2026 (Nasri, Ernest, a few
-  vendors, expense claims), so roughly **15–30 tasks a month**.
+- Volume: about 5–10 transfer-paid bills a month in the second half of 2026 (contractors, a few vendors,
+  expense claims), so roughly **15–30 tasks a month**.
 - Xero: one 15-minute poller is ~96 calls a day against the tenant's 5,000.
 
 ## Before enabling
