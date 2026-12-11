@@ -1,7 +1,7 @@
 {
   "name": "lumanu-payout-email-to-xero",
   "workflow_id": "01a26390-f93b-7214-886b-7514be3448f7",
-  "current_version_id": "01a26391-2253-75d8-b503-9fa3460e76e6",
+  "current_version_id": "01a2639c-37b8-79fa-a08b-73f18e7259e1",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AsoADnwptrnSX_4ovaMRR_k",
   "enabled": true,
   "is_private": false,
