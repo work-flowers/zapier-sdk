@@ -20,7 +20,7 @@
   },
   "connectionless_apps": {
     "AICLIAPI": "get_completion — authentication_id \"0\" (Included in Plan), no connection",
-    "ZapierTables": "email->page-id table 01JYEPSEARXB2Z6BJRCMFGXBC2 (reads + new-contact rows), blocklist table 01KQY6RB1TJ9X7BAYBRRRKB35S (reads), [Table] Internal User IDs 01JM3J9SG5X6S8GBSSC8AS28AT (reads Email -> Notion User ID; owned by internal-user-ids-to-table-and-notion; users.list fallback only for an @work.flowers address with no row)"
+    "ZapierTables": "email->page-id table 01JYEPSEARXB2Z6BJRCMFGXBC2 (reads + new-contact rows), blocklist table 01KQY6RB1TJ9X7BAYBRRRKB35S (reads), [Table] Internal User IDs 01JM3J9SG5X6S8GBSSC8AS28AT (reads Email -> Notion User ID; owned by internal-user-ids-to-table-and-notion; users.list fallback only for an @work.flowers address with no row), Company IDs 01JM8PH8YM93A482M8BFZ6WKW6 (reads Domain -> Notion Page ID to predict a new contact's Company; owned by notion-companies-to-zapier-table)"
   },
   "zapier_durable_version": "0.18.3",
   "dependencies_note": "Bumped 2026-12-05 from durable 0.10.1 / SDK 0.91.0 to durable 0.14.1 / SDK 0.115.1 (Zapier refuses publishes below SDK 0.107.0), so the Notion API 2026-12-01 bump can publish.",
