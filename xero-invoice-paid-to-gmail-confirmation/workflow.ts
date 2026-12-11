@@ -384,18 +384,22 @@ const workflow = defineDurable<Record<string, unknown>, unknown>(
     };
 
     if (dryRun) {
-      console.log(`dry run: would confirm ${inv.invoiceNumber} to ${message.to.join(", ")}`);
-      return { ...base, outcome: "dry-run", sent: false };
+      console.log(`dry run: would draft a confirmation of ${inv.invoiceNumber} to ${message.to.join(", ")}`);
+      return { ...base, outcome: "dry-run", drafted: false };
     }
 
-    // 4. Send. `from` is deliberately not set: the Gmail connection is
-    //    dennis@work.flowers, so the default sender is already correct, and the
-    //    field is a dynamic enum that rejects an unvalidated literal.
-    const sent = await ctx.step("send-payment-confirmation", async () =>
+    // 4. Create a Gmail DRAFT, never send (Dennis, 2026-12-11): the
+    //    confirmation goes to the customer only after Dennis has read it and
+    //    pressed Send. Recipients (bcc included), subject and body are
+    //    unchanged from the send version. `from` is deliberately not set: the
+    //    Gmail connection is dennis@work.flowers, so the default sender is
+    //    already correct, and the field is a dynamic enum that rejects an
+    //    unvalidated literal.
+    const draft = await ctx.step("draft-payment-confirmation", async () =>
       sdk.runAction({
         appKey: GMAIL_APP_KEY,
         actionType: "write",
-        actionKey: "message",
+        actionKey: "draft_v2",
         connection: GMAIL_CONNECTION,
         inputs: {
           to: message.to,
@@ -403,23 +407,22 @@ const workflow = defineDurable<Record<string, unknown>, unknown>(
           subject: message.subject,
           body: message.body,
           body_type: "plain",
-          send_to_groups: false,
           signature_delimiter: true,
           render_signature_in_html: false,
         },
       }),
     );
 
-    const delivered = firstResult(sent);
+    const created = firstResult(draft);
     console.log(
-      `confirmed payment of ${inv.currency} ${inv.amountPaid} for ${inv.invoiceNumber} ` +
+      `drafted payment confirmation of ${inv.currency} ${inv.amountPaid} for ${inv.invoiceNumber} ` +
         `to ${message.to.join(", ")}`,
     );
     return {
       ...base,
-      outcome: "confirmation-sent",
-      sent: true,
-      messageId: firstString(delivered?.id, delivered?.message_id, delivered?.threadId),
+      outcome: "confirmation-drafted",
+      drafted: true,
+      draftId: firstString(created?.id, created?.message_id, created?.threadId),
     };
   },
 );

@@ -8,7 +8,7 @@ separate Zaps, deduped through its own state Table, and marks paid expense claim
 > | Deployment | Trigger | Does |
 > | --- | --- | --- |
 > | `poll-bill-draft` | Xero `bill`, status=draft, every 15 min | #finance Slack alert |
-> | `poll-bill-authorised` | Xero `bill`, status=authorised, every 15 min | subcontractor approval email (account 490 only) |
+> | `poll-bill-authorised` | Xero `bill`, status=authorised, every 15 min | subcontractor approval email as a Gmail **draft** (account 490 only, not `SS-` setup-session bills) |
 > | `poll-sales-invoice-draft` | Xero `sales_invoice_v2`, status=draft, every 15 min | #finance Slack alert |
 > | `poll-bill-paid` | Xero `bill`, status=paid, every 15 min | sets a pending [expense claim](#expense-claims-marking-paid) to Paid (added 2026-11-11); no alert |
 > | `daily-sweep` | Schedule, weekdays 9:00 AM | backstop for all four |
@@ -51,7 +51,7 @@ separate Zaps, deduped through its own state Table, and marks paid expense claim
 | Type + status | Channel | Destination |
 | --- | --- | --- |
 | `ACCPAY` + `DRAFT` | `slack-bill-draft` | Slack **#finance** |
-| `ACCPAY` + `AUTHORISED` | `email-subcontractor` | approval email to the vendor — **only** with a Subcontractor Fees (`490`) line item and a valid email |
+| `ACCPAY` + `AUTHORISED` | `email-subcontractor` | approval email to the vendor, **created as a Gmail draft** for Dennis to send — **only** with a Subcontractor Fees (`490`) line item and a valid email, and never for a setup-session bill (`SS-YYYY-MM-NAME`) |
 | `ACCREC` + `DRAFT` | `slack-sales-draft` | Slack **#finance**, with per-item line items |
 
 ```mermaid
@@ -72,7 +72,9 @@ flowchart TD
     D -- no --> TOUCH["✅ refresh last_seen only<br/><i>no alert</i>"]
     D -- yes --> CAP{"alert cap<br/>reached?"}
     CAP -- yes --> HOLD["⏸ leave state UNRECORDED<br/><i>next fire retries · drains gradually</i>"]
-    CAP -- no --> F["🏦 Xero · GET /Invoices/{id}<br/><i>full read — list may omit<br/>LineItems and contact email</i>"]
+    CAP -- no --> SSQ{"authorised bill<br/>numbered SS-YYYY-MM-…?"}
+    SSQ -- yes --> SK0["⏹ skip — setup-session bill<br/><i>its consultant already gets<br/>a payout email · no Xero read</i>"]
+    SSQ -- no --> F["🏦 Xero · GET /Invoices/{id}<br/><i>full read — list may omit<br/>LineItems and contact email</i>"]
     F --> R{"which channel?"}
 
     R -- "ACCPAY DRAFT" --> SB["💬 Slack #finance<br/>New Bill Alert"]
@@ -81,11 +83,12 @@ flowchart TD
     G1 -- no --> SK1["⏹ skip — not subcontractor work<br/><i>state still recorded</i>"]
     G1 -- yes --> G2{"vendor has a<br/>valid email?"}
     G2 -- no --> SK2["⏹ skip — no email in Xero<br/><i>state still recorded</i>"]
-    G2 -- yes --> EM["📧 Gmail → vendor<br/>Invoice … Approved"]
+    G2 -- yes --> EM["📝 Gmail draft → vendor<br/>Invoice … Approved<br/><i>Dennis sends it</i>"]
 
     SB --> W["💾 record state<br/>last_alerted_status = current"]
     SS --> W
     EM --> W
+    SK0 --> W
     SK1 --> W
     SK2 --> W
 ```
@@ -259,5 +262,16 @@ no state. It is the safe way to inspect this Zap.
   two `create-state-<tag>` call sites sit on mutually exclusive branches.
 - **`from` is deliberately unset on the Gmail action.** The connection already sends as
   `dennis@work.flowers`, and the field is a dynamic enum that rejects an unvalidated literal.
+- **The subcontractor email is a Gmail draft, never a send** (since 2026-12-11, Dennis's call).
+  `draft_v2` gets the same recipient, subject and body the `message` send had; the email reaches the
+  vendor only when Dennis presses Send. A drafted email counts as alerted, so the state Table is
+  unchanged and the draft is not re-created on the next pass.
+- **Setup-session bills get no approval email** (since 2026-12-11). Bills numbered
+  `SS-YYYY-MM-NAME` are the consultant payout bills raised by
+  [`drive-screenshot-to-xero-sales-invoice`](../drive-screenshot-to-xero-sales-invoice/), which already
+  drafts a payout-breakdown email to the consultant. `isSetupSessionBill` matches the number
+  (case-insensitive) on the list response, before the detail read, so the skip costs no Xero call or
+  task; it is checked again on the full read in case the list left the number out. The skip records
+  state with `last_skip_reason`, like the other filters.
 - **Reviving any of the three retired Zaps would double-alert** *and* put ~1,440 Xero calls/day back
   on the tenant. Don't re-enable them; change this Zap instead.

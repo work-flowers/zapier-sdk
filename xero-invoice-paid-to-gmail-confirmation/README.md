@@ -1,14 +1,15 @@
 # Xero Invoice Paid → Gmail Payment Confirmation
 
 Durable workflow (trigger **`read`** — "Updated Sales Invoice" — `XeroCLIAPI@2.20.5`, filtered to
-`change: paid`) that emails the customer a payment confirmation when one of our sales invoices is
-settled. Migrated from the classic Zap *"Send Gmail payment confirmation when invoice paid in
+`change: paid`) that drafts a payment confirmation to the customer in Gmail when one of our sales
+invoices is settled. Migrated from the classic Zap *"Send Gmail payment confirmation when invoice paid in
 Xero"*.
 
-> **This workflow emails customers directly.** It is the only Zap in this repo that sends mail to
-> someone outside work.flowers with no human in the loop. Every confirmation is bcc'd to
-> `dennis@work.flowers`, which is the tripwire: if confirmations stop arriving in that inbox, or
-> arrive for invoices that are not settled, something is wrong here.
+> **Since 2026-12-11 this workflow creates a Gmail DRAFT and never sends** (Dennis's call). The
+> confirmation lands in Drafts in `dennis@work.flowers` with the same recipients, bcc, subject and
+> body the send used to have, and goes to the customer only when Dennis presses Send. Until then it
+> was the only Zap here that mailed someone outside work.flowers with no human in the loop. The bcc
+> to `dennis@work.flowers` is kept, so a sent confirmation still lands in that inbox.
 
 ## What it does
 
@@ -17,7 +18,7 @@ Xero"*.
    *we received your payment*. Only Xero can confirm that, so it is asked.
 3. **Guard — settled in full?** `Status == PAID` **and** `AmountDue == 0`. Anything else stops here.
 4. **Build the recipient list** from the contact and its contact persons.
-5. **Send** the confirmation, bcc `dennis@work.flowers`.
+5. **Draft** the confirmation in Gmail (bcc `dennis@work.flowers`). Nothing is sent.
 
 ```mermaid
 flowchart TD
@@ -35,8 +36,8 @@ flowchart TD
     RE -- no --> X4["⏹ skip — no address in Xero"]
     RE -- yes --> DR{"dryRun?"}
     DR -- yes --> OUT["📄 return composed email<br/><i>nothing sent</i>"]
-    DR -- no --> S["📧 Gmail: Send Email<br/>bcc dennis@work.flowers"]
-    S --> OK["✅ confirmation-sent"]
+    DR -- no --> S["📝 Gmail: Create Draft<br/>bcc dennis@work.flowers<br/><i>Dennis sends it himself</i>"]
+    S --> OK["✅ confirmation-drafted"]
 ```
 
 ## Why the paid-in-full guard is the point of this migration
@@ -89,12 +90,10 @@ sending**.
 | Not settled in full | INV-0077 — AUTHORISED, USD 7,398.17 due | ⏹ skipped, `invoice is not paid in full`. No email. The exact case the classic Zap had no defence against. |
 | Settled in full (dry run) | INV-0075 — PAID, SGD 6,300.00, fully paid 2026-07-16 | 📄 composed: *Payment Received - Invoice INV-0075*, to `ap.scw@securecodewarrior.com`, bcc `dennis@work.flowers`, body carrying `SGD 6,300.00`, `Payment Date: 2026-07-16`, `Reference: PO944`. |
 
-**The live send has not been fired against a customer** — doing so would have emailed Secure Code
-Warrior a payment confirmation they did not need. What is verified is the composed message above,
-plus the identical Gmail input shape exercised for real by
-[`xero-overdue-invoice-to-gmail-reminder`](../xero-overdue-invoice-to-gmail-reminder/), whose
-`draft_v2` call takes the same `to`/`cc`/`subject`/`body`/`body_type`/signature fields and succeeded.
-The bcc makes the first real confirmation self-verifying.
+The draft step uses the same `draft_v2` action and input shape as
+[`xero-overdue-invoice-to-gmail-reminder`](../xero-overdue-invoice-to-gmail-reminder/), whose call
+succeeded for real (`bcc` is a list input on `draft_v2` too). The first real confirmation shows up in
+Drafts, which makes it self-verifying.
 
 ## Cutover
 
@@ -142,7 +141,7 @@ Zap. Only rendering changed:
   confirmed. Part-payments are absorbed by the guard, but a payment applied to an already-PAID
   invoice (an overpayment, or a credit note re-allocated onto it) would confirm twice. A Zapier Table
   keyed on invoice id would close it at no task cost if it ever happens.
-- **Cost:** 1 task per delivery for the Xero read, plus 1 for the send. The classic Zap spent 1 (the
+- **Cost:** 1 task per delivery for the Xero read, plus 1 for the draft. The classic Zap spent 1 (the
   send). The extra read is the price of not telling a customer their invoice is settled when it is
   not.
 

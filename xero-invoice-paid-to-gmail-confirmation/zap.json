@@ -32,11 +32,11 @@
   "version_pinning_note": "Matches every other Durable in this repo. All three are the newest versions published at least 24h before build time, which is what the Vercel sandbox's `pnpm install --config.minimumReleaseAge=1440` requires.",
   "tasks_per_run": {
     "every_delivery": "1 (Xero find_invoice_by_id)",
-    "on_send": "+1 (Gmail send_email)",
+    "on_send": "+1 (Gmail draft_v2, Create Draft)",
     "note": "The classic Zap spent 1 task per delivery (Gmail only) and never re-read the invoice. The extra Xero read is what makes the paid-in-full guard possible; it is the price of not telling a customer their invoice is settled when it is not."
   },
   "email": {
-    "action": "GoogleMailV2CLIAPI write `message` (Send Email) — sends, does not draft",
+    "action": "GoogleMailV2CLIAPI write `draft_v2` (Create Draft) — drafts, never sends (switched from `message`/Send Email on 2026-12-11 at Dennis's request; recipients, bcc, subject and body unchanged)",
     "from": "Not set. The Gmail connection is dennis@work.flowers, so the default sender is already right, and `from` is a dynamic enum that rejects an unvalidated literal.",
     "to": "Contact.EmailAddress plus every Contact.ContactPersons[].EmailAddress with IncludeInEmails !== false, deduped case-insensitively.",
     "bcc": ["dennis@work.flowers"],
@@ -56,7 +56,7 @@
       "result": "outcome 'dry-run'. Subject 'Payment Received - Invoice INV-0075'; to ap.scw@securecodewarrior.com; bcc dennis@work.flowers; body carries SGD 6,300.00, Payment Date 2026-07-16, Reference PO944."
     }
   ],
-  "send_path_note": "The Gmail send step itself has NOT been fired against a real customer — doing so would have emailed Secure Code Warrior a spurious payment confirmation. What is verified: the composed message (above), and the identical Gmail input shape exercised for real by the sibling Zap xero-overdue-invoice-to-gmail-reminder, whose `draft_v2` call takes the same to/cc/subject/body/body_type/signature fields and succeeded (draft 19fa8c76377a87ba). Every confirmation is bcc'd to dennis@work.flowers, so the first live send is self-verifying — check that bcc arrives.",
+  "send_path_note": "Since 2026-12-11 the workflow creates a Gmail draft in dennis@work.flowers and never sends; Dennis sends each confirmation himself. The draft call uses the same `draft_v2` action and input shape as the sibling Zap xero-overdue-invoice-to-gmail-reminder, whose call succeeded for real (draft 19fa8c76377a87ba); `bcc` is a list input on draft_v2 as well. The first real confirmation appears in Drafts, which makes it self-verifying.",
   "dry_run_note": "A manual run accepts `{\"InvoiceID\": \"<guid or INV-nnnn>\", \"dryRun\": true}` and returns the composed message without sending. The Xero trigger never sets `dryRun`, so production is unaffected. Use this rather than firing a real send when testing.",
   "description": "Xero sales invoice marked paid -> re-read the invoice from Xero and, only if it is settled in full, email the customer a payment confirmation (bcc dennis@work.flowers). Migration of the classic Zap 'Send Gmail payment confirmation when invoice paid in Xero'. Adds a paid-in-full guard, a real recipient list built from the contact and its contact persons, and readable dates and amounts.",
   "version_history": [
