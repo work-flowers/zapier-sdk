@@ -116,7 +116,12 @@ run drafts their bill for them (self-billing).
 
   | Consultant | Xero contact | Fee | Email | Bill number |
   | --- | --- | --- | --- | --- |
-  | Nasri Nasir | `e2e623af-408b-4d11-941b-a015ef031f0e` | 10% | nasri@work.flowers | `SS-YYYY-MM-NASIR` |
+  | Nasri Nasir | Beaver Guild `1aa801ff-708c-4c5a-8c32-eceb71650eb1` | 10% | nasri@work.flowers | `SS-YYYY-MM-NASIR` |
+
+  The key is the name the payouts report uses, which need not match the Xero contact. Nasri is
+  billed through his business, Beaver Guild, from the December 2026 sessions on; his bills up to
+  `SS-2026-11-NASIR` stay on his personal contact `e2e623af…`. A replay of an earlier month finds
+  its existing bill by number and skips it, so nothing moves.
 
 - **Dennis Chiuten is exempt** (`BILL_EXEMPT`): he is the PartnerStack payee. Rows with no
   non-zero sessions (e.g. `Ernest Choo (WF)`, a former consultant) produce no lines, so no bill.

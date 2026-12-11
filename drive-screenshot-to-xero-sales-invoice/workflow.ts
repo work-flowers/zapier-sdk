@@ -157,9 +157,12 @@ interface Consultant {
  * run after the invoice and the other bills are created, so nobody goes unpaid quietly.
  */
 const CONSULTANTS: Record<string, Consultant> = {
+  // Keyed on his own name, which is how the payouts report lists him. Paid
+  // through his business from the December 2026 sessions on; the bills before
+  // that stay on his personal contact.
   "nasri nasir": {
-    xeroContactName: "Nasri Nasir",
-    xeroContactId: "e2e623af-408b-4d11-941b-a015ef031f0e",
+    xeroContactName: "Beaver Guild",
+    xeroContactId: "1aa801ff-708c-4c5a-8c32-eceb71650eb1",
     platformFeePercent: 10,
     email: "nasri@work.flowers",
     billSurname: "NASIR",
