@@ -1,5 +1,7 @@
 # Merge Duplicate Contacts
 
+> **Retired 2026-12-12, disabled on Zapier.** The merge now runs as a Notion Worker, [`workers/merge-duplicate-contacts`](https://github.com/work-flowers/notion-workers/tree/main/workers/merge-duplicate-contacts) in work-flowers/notion-workers, with the same behaviour and no Zapier tasks (this Zap spent about 60 a week). The Contacts "Duplicate of edited" automation now POSTs to the Worker's webhook. The code here is kept for reference only.
+
 Merges a Notion Contact into the record its `Duplicate of` relation points at — unless
 the two records carry different LinkedIn profiles — then moves the merged-away record to
 Notion's trash. Nothing is ever permanently deleted.

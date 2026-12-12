@@ -3,7 +3,8 @@
   "workflow_id": "019fa81d-19f4-793e-b8ef-a79c80b8be1c",
   "current_version_id": "01a25918-b8e1-7382-8f69-41d5b8d389d4",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AQY03_v_QxmT9mID3tPnSw",
-  "enabled": true,
+  "retired": "2026-12-12 — retired: the merge moved to the merge-duplicate-contacts Notion Worker (work-flowers/notion-workers, workers/merge-duplicate-contacts), which merges at no Zapier task cost. The Contacts \"Duplicate of edited\" automation now POSTs to the Worker. Disabled with disable_workflow. Code kept for reference. The publisher never republishes a retired Zap.",
+  "enabled": false,
   "is_private": false,
   "trigger": {
     "selected_api": "WebHookCLIAPI@1.2.2",
