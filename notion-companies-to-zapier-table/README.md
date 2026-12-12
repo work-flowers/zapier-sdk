@@ -20,11 +20,11 @@ Each run builds the page's state from the event and does a guarded upsert into t
 
 Moved 2026-12-10, the same day the webhook route shipped (PR 384). **A Notion database automation's webhook leaves out properties that have property-level permissions**, even when the Zapier integration is granted access to them. On Companies that is exactly the four external-ID fields (Harvest Client ID, Google Drive Folder ID, Slack Channel ID, Xero Contact ID), so every automation run fell back to a Notion read. The native trigger reads through the Zapier integration, and its item includes them. The trigger itself is free.
 
-The trigger item flattens properties to plain values and **does not include the `ID` unique id**, so "Notion Company ID" can't be read from it. An update leaves that column as it is (it never changes). A new row needs it, so creating a row reads the page once.
+The trigger item flattens properties to plain values and **does not include the `ID` unique id**, so "Notion Company ID" can't be read from it directly. A formula property on Companies, **`ID Text`** = `format(prop("ID"))`, copies it into a value the item does carry (formulas arrive as `{"type": "string", "string": "…"}`), so a new company's row is created from the trigger item at 0 tasks. Without that property, or when it is empty, an update leaves the column as it is (it never changes) and creating a row reads the page once. **Don't rename or delete `ID Text`**: the run would silently go back to paying 1 task per new company.
 
 ### When it reads Notion (1 task each)
 
-- **Creating a row** from a trigger item (a new company), to fill "Notion Company ID".
+- **Creating a row** from a trigger item that has no usable `ID Text` value, to fill "Notion Company ID".
 - **A restore forwarded by `notion-page-deleted-to-zapier-tables`.** It sends only `{"data": {"id": …}}`.
 - **An event missing a mirrored property or with an unexpected shape.** Rather than blank that column, the run reads Notion and logs the reason (`missing-properties: …`, `unexpected-shape: …`). Every DB-automation webhook lands here today.
 - **Two edits in the same minute.** Notion's `last_edited_time` is minute-granular, so two events stamped with the same minute can't be ordered from the payload. When an event would change a row already stamped with its own minute, the run reads Notion and writes what Notion has now (`tie-…`), and the reconcile does the same if a same-minute write landed after this run's.
@@ -51,7 +51,7 @@ flowchart TD
     D -- yes --> E(["Return snapshot — no writes"])
     D -- no --> U["Guarded upsert: archive-delete / create + dedupe /<br/>update unless stale or unchanged"]
     U --> N{"New row from a<br/>trigger item?"}
-    N -- yes --> N1["Read page from Notion (1 task)<br/>for the Company ID, then create"] --> K
+    N -- "yes, no ID Text" --> N1["Read page from Notion (1 task)<br/>for the Company ID, then create"] --> K
     N -- no --> T{"Would change a row stamped<br/>with the same minute?"}
     T -- yes --> T1["Read page from Notion (1 task),<br/>write what Notion has"] --> K
     T -- no --> K
@@ -90,7 +90,7 @@ to re-create the row.
 
 ## Cost
 
-About 2 to 5 runs a day (one per Companies edit or creation; 50 runs from 2026-12-02 to 2026-12-10 in run history). An edit: **0 tasks** (trigger snapshot, Table calls only). A new company, a restore or a same-minute edit: 1 task. Empty pings: 0. Before 2026-12-10 every run cost 2 tasks; on the DB-automation webhook alone it was 1.
+About 2 to 5 runs a day (one per Companies edit or creation; 50 runs from 2026-12-02 to 2026-12-10 in run history). An edit or a new company: **0 tasks** (trigger snapshot, Table calls only). A restore or a same-minute edit: 1 task. Empty pings: 0. From 2026-12-10 to 2026-12-12, before `ID Text`, 9 real runs cost 6 tasks: 5 new companies at 1 each and one same-minute edit (an edit within a minute of its company's creation). Before 2026-12-10 every run cost 2 tasks; on the DB-automation webhook alone it was 1.
 
 ## Maintainer notes
 
