@@ -11,7 +11,7 @@
   "connections": {
     "notion_wf": "02b73654-15c8-85c3-b16a-07304d2beb17"
   },
-  "description": "Mirror Notion Companies records into Zapier Table 01JM8PH8YM93A482M8BFZ6WKW6, keyed on Notion Page ID. Reads the page from the native Notion trigger item (0 tasks); reads Notion once to create a new row, for restores, for incomplete payloads and for same-minute edits. Guards on last_edited_time, dedupes racing creates, reconciles against the table after 20s. Skips empty pings of the catch URL. Source of truth: https://github.com/work-flowers/zapier-sdk/tree/main/notion-companies-to-zapier-table",
+  "description": "Mirror Notion Companies records into Zapier Table 01JM8PH8YM93A482M8BFZ6WKW6, keyed on Notion Page ID. Reads the page from the native Notion trigger item (0 tasks); reads Notion for restores, for a new row only when the ID Text formula is missing, for incomplete payloads and for same-minute edits. Guards on last_edited_time, dedupes racing creates, reconciles against the table after 20s. Skips empty pings of the catch URL. Source of truth: https://github.com/work-flowers/zapier-sdk/tree/main/notion-companies-to-zapier-table",
   "deployments": [
     {
       "name": "catch-hook",
@@ -77,7 +77,7 @@
         "params": {
           "datasource": "21991b07-11ac-80b0-b787-000b3d3995f6"
         },
-        "trigger_note": "Instant trigger (Notion webhook; runs start within ~30-45 s of the edit, verified from run history 2026-12-10) on the work.flowers Notion connection; the trigger itself is free. A new company has no row yet, and the item lacks the `ID` unique id, so this path reads the page once (1 task) to create the row complete."
+        "trigger_note": "Instant trigger (Notion webhook; runs start within ~30-45 s of the edit, verified from run history 2026-12-10) on the work.flowers Notion connection; the trigger itself is free. The item lacks the `ID` unique id, so the row's Company ID comes from the `ID Text` formula property (format(prop(\"ID\"))); without it this path reads the page once (1 task) to create the row complete."
       },
       "description": "Native Notion trigger: New Data Source Item on Companies.",
       "deploy": {

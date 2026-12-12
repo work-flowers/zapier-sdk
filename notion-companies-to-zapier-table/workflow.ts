@@ -115,7 +115,8 @@ type PageSnapshot = {
   lastEdited: string; // ISO timestamp from Notion
   data: Record<string, string>;
   // False when a column could not be read from the event (the native trigger
-  // leaves out the `ID` unique-id property, so "Notion Company ID" is missing).
+  // leaves out the `ID` unique-id property, so "Notion Company ID" is missing
+  // unless the `ID Text` formula carries it).
   // Missing columns are left untouched on an update, and a create reads the
   // page from Notion first so a new row is never written half-filled.
   complete: boolean;
@@ -155,6 +156,31 @@ function snapshotFromPage(p: any): PageSnapshot {
 // the unique-id property.
 const TRIGGER_PROPS = ["Company Name", "Website", ...RICH_TEXT_PROPS] as const;
 
+// Formula property on Companies, `format(prop("ID"))`, that copies the unique
+// id into a value the trigger item does carry (formulas arrive flattened as
+// `{type: "string", string: "…"}`). Optional: while it is missing or empty,
+// creating a row still reads the page from Notion for the Company ID.
+const ID_TEXT_PROP = "ID Text";
+
+/**
+ * "COM-123" from the flattened `ID Text` formula, or "" when it can't be read.
+ * Accepts the formula's string, a bare number, or digits only (prefixed with
+ * COM, the Companies unique-id prefix the Notion read also defaults to).
+ */
+function companyIdFromTrigger(v: unknown): string {
+  let raw: unknown = v;
+  if (raw && typeof raw === "object") {
+    const o = raw as Record<string, unknown>;
+    raw = o.string ?? o.number ?? "";
+  }
+  if (typeof raw === "number" && Number.isInteger(raw) && raw > 0) return `COM-${raw}`;
+  if (typeof raw !== "string") return "";
+  const s = raw.trim();
+  if (/^[0-9]+$/.test(s)) return `COM-${s}`;
+  if (/^[A-Za-z][A-Za-z0-9-]*-[0-9]+$/.test(s)) return s;
+  return "";
+}
+
 /**
  * The snapshot carried by a native Notion trigger item (New / Updated Data
  * Source Item). Its `properties` are flattened to plain values, so text comes
@@ -181,13 +207,17 @@ function snapshotFromTriggerItem(raw: unknown, pageId: string): { snap?: PageSna
   const website = str("Website");
   if (website) data["Domain"] = website; // link field: leave untouched when empty
   for (const f of RICH_TEXT_PROPS) data[f] = str(f);
+  // The Company ID comes from the `ID Text` formula when it is there; without
+  // it the snapshot is incomplete and a create reads the page instead.
+  const companyId = companyIdFromTrigger(props[ID_TEXT_PROP]);
+  if (companyId) data["Notion Company ID"] = companyId;
   return {
     snap: {
       pageId: dashUuid(String(item.id)),
       archived: Boolean(item.archived || item.is_archived || item.in_trash),
       lastEdited: String(item.last_edited_time),
       data,
-      complete: false,
+      complete: Boolean(companyId),
     },
   };
 }
@@ -354,7 +384,7 @@ async function guardedUpdate(record: any, snap: PageSnapshot, fromNotion: boolea
 const workflow = defineDurable({
   name: "notion-companies-to-zapier-table",
   description:
-    "Mirror a Notion Companies record into the company-ID Zapier Table, keyed on Notion Page ID. Reads the page from the Notion trigger item or webhook payload (0 tasks); reads Notion only to create a row, when the payload is incomplete, or when two edits share a minute. Guards updates on last_edited_time, dedupes racing creates, and reconciles against the table after a short delay.",
+    "Mirror a Notion Companies record into the company-ID Zapier Table, keyed on Notion Page ID. Reads the page from the Notion trigger item or webhook payload (0 tasks, creates included once the ID Text formula exists); reads Notion only for restores, incomplete payloads, or two edits in one minute. Guards updates on last_edited_time, dedupes racing creates, and reconciles against the table after a short delay.",
   inputSchema: InputSchema,
   run: async (ctx, rawInput) => {
     const norm = normalizeInput(rawInput);
@@ -404,8 +434,8 @@ const workflow = defineDurable({
     //    calls are free.
     let outcome = await ctx.step("upsert-table-record", () => upsertSnapshot(snap, fromNotion));
 
-    // 2a. A new row from a trigger item, which lacks the Company ID: read the
-    //     page once so the row is created complete.
+    // 2a. A new row from a trigger item without the `ID Text` formula, so
+    //     without the Company ID: read the page once so the row is complete.
     if (outcome === "needs-full-page") {
       const full = await ctx.step("fetch-notion-page-create", () => fetchPageSnapshot(pageId));
       paidFetches++;
