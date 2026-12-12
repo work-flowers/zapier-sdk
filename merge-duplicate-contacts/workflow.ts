@@ -387,13 +387,14 @@ function isAlreadyTrashed(status: number, body: string): boolean {
  *     so the record being thrown away could be the one to keep.
  */
 function archiveBlocker(opts: {
-  hasContent: boolean | null;
+  /** "not-checked": the content read was skipped because sourceOlder already blocks. */
+  hasContent: boolean | null | "not-checked";
   sourceOlder: boolean;
   mergeIncomplete?: string | null;
 }): string | null {
   if (opts.mergeIncomplete) return opts.mergeIncomplete;
   if (opts.hasContent === null) return "could not check whether it has page content";
-  if (opts.hasContent) return "it has page content, which the merge does not copy";
+  if (opts.hasContent === true) return "it has page content, which the merge does not copy";
   if (opts.sourceOlder) return "it is OLDER than the record it was merged into, so check the survivor is the one you want";
   return null;
 }
@@ -967,11 +968,17 @@ const workflow = defineDurable(
       };
     }
 
-    // The read and the write live in ONE step so a retry re-reads both pages
-    // rather than patching from state that has since moved.
+    // The first attempt builds the patch from the reads above: they are
+    // seconds old, with no write in between, and re-reading both pages cost 2
+    // tasks on every merge (2026-12-12). A RETRY re-reads both inside the step,
+    // so it never patches from state that may have moved while it backed off.
+    // (After a process restart the counter is back at 0 and the first attempt
+    // uses the journaled reads again — still the same run's, minutes old at most.)
+    let mergeAttempts = 0;
     const result = await ctx.step("merge-into-target", async () => {
-      const freshSource = await readPage(sourceId);
-      const freshTarget = await readPage(targetId);
+      mergeAttempts += 1;
+      const freshSource = mergeAttempts === 1 ? source : await readPage(sourceId);
+      const freshTarget = mergeAttempts === 1 ? target : await readPage(targetId);
       if (!freshSource || !freshTarget) {
         throw new Error("could not re-read both pages before patching — retrying");
       }
@@ -1020,9 +1027,13 @@ const workflow = defineDurable(
       ? { copied: [], incomplete: [] }
       : await writeOverflow(ctx, result.overflow ?? [], targetId);
     const copiedAll = [...result.copied, ...overflowResult.copied];
+    // An older source stays in place whatever its content, so skip the paid
+    // content read (1 task) there. The comment then names the age, not the content.
     const hasContent = sourceGone
       ? null
-      : await ctx.step("check-source-content", async () => hasPageContent(sourceId));
+      : sourceOlder
+        ? "not-checked"
+        : await ctx.step("check-source-content", async () => hasPageContent(sourceId));
     const relationLimit = overflowResult.incomplete[0];
     const blocker = sourceGone
       ? "a page went to the trash during the merge"

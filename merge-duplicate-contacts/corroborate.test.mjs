@@ -268,6 +268,8 @@ check("an unreadable content check blocks the trash",
   archiveBlocker({ hasContent: null, sourceOlder: false }) !== null, true);
 check("an older source blocks the trash (Duplicate of may point the wrong way)",
   archiveBlocker({ hasContent: false, sourceOlder: true }) !== null, true);
+check("an older source with its content read skipped is blocked, and says why",
+  archiveBlocker({ hasContent: "not-checked", sourceOlder: true }), "it is OLDER than the record it was merged into, so check the survivor is the one you want");
 check("an incomplete over-limit relation merge blocks the trash",
   archiveBlocker({ hasContent: false, sourceOlder: false, mergeIncomplete: "Meeting Notes was not copied" }) !== null, true);
 check("Notion's already-archived 400 reads as success; nothing else does",

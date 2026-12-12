@@ -59,7 +59,7 @@ flowchart TD
     G -- yes --> H["Comment: mutual,<br/>no survivor"] --> Y(["Nothing copied"])
     G -- no --> I{"Different LinkedIn<br/>profiles?"}
     I -- yes --> J["Comment: two<br/>different people"] --> Y
-    I -- no --> K["Re-read both,<br/>build patch"]
+    I -- no --> K["Build patch from those reads<br/>(re-read both only on a retry)"]
     K --> L["PATCH target:<br/>fill empties, OR checkboxes,<br/>UNION multi-values"]
     L --> R["Relations over 100:<br/>link from each related<br/>page's reverse side"]
     R --> P{"Source has page content,<br/>is older than target, or a<br/>link could not be added?"}
@@ -175,9 +175,15 @@ action's cached schema omits recently-added ones — a `properties|||New Prop|||
 key that doesn't exist yet fails at run time. `PATCH /v1/pages/{id}` with a Notion
 properties object sidesteps the cache entirely.
 
-Raw `sdk.fetch` calls are billed (only Zapier Tables ops are free). A merge costs
-roughly 5–8 requests: two page reads, any relation paging, one PATCH, one comment
-listing, one comment write. Merges are rare, so this is not a hot path. A relation over
+Raw `sdk.fetch` calls are billed (only Zapier Tables ops are free). A merge that trashes
+its source costs **7 tasks**: read source, read target, PATCH target, read source content,
+list comments, post comment, trash source, plus any relation paging. A source older than its
+target costs **5**: it stays in place whatever its content, so the content read is skipped,
+and so is the trash. Until 2026-12-12 the merge step re-read both pages before patching
+(9 and 7 tasks). It now builds the patch from the reads made seconds earlier in the same
+run, and re-reads only when the step is retried, so a retry never patches from stale state.
+The Notion automation's payload carries the page id and no properties (checked on a
+2026-12-10 run), so it can't stand in for the source read. Merges are rare, so this is not a hot path. A relation over
 the 100-per-write limit adds one schema read plus **two requests per missing link**
 (read the related page, PATCH its reverse relation): the 2026-12-08 `Meeting Notes` case (150 on the target plus
 1 from the source) needed 1 link, so 2 tasks. Above 10 such links the merge stops short instead (`MAX_REVERSE_LINKS`), so
