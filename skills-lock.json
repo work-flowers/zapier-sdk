@@ -1,50 +1,50 @@
 {
   "skills": {
     "workflows-create": {
-      "commit": "6a3cd8d68d45346e7601fceaf7f9b18d99631136",
-      "computedHash": "31eb086d4497274022b2df0be70530e31322f5d940fee8f67834ea607261dc9a",
+      "commit": "489ed95c4e287c9cbee710d56c44ba7dec838c05",
+      "computedHash": "6bc7e66e68baeea690c7a66bbf8df28c276f6ec12442e545d44f7ebfb41b4dd2",
       "skillPath": "skills/workflows/create/SKILL.md",
       "source": "zapier/agent-skills",
       "sourceType": "github"
     },
     "workflows-doctor": {
-      "commit": "1d0ab9711a18def8dc9a6d290c00064e6501144a",
-      "computedHash": "40f9dced05497c7444fabf9bc893f556930e0fc2e0e2964b74b50fcac98dd8f6",
+      "commit": "489ed95c4e287c9cbee710d56c44ba7dec838c05",
+      "computedHash": "04461342f91d946faf68c16134e5b6b951a9f0d18985d30bd273e467881fc79d",
       "skillPath": "skills/workflows/doctor/SKILL.md",
       "source": "zapier/agent-skills",
       "sourceType": "github"
     },
     "workflows-history": {
-      "commit": "6a3cd8d68d45346e7601fceaf7f9b18d99631136",
-      "computedHash": "2693b5686db2f3b72f7ed461adff6890f0a7187cbaac125f73fa800192cc001f",
+      "commit": "489ed95c4e287c9cbee710d56c44ba7dec838c05",
+      "computedHash": "1c05273d74cc4cf44a45f36fa7a88bcbbf1491f1a1122d680e20a534045b3e18",
       "skillPath": "skills/workflows/history/SKILL.md",
       "source": "zapier/agent-skills",
       "sourceType": "github"
     },
     "workflows-install": {
-      "commit": "1d0ab9711a18def8dc9a6d290c00064e6501144a",
-      "computedHash": "425e965660d59241fb0e8fcc3066e80b7dac6a1713d9d52ac2230fc1d5095a5c",
+      "commit": "489ed95c4e287c9cbee710d56c44ba7dec838c05",
+      "computedHash": "85f8b8f53715b4534bbefe4d8f0a7bd4f0454479b540e8eb318c0a8fda34d29f",
       "skillPath": "skills/workflows/install/SKILL.md",
       "source": "zapier/agent-skills",
       "sourceType": "github"
     },
     "workflows-list": {
-      "commit": "1d0ab9711a18def8dc9a6d290c00064e6501144a",
-      "computedHash": "7ea96017f496f88ced322661a97489f6b8e21e871b4374c9c0185fb92d3dd1fb",
+      "commit": "489ed95c4e287c9cbee710d56c44ba7dec838c05",
+      "computedHash": "fc09c111325182e9d30020a0fef922f847bf1c8e5e78a5334b21897077d87d47",
       "skillPath": "skills/workflows/list/SKILL.md",
       "source": "zapier/agent-skills",
       "sourceType": "github"
     },
     "workflows-modify": {
-      "commit": "1d0ab9711a18def8dc9a6d290c00064e6501144a",
-      "computedHash": "bc35f835f27781aa560bf13e1b0244f98f7c406c002fa258aaf160630c18809a",
+      "commit": "489ed95c4e287c9cbee710d56c44ba7dec838c05",
+      "computedHash": "e5ca61ed0fcd1449928557ddb1cc57410b703f9266fb376dfb930cafefa43f4c",
       "skillPath": "skills/workflows/modify/SKILL.md",
       "source": "zapier/agent-skills",
       "sourceType": "github"
     },
     "zapier-sdk": {
-      "commit": "555a2cdfa9ec1b6fbc331f8c8172225a792cec8f",
-      "computedHash": "13518d280b3e76d94ffc712a50ebf3f528e2a9cda12a00c1cc2bc38262140eff",
+      "commit": "632c4e4fe103260215431bfc3e1081c943736910",
+      "computedHash": "87ddda92a12f7c4d0ad75a863c4fa6a2fb5c0fdd3547cae356e8fa6ebfecf292",
       "skillPath": "skills/zapier-sdk/SKILL.md",
       "source": "zapier/sdk",
       "sourceType": "github"
