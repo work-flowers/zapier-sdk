@@ -67,7 +67,11 @@ is asked again with it. See [Sources](#sources) and
    [The 30-second action limit](#the-30-second-action-limit). (Added 2026-10-15.)
    **If this produced a verified address, Apollo is not called.**
 6. **Fallback: enrich via Apollo** — when HarvestAPI was not tried, found no
-   profile, errored, or found the profile **without** a verified address. One
+   profile, errored, or found the profile **without** a verified address,
+   **unless the contact's Primary Email is already a work address**: then
+   Apollo could add at most a Secondary, so it is not asked (since
+   2026-12-14; see [Only pay for what can change the
+   page](#only-pay-for-what-can-change-the-page-2026-12-14)). One
    synchronous `POST /api/v1/people/match` with every identifier the contact
    holds (Primary Email, LinkedIn URL, rendered name, domain;
    `reveal_personal_emails` and `reveal_phone_number` off). The match is then
@@ -167,13 +171,16 @@ flowchart TD
     NI -- no --> L{"LinkedIn URL set?"}
     L -- yes --> H["HarvestAPI find_profile<br/>(sync, findEmail on;<br/>one retry on the 30s timeout)"]
     H -- "profile + deliverable,<br/>valid email" --> E
-    H -- "profile, no verified email<br/>(kept; email from Apollo)" --> AP
+    H -- "profile, no verified email,<br/>work Primary already set" --> E
+    H -- "profile, no verified email,<br/>no or consumer Primary<br/>(kept; email from Apollo)" --> AP
     H -- "no profile / error" --> AP
     L -- no --> AP
     AP["Apollo people/match<br/>(email, LinkedIn URL,<br/>rendered name, domain)"]
     AP -- "no match / error / skipped" --> D{"HarvestAPI profile?"}
     D -- yes --> E
-    D -- no --> DX(["PATCH Enrichment Notes<br/>with the reasons, return"])
+    D -- no --> DB{"Button press?"}
+    DB -- yes --> DX(["PATCH Enrichment Notes<br/>with the reasons, return"])
+    DB -- no --> DN(["Return, no write<br/>(0 tasks after the lookups)"])
     AP -- "match" --> CO{"Apollo match corroborated?<br/>shared address · LinkedIn slug ·<br/>known company domain"}
     CO -- "no" --> STRIP["Drop its LinkedIn URL + photo;<br/>its address → Path U"]
     STRIP --> E
@@ -195,8 +202,11 @@ flowchart TD
     LW["Write Linkedin only if the<br/>profile slug changed"] --> J
     J{"Profile photo?<br/>(placeholder filtered)"}
     J -- yes --> IC["Path C: import into Notion<br/>(file_uploads external_url<br/>+ status poll)"]
-    J -- no --> JC
-    IC --> JC
+    J -- no --> NN
+    IC --> NN
+    NN{"Anything new?<br/>a changed property, a photo,<br/>a Path U address,<br/>or a button press"}
+    NN -- no --> NNS(["Return, no write"])
+    NN -- yes --> JC
     JC["One PATCH of the page:<br/>properties, Last Enriched,<br/>Enrichment Notes, icon + cover"]
     JC --> K(["Return pageId, enriched, source, emailPath, iconUpdated"])
 ```
@@ -417,11 +427,48 @@ match and a notes PATCH, 2 tasks, on most runs it covers).
 | Path | Calls | Tasks |
 |---|---|---|
 | No Primary Email and no LinkedIn URL, automatic run | none | 0 |
-| Skipped (no source found anything) | Apollo match, notes PATCH | 2 (3 with a HarvestAPI lookup) |
+| Nothing found, automatic run | Apollo match (and HarvestAPI) | 1–2 (was 2–3) |
+| Nothing found, button press | lookups, notes PATCH | 2–3 |
+| Found nothing the page lacks, automatic run | lookups only | 1–2 (was 2–3) |
 | Enriched, no photo | HarvestAPI and/or Apollo, PATCH | 2–3 |
-| Enriched with photo | lookups, upload, status poll, PATCH | 4–6 (was 5–8) |
+| LinkedIn contact with a work Primary, with photo | HarvestAPI, upload, status poll, PATCH | 4 (was 5) |
+| Enriched with photo, otherwise | lookups, upload, status poll, PATCH | 4–6 |
 
 Each HarvestAPI timeout retry adds one; Zapier Table reads and writes are free.
+
+## Only pay for what can change the page (2026-12-14)
+
+From 2026-12-07 to 12-13, the 32 runs that made a paid call cost about 2.7 tasks
+each. Two calls in them could not change the page:
+
+- **Apollo after HarvestAPI, on a contact with a work Primary.** HarvestAPI
+  read the contact's own profile but found no verified address, so Apollo was
+  asked for one. A corporate Primary is never replaced (Path G), so the most
+  Apollo could add was a Secondary, and on 2026-12-13 it returned the Primary
+  the contact already had (Mario Dean, Pranetth Praneeth). Apollo is now
+  skipped there, and the notes say `Apollo: not asked, the Primary Email is
+  already a work address`. It still runs for a contact with no Primary or a
+  consumer one, without a LinkedIn URL (it may find the URL), and whenever
+  HarvestAPI found nothing. Saves 1 task on most LinkedIn runs.
+- **A PATCH with nothing new.** 13 of those 32 runs were Apollo plus a PATCH
+  on a new contact that had only an email, and in every one sampled Apollo
+  returned the address the contact already had and nothing else. The PATCH
+  then wrote only `Last Enriched` and the notes. An automatic run now skips
+  its PATCH when no property would change (each text and select value is
+  compared with the trigger payload), no photo was stored and no Path U
+  address needs naming; the output carries `pageWritten: false`. An automatic
+  run that found nothing at all skips its notes PATCH the same way. A button
+  press always writes, so whoever pressed it sees the outcome. Saves 1 task on
+  those runs. The trade-off: such a contact keeps an empty `Last Enriched` and
+  `Enrichment Notes`, so "never enriched" and "enriched, nothing found" look
+  the same on the page; the run history tells them apart.
+
+The photo's **status poll stays** (1 task per photo): it is what reads the
+imported file's type and size, the second guard against LinkedIn's placeholder
+silhouette (see [Path C](#path-c-profile-photo--page-icon-and-cover)).
+
+Expected saving: ~60–70 tasks a month at ~4 runs a day (~120 runs, ~300
+tasks a month after the 2026-12-13 double-run fix).
 
 ## Skip without an identifier (2026-12-10)
 
