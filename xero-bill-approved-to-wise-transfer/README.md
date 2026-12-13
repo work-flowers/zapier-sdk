@@ -34,10 +34,10 @@ flowchart TD
     M -- "no row / blank recipient" --> S4["⏹ skip — pay by hand"]
     M -- "two rows" --> X2["❌ throw — fix the map"]
     M -- "one recipient" --> R["🌐 Wise GET recipient · 1 task"]
-    R --> C{"bank recipient: active · not ours ·<br/>same currency as the bill · our profile?<br/>(Wise account: unreadable, skip)"}
+    R --> C{"bank recipient: active · not ours ·<br/>receives the bill's currency (or the row's<br/>Pay Out Currency) · our profile?<br/>(Wise account: unreadable, skip)"}
     C -- no --> X3["❌ throw — no transfer"]
-    C -- yes --> Q["🌐 Wise quote · bill currency + amount · 1 task"]
-    Q --> QC{"quote = bill currency, amount,<br/>recipient? Wise account → payOut BALANCE?"}
+    C -- yes --> Q["🌐 Wise quote · 1 task<br/>receive the bill's amount, or (Pay Out Currency)<br/>send the bill's amount and convert"]
+    Q --> QC{"quote = bill currency, amount,<br/>payout currency, recipient?<br/>Wise account → payOut BALANCE?"}
     QC -- no --> X4["❌ throw — no transfer"]
     QC -- yes --> W["🌐 Wise transfer · UNFUNDED · 1 task<br/>customerTransactionId = Xero InvoiceID<br/>reference = bill number"]
     W --> L["📝 record row · free"]
@@ -54,6 +54,7 @@ Zapier Table `01M9KK2SXHW7TT2WR8QGG6QVQD`, one row per **Xero contact + currency
 | Xero Contact Name | for humans only |
 | Currency | the bill currency this row pays (`SGD`, `USD`, …) |
 | Wise Recipient ID | the numeric Wise recipient id; blank = not picked yet |
+| Pay Out Currency | blank = the bill's currency. Set it only when the recipient receives another currency (a USD bill to an SGD-only account) |
 | Wise Recipient Name, Notes | for humans only |
 
 - **No row** for a contact means it isn't paid by Wise transfer (card subscriptions, payroll), so the
@@ -61,6 +62,14 @@ Zapier Table `01M9KK2SXHW7TT2WR8QGG6QVQD`, one row per **Xero contact + currency
 - A contact paid in two currencies needs **two rows**, one per currency, each pointing at a recipient
   that receives that currency. A bill in a currency with no row is skipped and has to be paid by hand.
 - Two rows for the same contact and currency is an error, never a guess.
+- **Pay Out Currency converts, and only where a row says so.** The bill's exact amount is *sent* from
+  the same-currency balance (USD bills from USD), and Wise's fee and rate come out of it: the payee
+  receives the converted remainder. The recipient must receive the Pay Out Currency, and the quote
+  must send exactly the bill's amount in the bill's currency. Only SGD and USD bills can convert,
+  since those are the balances we hold. The payee should agree to carry the rate and the fee first.
+  First used for a contractor billing in USD whose business account takes only SGD (Dec 2026).
+- Zapier Tables can't blank a field through the API (an empty value is ignored), so to stop paying a
+  row, delete it rather than clearing its Wise Recipient ID.
 - To add a vendor: create the Wise recipient by hand (or ask Claude to create it through the Zapier
   MCP), then add the row.
 
@@ -84,7 +93,7 @@ Dennis to pick.
   prepare transfers for bills approved (and probably paid) long ago.
 - **Part-paid bills** are skipped: pay the remainder by hand.
 - **Source currency.** SGD and USD bills are quoted from the same-currency balance; anything else
-  converts from SGD. Dennis can still choose how to fund it in Wise.
+  converts from SGD. A row with a Pay Out Currency always sends from the bill's currency. Dennis can still choose how to fund it in Wise.
 - **Reference** is the bill number, cleaned to letters, digits, space, `-`, `.` and `/`, and cut to 18
   characters, which every rail we use accepts. A bill without a number gets `Bill <first 8 of its id>`.
 
