@@ -17,7 +17,7 @@ contact** the next time that person registers with it.
 ## Trigger
 
 Notion DB automation on the **Contacts** DB (Primary Email or Secondary Email edited)
-→ webhook (`WebHookCLIAPI@1.1.1` / `hook_v2`, no auth). Payload:
+→ webhook (`WebHookCLIAPI@1.2.2` / `hook_v2`, no auth). Payload:
 `{ data: { id, in_trash, properties: { "Primary Email": { email }, "Secondary Email": { multi_select: [{ name }] } } } }`.
 
 The same webhook also accepts Notion's **integration-webhook** shape,
@@ -63,23 +63,23 @@ several generations of automation, in both spellings; a mismatch used to read as
 ```mermaid
 flowchart TD
     A["Webhook: Contacts DB automation<br/>(email edited) or Notion<br/>page.deleted / page.undeleted"] --> U{"Restored from trash?"}
-    U -- yes --> RS["Re-index its addresses<br/>(create / reclaim / skip)"]
+    U -- yes --> RS["Read the restored page 💲<br/>and re-index its addresses<br/>(create / reclaim / skip)"]
     U -- no --> T{"Contact in trash?"}
-    T -- yes --> M1["Snapshot its addresses<br/>(payload + rows it owns)"]
+    T -- yes --> M1["Read the trashed page 💲<br/>+ snapshot its addresses<br/>(payload, page, rows it owns)"]
     M1 --> M2{"Trashed page readable?"}
     M2 -- no --> MS(["Leave the Table alone"])
-    M2 -- yes --> M2b{"Live 'Duplicate of' /<br/>'Duplicated by' link?"}
+    M2 -- yes --> M2b{"Live 'Duplicate of' /<br/>'Duplicated by' link?<br/>(reads each linked page 💲)"}
     M2b -- "no (genuine delete)" --> MD(["Delete the rows it owns"])
-    M2b -- "yes (merge)" --> M3["Hand addresses to survivor<br/>(move / recreate / skip)"]
-    M3 --> M4["ctx.wait 5 min<br/>(outlast the row-deleting automation)"]
+    M2b -- "yes (merge)" --> M3["Read survivor 💲, hand addresses<br/>to it (move / recreate / skip)"]
+    M3 --> M4["Re-read survivor 💲"]
     M4 --> M5["Re-check: recreate<br/>anything deleted meanwhile"]
-    T -- no --> B["Extract page id + all emails<br/>(email prop, multi_select, comma string —<br/>validated, lowercased, deduped)"]
+    T -- no --> B["Take page id + all emails<br/>from the automation payload 🆓<br/>(no page read: email prop, multi_select,<br/>comma string — validated, lowercased, deduped)"]
     B -- "no page id / no valid emails" --> S(["Skip (clean no-op)"])
     B --> C{"For each email:<br/>Table row?"}
     C -- none --> D["Create row<br/>(Email → Page ID, Type)"]
     C -- "→ this page" --> E["No-op"]
     C -- "empty Page ID" --> F["Self-heal row<br/>onto this page"]
-    C -- "→ other page" --> O{"Owner in trash?"}
+    C -- "→ other page" --> O{"Owner in trash?<br/>(reads the owner page 💲)"}
     O -- yes --> R["Reclaim row<br/>onto this contact"]
     O -- no --> G["Collect conflict"]
     D --> H
@@ -87,10 +87,38 @@ flowchart TD
     F --> H
     R --> H
     G --> H{"Any conflicts?"}
-    H -- yes --> I["Add owning page to<br/>'Possible duplicate of' on this contact<br/>(union, never replace)"]
+    H -- yes --> I["Read this contact 💲, add owning page to<br/>'Possible duplicate of' 💲 if not there<br/>(union, never replace)"]
     I --> J
     H -- no --> J(["Return indexed / unchanged / healed /<br/>reclaimed / duplicates"])
 ```
+
+💲 = a Notion read or write through `sdk.fetch`/`runAction` (1 task each). 🆓 = no paid
+call. Every Zapier Table read and write is free, so the plain boxes cost nothing.
+
+## Cost
+
+**Runs:** about 120 a month (BigQuery `run_task_estimate`, 2026-11-12 to 2026-12-12:
+120 runs, ~58 tasks). Most are email or phone edits from the Contacts automation; a
+handful are `page.deleted` / `page.undeleted` events.
+
+**An ordinary email or phone edit costs 0 tasks.** The emails and phone come from the
+automation payload and everything after that is Table calls. The page is never
+re-fetched on this path. Notion is only called in the cases below.
+
+| Path | Tasks |
+|---|---|
+| Email / phone edit, every address already this contact's or new | 0 |
+| …an address is owned by another contact | +1 per such address (owner read) |
+| …that owner is live (a collision) | +2 more (read this contact, write `Possible duplicate of`), or +1 when the flag is already there. Once per run |
+| Empty ping, verification ping, another data source's page, no valid emails | 0 |
+| Contact trashed, genuine delete | 1 (trashed page), +1 per `Duplicate of` link it still holds |
+| Contact trashed, merged away | ~4 (trashed page, survivor lookup, survivor read, survivor re-check) |
+| Contact restored | 1 (page read), +1 per address another contact owns |
+
+Almost all of the month's tasks come from merges and deletes (the 2026-12-08 manual
+merge batch alone was 23) and from collision checks. The second survivor read on the
+merge path is the only cut left, about 1 task a merge; Dennis chose to keep it
+(2026-12-12).
 
 ## Why the flag is not `Duplicate of` (2026-07-28)
 
