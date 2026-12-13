@@ -1,0 +1,58 @@
+{
+  "name": "wise-new-recipient-to-recipient-map",
+  "workflow_id": null,
+  "current_version_id": null,
+  "trigger_url": null,
+  "enabled": false,
+  "is_private": false,
+  "deploy": {
+    "state": "pending-create",
+    "workflow_name": "wise-new-recipient-to-recipient-map",
+    "description": "New Wise recipient (API by Zapier poll of GET /v2/accounts, every 15 min) -> a row in the Wise Recipient Map Zapier Table with the Wise id, name and currency, and the Xero contact pre-filled when exactly one Xero contact has the recipient's email (else its company domain), blank otherwise. 1 Xero read per new recipient. Never writes to Wise or Xero. Source of truth: github.com/work-flowers/zapier-sdk/tree/main/wise-new-recipient-to-recipient-map",
+    "enable_on_publish": true
+  },
+  "trigger": {
+    "selected_api": "App235435CLIAPI@2.2.2",
+    "action": "poll",
+    "authentication_id": "023b4433-c4cc-8857-9613-4637679d35b0",
+    "params": {
+      "method": "GET",
+      "url": "https://api.wise.com/v2/accounts",
+      "query_params": [
+        "profileId=80913588",
+        "size=20"
+      ],
+      "response_filter": ".content | map({id, profileId, name: (.name.fullName // .accountHolderName), email, currency, country, type, active, ownedByCustomer, summary: .longAccountSummary})",
+      "dedupe_key": ".id",
+      "_zap_polling_interval_minutes": 15
+    },
+    "params_note": "API by Zapier 'New Item From API' (polls are free). GET /v2/accounts lists active recipients newest first in `content` (checked 2026-12-13 with size=2). The response filter keeps only the fields the code uses (email is kept for the Xero contact match), so account numbers and addresses never reach Zapier's run history. Wise-account (Wise-to-Wise) recipients are hidden from this list, so they are never logged. `_zap_polling_interval_minutes` is the undocumented durable poll interval (verified 2026-11-04); without it a durable poller runs about once a minute.",
+    "authentication_note": "API by Zapier connection 'Wise - workFlowers' (Wise personal token, business profile 80913588), the same one xero-bill-approved-to-wise-transfer calls as wise_wf."
+  },
+  "connections": {
+    "xero_wf": "02336808-1736-878b-a0a8-87e02bb0aec3"
+  },
+  "connections_note": "xero_wf is Xero work.flowers (tenant 62699a8c-3351-40e8-9265-bdca5e037b03), read-only here: one summary GET /Contacts per new recipient through _zap_raw_request. Never a Knoxx connection. The Wise credential lives on the trigger.",
+  "connectionless_apps": {
+    "ZapierTables": "sdk.listTableRecords / createTableRecords, no connection, no task cost"
+  },
+  "zapier_durable_version": "0.18.3",
+  "dependencies": {
+    "@zapier/zapier-sdk": "0.130.3"
+  },
+  "version_pinning_note": "Same durable/SDK pair as xero-bill-approved-to-wise-transfer.",
+  "tables": {
+    "recipient_map": {
+      "id": "01M9KK2SXHW7TT2WR8QGG6QVQD",
+      "name": "Wise Recipient Map",
+      "role": "Written here: one row per new recipient, Xero Contact ID pre-filled on a unique email/domain match, else blank. Read by xero-bill-approved-to-wise-transfer, which matches on Xero Contact ID, so a blank row is ignored until Dennis fills it."
+    }
+  },
+  "cost": "Skipped runs (old, own, inactive, already mapped): 0 tasks. A new recipient with an email: 1 task (Xero contact list); without an email: 0. Polls are free; Tables are free.",
+  "matching": {
+    "order": "exact email (case-insensitive) -> email domain, against active Xero contacts",
+    "domain_rule": "skipped for personal providers (gmail.com etc.) and work.flowers",
+    "ambiguous": "two or more candidates at a stage = no match, contact left blank, candidates named in Notes",
+    "checked_2026_12_13": "Xero emails on vendor contacts: Vanta and Beaver Guild match their Wise recipient email exactly; Eugene Thuraisingam, Brilliant Color, Private Venue, Slack, Xero, MyRepublic have none. Xero has no domain field; the domain comes from the contact's email."
+  }
+}
