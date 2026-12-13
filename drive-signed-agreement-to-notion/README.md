@@ -18,6 +18,20 @@ flowchart TD
     U --> N["🔔 separate Notion agent<br/>extracts type/dates/amount/signatories<br/>from the attached file"]
 ```
 
+## Cost
+
+**Runs:** one per file dropped into Signed Agreements, about 9 a month (BigQuery
+`run_task_estimate`, 2026-11-12 to 2026-12-12: 9 runs, 45 tasks; first run in the window
+on 2026-11-26, so the monthly figure is uncertain).
+
+| Path | Tasks |
+|---|---|
+| Skip: not a PDF, or trashed | 0 |
+| Agreement: AI extraction (`standard/auto`, 1x), Drive rename, Notion create with the default template (2 calls), attach the PDF | 5 |
+
+So ~45 tasks a month at the window's pace. The Notion agent that fills in the rest of the
+page runs in Notion, not on Zapier tasks.
+
 ## Why the scope was cut down
 
 The classic Zap's single AI call extracted 9 fields (currency, amount, counterparty, effective date,

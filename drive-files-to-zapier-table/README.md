@@ -32,6 +32,14 @@ flowchart TD
     I -- yes --> J["Update row"]
 ```
 
+## Cost
+
+**Runs:** none in the 30 days to 2026-12-12 (BigQuery `run_task_estimate`); one per new
+file or folder on Work.Flowers HQ.
+
+**Every path costs 0 tasks.** The trigger is free, and the lookup, create, re-query and
+update are all Zapier Table calls, which are free.
+
 ## What changed vs the classic Zap
 
 - **Idempotent on the Drive id.** The classic Zap called `create_record`

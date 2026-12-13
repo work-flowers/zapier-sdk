@@ -52,6 +52,20 @@ flowchart TD
     K -->|no| L[PATCH page icon = img.logo.dev/domain]
 ```
 
+## Cost
+
+**Runs:** one per Customer Review automation fire, about 1 a month (BigQuery
+`run_task_estimate`, 2026-11-12 to 2026-12-12: 1 run, 0 tasks). **Thin data:** one run.
+
+| Path | Tasks |
+|---|---|
+| Skip: empty ping | 0 |
+| No contact on the review | 1 (review read) |
+| No usable website, or icon already current | 3 (review, company; +1 contact when the rollup is empty) |
+| Set the icon | 3–4 (the reads above + the PATCH) |
+
+The logo.dev key comes from a free Table read.
+
 ## How it differs from the classic Zap
 
 - **The classic Zap could no longer find a company at all.** Its step 3

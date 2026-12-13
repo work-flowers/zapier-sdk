@@ -25,6 +25,19 @@ A Social Content page:
 
 Page creation uses `template_mode: "default"` (repo rule 5); the Social Content data source has no default template today, so the create falls back to no-template.
 
+## Cost
+
+**Runs:** one per book marked Finished, about 7 a month (BigQuery `run_task_estimate`,
+2026-11-12 to 2026-12-12: 7 runs, 14 tasks; the trigger moved to Readwise Books on
+2026-11-23, so the monthly figure is uncertain).
+
+| Path | Tasks |
+|---|---|
+| Skip: empty ping | 0 |
+| Finished book: create the Social Content page with its default template | 2 |
+
+The ~1/min polling of Readwise costs no tasks.
+
 ## Flow
 
 ```mermaid

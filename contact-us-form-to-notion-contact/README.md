@@ -60,6 +60,21 @@ flowchart TD
     J --> K["Index email → page id<br/>in the Table"]
 ```
 
+## Cost
+
+**Runs:** none in the 30 days to 2026-12-12 (BigQuery `run_task_estimate`); one per Contact
+Us submission. **Thin data:** the paths below are from the code.
+
+| Path | Tasks |
+|---|---|
+| Known email (free Table lookup), contact in trash | 1 (page read) |
+| Known email: read the page, fill blanks | 2 |
+| …and the message goes in as a comment because `Note` is taken | 3 |
+| New email: create with the Contacts default template (2 calls); Table index is free | 2 |
+
+A new contact also starts the Contacts automations, notably
+[`enrich-contact-records`](../enrich-contact-records/), which bill their own tasks.
+
 ## Trigger
 
 `InterfacesCLIAPI@1.9.1` / `new_form_submission` on form

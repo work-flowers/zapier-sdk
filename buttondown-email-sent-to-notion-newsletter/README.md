@@ -36,6 +36,18 @@ flowchart TD
     H -- no --> J[Send Date left alone]
 ```
 
+## Cost
+
+**Runs:** one per newsletter sent, about 2 a month (BigQuery `run_task_estimate`,
+2026-11-12 to 2026-12-12: 2 runs, 1 task).
+
+| Path | Tasks |
+|---|---|
+| Skip: no Notion page mapped to the email (free Table lookup) | 0 |
+| Mark the Newsletter Issues page `Sent` and stamp `Send Date` | 1 |
+
+So about 1–2 tasks a month.
+
 ## Why the miss is a skip, not a failure
 
 **The trigger fires for every email Buttondown sends**, not only ones drafted from Notion. Anything composed directly in Buttondown has no mapping row, so a miss is a routine non-event — it logs and returns `{skipped: "no-notion-page-for-email"}`.

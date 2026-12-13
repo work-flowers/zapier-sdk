@@ -37,6 +37,22 @@ flowchart TD
     R --> D([updated])
 ```
 
+## Cost
+
+**Runs:** about 2,600 a month (BigQuery `run_task_estimate`, 2026-11-12 to 2026-12-12:
+2,601 runs, ~44 tasks). It fires on every touch to any event on dennis@work.flowers.
+
+| Path | Tasks |
+|---|---|
+| Skip: empty ping, cancelled, all-day, no meeting note for the event, times unchanged | 0 |
+| Reschedule of an event that has a note (Notion read + one PATCH) | 2 |
+| …note page gone (flag the row archived) | 1 (the read) |
+
+So ~44 tasks a month: 22 reschedules, and 2,579 free skips. **While both this Zap and
+[`gcal-meetings-to-meeting-notes`](../gcal-meetings-to-meeting-notes/)'s `calendar-event`
+deployment are enabled, every reschedule is paid twice** (both ran the same 22 reschedules
+in the month). Retiring this one, as planned above, saves those ~44 tasks a month.
+
 ## Classic hand-off
 
 > **History (2026-10-15 → 2026-11-11).** No longer in use: the workflow is back on the native trigger and the classic Zap is off. Kept in case the pattern is needed again; the `classic-handoff` branch in `workflow.ts` still accepts this payload.

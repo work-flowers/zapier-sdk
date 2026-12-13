@@ -30,6 +30,20 @@ flowchart TD
     E --> F
 ```
 
+## Cost
+
+**Runs:** one per confirmed Buttondown subscriber, about 5 a month (BigQuery
+`run_task_estimate`, 2026-11-12 to 2026-12-12: 5 runs, ~4 tasks; first run in the window
+on 2026-12-04, so the monthly figure is uncertain).
+
+| Path | Tasks |
+|---|---|
+| Existing contact (free Table lookup): tick `Mailing List` | 1 |
+| New contact: create with the Contacts default template | 2 |
+
+The Table lookup is free. A new contact also starts the Contacts automations, notably
+[`enrich-contact-records`](../enrich-contact-records/), which bill their own tasks.
+
 ## Trigger
 
 Buttondown `confirmedSubscriber` (`ButtondownCLIAPI@2.0.9`), authenticated via

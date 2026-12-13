@@ -21,6 +21,21 @@ flowchart TD
     R -->|"401 / 400 / 413 / other 4xx"| X3["throw with the app's own message<br/>(never retried)"]
 ```
 
+## Cost
+
+**Runs:** none in the 30 days to 2026-12-12 (BigQuery `run_task_estimate`); one per inbound
+message on this test number.
+
+| Path | Tasks |
+|---|---|
+| Skip: empty ping | 0 |
+| Live-line refusal, unrecognized payload | 0 (throws before any call) |
+| Forward the message to the app (`sdk.fetch`) | 1 |
+
+While the app answers every POST with `401` (see below), each message is a red run. Zapier
+bills only calls that succeed, so those are probably free, but nobody has checked a bill for a
+fetch the far end rejected. A retried `5xx` that then succeeds pays once.
+
 ## What it sends
 
 One JSON object, every value a string. `text__body` is the **flat** key the handler reads; the durable runtime delivers a nested `text.body`, so the core flattens it (`flatten` in `forwarder-core.ts`). Only these keys are sent:

@@ -26,6 +26,20 @@ flowchart TD
     K --> Z5(["started"])
 ```
 
+## Cost
+
+**Runs:** one per *Track Time* press on a work.flowers task, about 1 a month (BigQuery
+`run_task_estimate`, 2026-11-12 to 2026-12-12: 1 run, 0 tasks). **Thin data:** one run.
+
+| Path | Tasks |
+|---|---|
+| Skip: clicked by someone else, no Project relation, project not mapped | 0 |
+| Restart today's timer | 1 |
+| Start a new timer (mapping row is free) | 1 |
+
+The task and project lookups are free Table reads, so every click that does something costs
+exactly 1 task.
+
 ## Trigger
 
 Webhooks by Zapier Catch Hook (`hook_v2`). A Notion database automation on the **Tasks** data source (`27a91b07-11ac-81ed-973f-000ba6da1441`, in *Project Management DB*) posts the page on button click.

@@ -24,6 +24,18 @@ flowchart TD
     C2 --> X2[throw: original blocks not removed]
 ```
 
+## Cost
+
+**Runs:** about 2 a month (BigQuery `run_task_estimate`, 2026-11-12 to 2026-12-12: 2 runs,
+both other event types, 0 tasks). **Thin data:** no in-person reschedule ran in the window,
+so the paid path below is from the code.
+
+| Path | Tasks |
+|---|---|
+| Skip: empty ping, any event type other than `in-person` | 0 |
+| In-person reschedule: Cal.com API read, 2 searches, 2 deletes, 2 creates | 7 |
+| …original uid not found (new blocks created, then the run fails) | 4 (read, search, 2 creates) |
+
 ## Maintainer notes
 
 - **No original uid means a red run, after the new blocks exist.** The new booking is covered, but the original's blocks may still be standing, so the run fails loudly rather than skipping. Delete the stale blocks by hand: search the calendar for `cal-booking-uid`.

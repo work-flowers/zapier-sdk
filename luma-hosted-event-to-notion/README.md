@@ -49,6 +49,22 @@ flowchart TD
     CV --> IX["Index in Luma Event ID Table<br/>(unless resolved from it)"]
 ```
 
+## Cost
+
+**Runs:** about 1 a month (BigQuery `run_task_estimate`, 2026-11-12 to 2026-12-12: 1 run,
+a free `not-managed` skip). Volume follows Notion SG events on Luma, plus one replay per
+event from [`luma-manager-email-to-table`](../luma-manager-email-to-table/)'s backfill.
+**Thin data:** no managed event ran in the window, so the paid paths below are from the code.
+
+| Path | Tasks |
+|---|---|
+| Skip: empty ping, event not in Luma Managed Events | 0 |
+| Managed event already in the Luma Event ID Table: update properties, set cover | 2 |
+| …not in the Table, found by Notion search on `Luma ID` | 3 |
+| …not found: search, create (default-template create is 2 calls), set cover | 4 |
+
+Table reads and writes are free. Expect a handful of tasks per managed event, not per month.
+
 ## Verified (2026-10-15, `run-durable`)
 
 | Input | Result |

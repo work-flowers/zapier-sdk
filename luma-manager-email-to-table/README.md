@@ -80,6 +80,25 @@ flowchart TD
     CW --> J
 ```
 
+## Cost
+
+**Runs:** none in the 30 days to 2026-12-12 (BigQuery `run_task_estimate`); one per Luma
+host-invite or "is live" email, so a few a year. **Thin data:** the paths below are from
+the code.
+
+| Path | Tasks |
+|---|---|
+| Skip: empty ping, not a manager email, row already `done` or `not-on-calendar` | 0 |
+| Event not on the Notion SG calendar | 1 (event read) |
+| Backfill, first run | 1 (event read) + 1 (guest read) + 1 per `triggerWorkflow` fire (event, then each non-invited guest, max 75) |
+| Continuation run | 1 (guest re-read) + 1 per guest fired, +1 to hand on |
+
+Zapier hasn't said whether `triggerWorkflow` is billed, so it is counted at 1 task here
+(shared rules). **Most of a backfill's cost lands in the target Zaps:** each fired guest is
+a [`luma-hosted-guest-to-event-attendance`](../luma-hosted-guest-to-event-attendance/) run at
+~5 to 15 tasks, so a 100-guest event costs on the order of 1,000 tasks in all. Table reads
+and writes are free.
+
 ## Verified (2026-10-15)
 
 - **Parser**, against both real emails: Build Bar's host invite (`evt-WCXl3pOH3lRap1F`, `host-invite`) and *Automate your RevOps stack … is live on Luma* (`evt-ZFL2K9KLnSSXa1V`, `created`). An "Update for …" Luma email and a non-Luma sender skip. A manager subject with no manage link, and every required malformed shape, throw.

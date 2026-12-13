@@ -27,6 +27,18 @@ flowchart TD
     I --> Z3(["started"])
 ```
 
+## Cost
+
+**Runs:** one per *Track Time* press on a Knoxx task, about 32 a month (BigQuery
+`run_task_estimate`, 2026-11-12 to 2026-12-12: 32 runs, 31 tasks).
+
+| Path | Tasks |
+|---|---|
+| Skip: empty ping, clicked by someone else | 0 |
+| Restart today's timer, or start a new one (mapping row is free) | 1 |
+
+So ~1 task per click, ~30 a month.
+
 ## Trigger
 
 The trigger is a Webhooks by Zapier Catch Hook (`hook_v2`). A Notion database automation on the Knoxx workspace's **Tasks Database** (data source `3d58094c-3d8a-82fb-9bd8-07fbdf40b4cc`) posts the page when the button is clicked.

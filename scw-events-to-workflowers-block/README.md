@@ -43,6 +43,23 @@ Shapes verified 2026-10-31 by a read-only `event_v2` probe with `expand_recurrin
 
 Still the sweep's job: occurrences rolling into the 30-day horizon later, and the vanished occurrences of a series truncated with "this and following" (the old master's instances call simply stops returning them).
 
+## Cost
+
+**Runs:** about 300 a month (BigQuery `run_task_estimate`, 2026-11-12 to 2026-12-12:
+300 runs, ~27 tasks). Every touch to an event on the SCW calendar fires it.
+
+**Tasks:** ~25 a month. 91% of runs are free skips; Dec 7–12 was 47 runs and 1 task.
+
+| Path | Tasks |
+|---|---|
+| Skip: unchanged, declined / unanswered, all-day, Free, `Busy` mirror, sync artifact, beyond horizon | 0 |
+| Create, update or delete a mirror on work.flowers | 1 |
+| Series master edit | 1 (`events.instances`), +1 per mirror created, moved or deleted |
+
+This direction has no series fingerprint guard (its sibling does), because SCW series edits
+are rare: the busiest run in the month cost 2. Due to be retired after the SCW engagement
+ends on 2026-12-31.
+
 ## Loop guards (why this never ping-pongs)
 
 1. **Structural** — this Zap only reads SCW and only writes work.flowers; the reverse Zap does the opposite. A guard miss can travel at most one hop.

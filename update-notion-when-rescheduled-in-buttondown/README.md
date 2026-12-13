@@ -34,6 +34,18 @@ flowchart TD
     G --> H(["Return the updated page"])
 ```
 
+## Cost
+
+**Runs:** one per newsletter scheduled or rescheduled, about 3 a month (BigQuery
+`run_task_estimate`, 2026-11-12 to 2026-12-12: 3 runs, 3 tasks).
+
+| Path | Tasks |
+|---|---|
+| Skip: no Notion page mapped to the email (free Table lookup) | 0 |
+| Write `Send Date` onto the Newsletter Issues page | 1 |
+
+So about 3 tasks a month.
+
 ## Trigger
 
 `new_email_reschedule` on the private **Buttondown Unofficial #2** app

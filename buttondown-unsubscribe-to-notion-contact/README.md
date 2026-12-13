@@ -30,6 +30,18 @@ flowchart TD
     G --> H[Mailing List = false]
 ```
 
+## Cost
+
+**Runs:** one per unsubscribe, about 1 a month (BigQuery `run_task_estimate`, 2026-11-12 to
+2026-12-12: 1 run, a free skip). **Thin data:** one run in the window.
+
+| Path | Tasks |
+|---|---|
+| Skip: address not in the email → page-id Table (free lookup) | 0 |
+| Untick `Mailing List` on the contact | 1 |
+
+So 0–2 tasks a month.
+
 ## Why the miss is a skip, not a failure
 
 Buttondown holds addresses that were never CRM contacts — site sign-ups, imported lists, people who subscribed before a contact record existed. An unsubscribe from one of those is a **routine non-event**, so it logs and returns `{skipped: "no-notion-contact-for-email"}`.

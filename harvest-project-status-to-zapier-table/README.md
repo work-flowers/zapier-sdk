@@ -23,6 +23,14 @@ flowchart TD
     S -- no --> U["Update is_active"] --> Z2(["updated"])
 ```
 
+## Cost
+
+**Runs:** one per Harvest project activated or deactivated, about 1 a month (BigQuery
+`run_task_estimate`, 2026-11-12 to 2026-12-12: 1 run, 0 tasks).
+
+**Every path costs 0 tasks.** The polling trigger is free, the finds and update are Zapier
+Table calls, and the 30-minute `ctx.wait` is free too.
+
 ## Trigger
 
 The trigger is `App237841CLIAPI@1.0.0` `project_active_status_changed`. It comes from the private **Harvest Project Status** app, whose source is in `~/Repos/work-flowers/zapier/integrations/zapier-harvest/triggers/projectActiveStatusChanged.js`. Every poll returns all projects, each with the dedupe id `{project_id}-{is_active}`. A status flip changes that id, so Zapier sees the project as a new item.

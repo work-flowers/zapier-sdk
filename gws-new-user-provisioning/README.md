@@ -40,6 +40,19 @@ flowchart TD
     E --> ACC([accepted invite fires<br/>internal-user-ids-zapier,<br/>which writes Zapier ID onto the row])
 ```
 
+## Cost
+
+**Runs:** one per new Google Workspace user, about 1 a month (BigQuery
+`run_task_estimate`, 2026-11-12 to 2026-12-12: 1 run, 2 tasks). **Thin data:** one run.
+
+| Path | Tasks |
+|---|---|
+| Skip: no valid primary email | 0 |
+| New user: Table find-or-create (free), Zapier team invite, welcome email | 2 |
+| …row already has a Zapier ID | 1 (welcome email) |
+
+An accepted Zapier invite then runs `internal-user-ids-zapier`, which bills its own tasks.
+
 ## Interdependencies
 
 - **The Table row is the anchor of the internal identity map.** The five

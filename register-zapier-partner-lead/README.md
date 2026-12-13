@@ -28,6 +28,21 @@ flowchart TD
     L --> M(["comment: client id, agreement id,<br/>owner, window"])
 ```
 
+## Cost
+
+**Runs:** one per *Register Lead* click, about 4 a month (BigQuery `run_task_estimate`,
+2026-11-12 to 2026-12-12: 4 runs, 0 tasks by the estimate). **Thin data:** none of the four
+reached a paid call, so the paths below are from the code.
+
+| Path | Tasks |
+|---|---|
+| Old Companies button | 1 (comment) |
+| Already registered, or required fields missing | 1 (comment), +1 if the payload lacked fields and the page was re-read |
+| Submitted | 3 (partner tool submit, PATCH the lead row, comment), +1 for a re-read |
+| Submit rejected | 2 (submit, comment) |
+
+The partner-contact lookup and the lead Table row are free.
+
 ## Trigger
 
 Webhooks by Zapier Catch Hook (`hook_v2`). The catch URL is unchanged from the Companies era:
