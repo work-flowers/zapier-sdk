@@ -1,12 +1,12 @@
 {
   "name": "wise-new-recipient-to-recipient-map",
-  "workflow_id": null,
-  "current_version_id": null,
-  "trigger_url": null,
-  "enabled": false,
+  "workflow_id": "01a26dd4-09cf-77b2-be6c-61d96cf3629d",
+  "current_version_id": "01a26dd4-2fc6-719e-94f2-171fc2f6fd8a",
+  "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AvjcwV7S4OTKjVKvl1XjY_U",
+  "enabled": true,
   "is_private": false,
   "deploy": {
-    "state": "pending-create",
+    "state": "published",
     "workflow_name": "wise-new-recipient-to-recipient-map",
     "description": "New Wise recipient (API by Zapier poll of GET /v2/accounts, every 15 min) -> a row in the Wise Recipient Map Zapier Table with the Wise id, name and currency, and the Xero contact pre-filled when exactly one Xero contact has the recipient's email (else its company domain), blank otherwise. 1 Xero read per new recipient. Never writes to Wise or Xero. Source of truth: github.com/work-flowers/zapier-sdk/tree/main/wise-new-recipient-to-recipient-map",
     "enable_on_publish": true
