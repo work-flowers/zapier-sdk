@@ -3,16 +3,19 @@
 When a new recipient appears in Wise, this Zap adds a row for it to the **Wise Recipient Map**
 Zapier Table (`01M9KK2SXHW7TT2WR8QGG6QVQD`), the hand-kept table that
 [`xero-bill-approved-to-wise-transfer`](../xero-bill-approved-to-wise-transfer/) uses to decide which
-recipient pays which Xero contact. The Wise side is filled in (recipient id, name, currency) and the
-**Xero contact is left blank** for Dennis to fill.
+recipient pays which Xero contact. The Wise side is filled in (recipient id, name, currency), and the
+**Xero contact is pre-filled** when exactly one Xero contact has the recipient's email, or failing that
+its company email domain. Otherwise the contact is left blank for Dennis to fill.
 
 Why: a vendor with no map row is skipped silently by the transfer Zap, which is right for card
 subscriptions and payroll but wrong for a vendor who was just set up in Wise. Now every new recipient
 lands in the map as a to-do, so it can't be forgotten.
 
 A row with a blank Xero Contact ID matches no bill (the transfer Zap looks rows up by contact id), so
-nothing is paid from it until it is completed. Nothing here creates, edits or reads anything in Wise
-beyond the trigger's list call.
+nothing is paid from it until it is completed. A **pre-filled** row is live as soon as it is written:
+the transfer Zap still checks the recipient's currency against each bill, and still only prepares an
+unfunded transfer that Dennis approves in Wise, but check a matched row when it appears. Nothing here
+writes to Wise or Xero.
 
 ## Flow
 
@@ -25,15 +28,37 @@ flowchart TD
     P -- "own account · inactive · other profile ·<br/>id ≤ floor (existed before this Zap)" --> S1["⏹ skip"]
     P -- yes --> M["🔎 Wise Recipient Map<br/>by Wise Recipient ID · free"]
     M -- "already there" --> S2["⏹ skip"]
-    M -- new --> W["📝 add row: Currency, Wise Recipient ID + Name, Notes<br/>Xero Contact blank · free"]
+    M -- new --> H{"recipient has an email?"}
+    H -- no --> W
+    H -- yes --> X["🌐 Xero GET /Contacts (summary, all) · 1 task"]
+    X --> C{"one active contact with the same email?<br/>else one with the same company domain?"}
+    C -- yes --> W2["📝 add row with Xero Contact ID + Name · free"]
+    C -- "none / several / read failed" --> W["📝 add row, Xero Contact blank · free"]
+    W2 --> D2["👀 Dennis checks the match"]
     W --> D["✍️ Dennis fills in the Xero contact"]
 ```
+
+## Matching the Xero contact
+
+1. **Exact email**, case-insensitive, against every active Xero contact's email.
+2. **Company domain** of that email, if no contact has it exactly. Skipped for personal providers
+   (`gmail.com`, `outlook.com`, `icloud.com`, …) and for `work.flowers`, where a shared domain says
+   nothing about who the payee is.
+3. Two or more candidates at a stage is **no match**: the contact stays blank and Notes names the
+   candidates. Archived contacts are ignored.
+
+Xero has no domain field, so both stages read the contact's email. Coverage checked on 2026-12-13
+across the vendors billed since June: Vanta and Beaver Guild carry exactly the email their Wise
+recipient has; Ernest, Seth Lee, Nasri and Lantern Labs have emails (mostly personal, so exact-only);
+Eugene Thuraisingam, Brilliant Color, Private Venue, Slack, Xero and MyRepublic have none. Filling in a
+vendor's email in Xero is what makes the next match work.
 
 ## Completing a logged row
 
 The Notes column says what was logged and what's missing. To have the transfer Zap pay with it:
 
-1. Fill in **Xero Contact ID** (the contact's id from its Xero URL) and **Xero Contact Name**.
+1. If the contact was matched, check it (Notes says how). Otherwise fill in **Xero Contact ID** (the
+   contact's id from its Xero URL) and **Xero Contact Name**.
 2. **Currency** is pre-set to the currency the recipient receives. If the vendor's bills come in a
    different currency (a USD bill paid into an SGD account), set Currency to the bill currency and
    **Pay Out Currency** to the recipient's currency.
@@ -45,9 +70,9 @@ API by Zapier's *New Item From API* poller on the `Wise - workFlowers` connectio
 
 - `GET https://api.wise.com/v2/accounts?profileId=80913588&size=20`: active recipients, newest first,
   in `content`.
-- **Response filter** trims each recipient to `id, profileId, name, currency, country, type, active,
-  ownedByCustomer, summary` (Wise's "SGD account ending in 0001"). Account numbers, emails and
-  addresses are dropped before they reach Zapier's run history. If Zapier ever refuses the filter,
+- **Response filter** trims each recipient to `id, profileId, name, email, currency, country, type,
+  active, ownedByCustomer, summary` (Wise's "SGD account ending in 0001"). Account numbers and
+  addresses are dropped before they reach Zapier's run history; the email is kept for the match. If Zapier ever refuses the filter,
   `.content` works too: the code also reads Wise's raw shape.
 - **Dedupe key** `.id`, so each recipient fires once.
 - `_zap_polling_interval_minutes: 15`.
@@ -67,8 +92,10 @@ API by Zapier's *New Item From API* poller on the `Wise - workFlowers` connectio
 ## Cost
 
 - Trigger polls: free (≈96 Wise API calls a day, no Zapier tasks).
-- Every run, logged or skipped: **0 tasks** (Zapier Tables only).
-- Volume: a handful of new recipients a month.
+- Skipped runs (old, own, inactive, already mapped): **0 tasks**.
+- A new recipient: **1 task** (the Xero contact list, one call for all ~130 contacts), or 0 when the
+  recipient has no email. Tables are free.
+- Volume: a handful of new recipients a month, so a few tasks a month. Xero: one call per new recipient.
 
 ## Maintainer notes
 

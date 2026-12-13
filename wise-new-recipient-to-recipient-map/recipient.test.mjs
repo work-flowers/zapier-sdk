@@ -30,6 +30,7 @@ const ok = (name, fn) => { fn(); n++; console.log(`ok - ${name}`); };
 const item = {
   id: 1690000001, profileId: 80913588, name: "ACME PTE. LTD.", currency: "SGD", country: "SG",
   type: "SingaporeLocal", active: true, ownedByCustomer: false, summary: "SGD account ending in 0001",
+  email: "AR@Acme.com.sg",
 };
 
 ok("empty pings skip", () => {
@@ -44,7 +45,7 @@ ok("content is not a ping", () => {
 });
 ok("trimmed item parses", () => {
   const r = t.parseRecipient(item);
-  assert.deepEqual(r, { recipient: { id: "1690000001", name: "ACME PTE. LTD.", currency: "SGD", country: "SG", type: "SingaporeLocal", summary: "SGD account ending in 0001" } });
+  assert.deepEqual(r, { recipient: { id: "1690000001", name: "ACME PTE. LTD.", currency: "SGD", country: "SG", type: "SingaporeLocal", summary: "SGD account ending in 0001", email: "ar@acme.com.sg" } });
 });
 ok("raw Wise shape parses", () => {
   const r = t.parseRecipient({ ...item, name: { fullName: "VANTA INC." }, summary: undefined, longAccountSummary: "USD account ending in 3986", currency: "usd" });
@@ -69,11 +70,52 @@ ok("non-recipient payloads throw", () => {
   assert.ok("error" in t.parseRecipient({ ...item, id: "abc" }));
   assert.ok("error" in t.parseRecipient({ ...item, currency: "" }));
 });
-ok("notes say what to fill in", () => {
-  const notes = t.rowNotes(t.parseRecipient(item).recipient, "2026-12-13");
-  assert.match(notes, /logged 2026-12-13 \(SingaporeLocal, SG, SGD account ending in 0001\)/);
-  assert.match(notes, /Fill in Xero Contact ID/);
-  assert.match(notes, /Pay Out Currency to SGD/);
+const contacts = t.parseXeroContacts({ Contacts: [
+  { ContactID: "c1", Name: "Acme Pte Ltd", EmailAddress: "ar@acme.com.sg", ContactStatus: "ACTIVE" },
+  { ContactID: "c2", Name: "Acme Billing", EmailAddress: "billing@acme.com.sg", ContactStatus: "ACTIVE" },
+  { ContactID: "c3", Name: "Vanta Inc", EmailAddress: "AR@vanta.com", ContactStatus: "ACTIVE" },
+  { ContactID: "c4", Name: "Old Vanta", EmailAddress: "old@vanta.com", ContactStatus: "ARCHIVED" },
+  { ContactID: "c5", Name: "Ernest Choo", EmailAddress: "ernest@gmail.com", ContactStatus: "ACTIVE" },
+  { ContactID: "c6", Name: "Seth Lee", EmailAddress: "seth@gmail.com", ContactStatus: "ACTIVE" },
+  { ContactID: "c7", Name: "No Email", EmailAddress: "", ContactStatus: "ACTIVE" },
+  { ContactID: "c8", Name: "Solo Co", EmailAddress: "hello@solo.io" },
+] });
+ok("archived contacts are left out", () => {
+  assert.equal(contacts.length, 7);
+  assert.equal(contacts.find((c) => c.contactId === "c3").email, "ar@vanta.com");
+});
+ok("exact email wins, case-insensitively", () => {
+  const m = t.matchContact("ar@acme.com.sg", contacts);
+  assert.equal(m.contact.contactId, "c1"); assert.equal(m.by, "email");
+  assert.equal(t.matchContact(t.normalizeEmail("Ar@Vanta.com"), contacts).contact.contactId, "c3");
+});
+ok("domain fallback needs exactly one contact", () => {
+  const m = t.matchContact("pay@solo.io", contacts);
+  assert.equal(m.contact.contactId, "c8"); assert.equal(m.by, "domain");
+  assert.equal(t.matchContact("pay@vanta.com", contacts).contact.contactId, "c3");
+  const two = t.matchContact("other@acme.com.sg", contacts);
+  assert.equal(two.contact, null); assert.match(two.reason, /2 Xero contacts use @acme.com.sg/);
+});
+ok("personal and own domains never domain-match", () => {
+  assert.equal(t.matchContact("ernest@gmail.com", contacts).contact.contactId, "c5");
+  const m = t.matchContact("someone@gmail.com", contacts);
+  assert.equal(m.contact, null); assert.match(m.reason, /isn't a company domain/);
+  assert.equal(t.matchContact("x@work.flowers", [{ contactId: "d", name: "Dennis", email: "dennis@work.flowers" }]).contact, null);
+});
+ok("no email, no match", () => {
+  assert.equal(t.matchContact(null, contacts).contact, null);
+  assert.equal(t.matchContact("new@nowhere.example", contacts).contact, null);
+  assert.equal(t.normalizeEmail("not an email"), null);
+});
+ok("notes say how it matched, or what to fill in", () => {
+  const r = t.parseRecipient(item).recipient;
+  const hit = t.rowNotes(r, "2026-12-13", t.matchContact(r.email, contacts));
+  assert.match(hit, /logged 2026-12-13 \(SingaporeLocal, SG, SGD account ending in 0001\)/);
+  assert.match(hit, /filled in by same email \(ar@acme.com.sg\)/);
+  const miss = t.rowNotes(r, "2026-12-13", t.matchContact("zz@nowhere.example", contacts));
+  assert.match(miss, /not matched \(no Xero contact has zz@nowhere.example/);
+  assert.match(miss, /Fill in Xero Contact ID/);
+  assert.match(miss, /Pay Out Currency to SGD/);
 });
 ok("calendar date from epoch ms", () => {
   assert.equal(t.isoDateFromEpochMs(Date.UTC(2026, 11, 13, 5)), "2026-12-13");

@@ -72,7 +72,8 @@ Zapier Table `01M9KK2SXHW7TT2WR8QGG6QVQD`, one row per **Xero contact + currency
   row, delete it rather than clearing its Wise Recipient ID.
 - To add a vendor: create the Wise recipient by hand (or ask Claude to create it through the Zapier
   MCP). [`wise-new-recipient-to-recipient-map`](../wise-new-recipient-to-recipient-map/) then adds
-  its row within ~15 minutes with the Xero contact blank: fill that in. Wise-to-Wise recipients
+  its row within ~15 minutes, with the Xero contact matched by email where it can: check it, or
+  fill it in. Wise-to-Wise recipients
   aren't listed by Wise, so add those rows by hand.
 
 Pre-filled on 2026-12-11 from the last six months of bills: contacts with exactly one matching

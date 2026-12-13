@@ -7,9 +7,12 @@
 // recipient is never forgotten in Wise while its vendor's bills quietly skip.
 //
 // The trigger is API by Zapier's "New Item From API" poller on Wise's recipient
-// list (GET /v2/accounts), which dedupes on the recipient id. Polls are free and
-// this code only touches Zapier Tables, so every run costs 0 tasks. Nothing here
-// creates, edits or reads anything in Wise.
+// list (GET /v2/accounts), which dedupes on the recipient id. Polls are free.
+// For a genuinely new recipient, one Xero contact list (1 task) is read to
+// pre-fill the Xero contact: an exact email match first, then the email's
+// domain (company domains only). A match is a suggestion Dennis can correct;
+// no match leaves the contact blank. Nothing here creates, edits or reads
+// anything in Wise beyond the trigger's list call, and nothing writes to Xero.
 import { defineDurable } from "@zapier/zapier-durable";
 import { createZapierSdk } from "@zapier/zapier-sdk";
 
@@ -21,6 +24,20 @@ const RECIPIENT_MAP_TABLE = "01M9KK2SXHW7TT2WR8QGG6QVQD";
 
 /** Company Flow Pte. Ltd. business profile. */
 const WISE_PROFILE_ID = 80913588;
+
+/** Xero work.flowers, read-only here: one GET /Contacts per new recipient. */
+const XERO_CONNECTION = "xero_wf";
+const XERO_ORGANIZATION = "62699a8c-3351-40e8-9265-bdca5e037b03";
+const XERO_API = "https://api.xero.com/api.xro/2.0";
+
+/** Domains that say nothing about which company a person works for, so a
+ *  domain match on them is never made (an exact email match still is).
+ *  work.flowers is ours: every staff contact shares it. */
+const NON_COMPANY_DOMAINS = new Set([
+  "gmail.com", "googlemail.com", "yahoo.com", "yahoo.com.sg", "ymail.com", "hotmail.com", "hotmail.sg",
+  "outlook.com", "live.com", "msn.com", "icloud.com", "me.com", "mac.com", "aol.com", "proton.me",
+  "protonmail.com", "pm.me", "gmx.com", "mail.com", "qq.com", "163.com", "singnet.com.sg", "work.flowers",
+]);
 
 /**
  * The newest recipient that existed when this Zap was written (Beaver Guild,
@@ -77,6 +94,7 @@ export interface Recipient {
   country: string | null;
   type: string | null;
   summary: string | null;
+  email: string | null;
 }
 
 /**
@@ -109,18 +127,77 @@ export function parseRecipient(raw: unknown): { recipient: Recipient } | { skip:
       country: firstString(p.country),
       type: firstString(p.type),
       summary: firstString(p.summary, p.longAccountSummary),
+      email: normalizeEmail(p.email),
     },
   };
 }
 
-/** The Notes text that tells Dennis what the row still needs. */
-export function rowNotes(r: Recipient, day: string): string {
+export function normalizeEmail(v: unknown): string | null {
+  const s = firstString(v)?.toLowerCase() ?? null;
+  return s && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s) ? s : null;
+}
+
+export function emailDomain(email: string | null): string | null {
+  return email ? email.slice(email.lastIndexOf("@") + 1) : null;
+}
+
+export interface XeroContact {
+  contactId: string;
+  name: string;
+  email: string | null;
+}
+
+/** Contacts out of a raw GET /Contacts body, archived ones left out. */
+export function parseXeroContacts(body: unknown): XeroContact[] {
+  const rows = (body as any)?.Contacts;
+  if (!Array.isArray(rows)) return [];
+  const out: XeroContact[] = [];
+  for (const row of rows) {
+    const contactId = firstString(row?.ContactID);
+    const name = firstString(row?.Name);
+    if (!contactId || !name || firstString(row?.ContactStatus) === "ARCHIVED") continue;
+    out.push({ contactId, name, email: normalizeEmail(row?.EmailAddress) });
+  }
+  return out;
+}
+
+export type ContactMatch =
+  | { contact: XeroContact; by: "email" | "domain" }
+  | { contact: null; reason: string };
+
+/**
+ * Which Xero contact this recipient probably pays: the one contact with the
+ * same email, else the one contact whose email has the same company domain.
+ * Two or more candidates at either stage is no match, never a guess.
+ */
+export function matchContact(email: string | null, contacts: XeroContact[]): ContactMatch {
+  if (!email) return { contact: null, reason: "the Wise recipient has no email" };
+  const exact = contacts.filter((c) => c.email === email);
+  if (exact.length === 1) return { contact: exact[0], by: "email" };
+  if (exact.length > 1) return { contact: null, reason: `${exact.length} Xero contacts have ${email}: ${exact.map((c) => c.name).join(", ")}` };
+  const domain = emailDomain(email) as string;
+  if (NON_COMPANY_DOMAINS.has(domain)) return { contact: null, reason: `no Xero contact has ${email}, and ${domain} isn't a company domain` };
+  const same = contacts.filter((c) => emailDomain(c.email) === domain);
+  if (same.length === 1) return { contact: same[0], by: "domain" };
+  if (same.length > 1) return { contact: null, reason: `${same.length} Xero contacts use @${domain}: ${same.map((c) => c.name).join(", ")}` };
+  return { contact: null, reason: `no Xero contact has ${email} or an @${domain} email` };
+}
+
+/** The Notes text: what was logged, how the contact was matched, what's left to do. */
+export function rowNotes(r: Recipient, day: string, match: ContactMatch): string {
   const what = [r.type, r.country, r.summary].filter(Boolean).join(", ");
-  return (
-    `New in Wise, logged ${day}${what ? ` (${what})` : ""}. ` +
-    `Fill in Xero Contact ID and Name to pay this contact's ${r.currency} bills with it. ` +
+  const head = `New in Wise, logged ${day}${what ? ` (${what})` : ""}. `;
+  const currency =
     `If the bills come in another currency, set Currency to the bill currency and Pay Out Currency to ${r.currency}. ` +
-    `Delete the row if this recipient isn't for bills.`
+    `Delete the row if this recipient isn't for bills.`;
+  if (match.contact) {
+    const how = match.by === "email" ? `same email (${r.email})` : `same email domain (${match.contact.email})`;
+    return head + `Xero contact filled in by ${how}: check it before relying on it. ` + currency;
+  }
+  return (
+    head +
+    `Xero contact not matched (${match.reason}). Fill in Xero Contact ID and Name to pay this contact's ${r.currency} bills with it. ` +
+    currency
   );
 }
 
@@ -172,8 +249,41 @@ const workflow = defineDurable("wise-new-recipient-to-recipient-map", async (ctx
 
   const today = await ctx.step("today", async () => isoDateFromEpochMs(Date.now()));
 
-  // Log it with the Xero side blank (free). A blank Xero Contact ID matches
-  // no bill, so the transfer Zap ignores the row until Dennis fills it in.
+  // Suggest the Xero contact (1 task): one summary list of every contact,
+  // matched here on exact email, then company domain. A failed read is not
+  // fatal: the row is still logged, with the contact blank.
+  let match: ContactMatch = { contact: null, reason: "the Wise recipient has no email" };
+  if (r.email) {
+    const contacts = await ctx.step("list-xero-contacts", async () => {
+      try {
+        const res: any = await sdk.runAction({
+          appKey: "XeroCLIAPI",
+          actionType: "write",
+          actionKey: "_zap_raw_request",
+          connection: XERO_CONNECTION,
+          inputs: {
+            method: "GET",
+            url: `${XERO_API}/Contacts`,
+            fail_on_errors: true,
+            headers: { "Xero-Tenant-Id": XERO_ORGANIZATION, Accept: "application/json" },
+            querystring: { summaryOnly: "true", pageSize: "1000" },
+          },
+        });
+        const first = Array.isArray(res?.data) ? res.data[0] : Array.isArray(res) ? res[0] : res;
+        const list = parseXeroContacts(JSON.parse(first?.response?.body ?? "{}"));
+        return list.length > 0 ? list : null;
+      } catch (e) {
+        console.log(`WARNING: Xero contact list failed (${(e as Error).message}); logging with the contact blank`);
+        return null;
+      }
+    });
+    match = contacts ? matchContact(r.email, contacts) : { contact: null, reason: "the Xero contact list couldn't be read" };
+  }
+  console.log(match.contact ? `matched Xero contact ${match.contact.name} by ${match.by}` : `no Xero contact: ${match.reason}`);
+
+  // Log it (free). With no match the Xero side stays blank, and a blank Xero
+  // Contact ID matches no bill, so the transfer Zap ignores the row until
+  // Dennis fills it in.
   await ctx.step("create-map-row", async () =>
     sdk.createTableRecords({
       table: RECIPIENT_MAP_TABLE,
@@ -181,18 +291,27 @@ const workflow = defineDurable("wise-new-recipient-to-recipient-map", async (ctx
       records: [
         {
           data: {
+            ...(match.contact ? { "Xero Contact ID": match.contact.contactId, "Xero Contact Name": match.contact.name } : {}),
             Currency: r.currency,
             "Wise Recipient ID": r.id,
             "Wise Recipient Name": r.name,
-            Notes: rowNotes(r, today),
+            Notes: rowNotes(r, today, match),
           },
         },
       ],
     }),
   );
 
-  console.log(`logged new Wise recipient ${label} in the Wise Recipient Map; fill in its Xero contact`);
-  return { outcome: "logged", wiseRecipientId: r.id, name: r.name, currency: r.currency };
+  console.log(`logged new Wise recipient ${label} in the Wise Recipient Map`);
+  return {
+    outcome: "logged",
+    wiseRecipientId: r.id,
+    name: r.name,
+    currency: r.currency,
+    xeroContactId: match.contact?.contactId ?? null,
+    xeroContactName: match.contact?.name ?? null,
+    matchedBy: match.contact ? match.by : null,
+  };
 });
 
 export default workflow;
