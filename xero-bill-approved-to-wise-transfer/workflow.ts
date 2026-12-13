@@ -2,7 +2,9 @@
 //
 // Xero bill approved (AUTHORISED) -> an UNFUNDED Wise transfer to the vendor's
 // existing Wise recipient, in the bill's own currency, for the amount due, with
-// the bill number as the reference. Dennis funds it in Wise; nothing here moves
+// the bill number as the reference. A map row may instead say "pay out in"
+// another currency (a USD bill to an SGD-only account): then the bill's exact
+// amount is sent from that currency's balance and Wise converts it. Dennis funds it in Wise; nothing here moves
 // money. Recipients are never created or edited here: which recipient pays which
 // contact is a row Dennis keeps in the "Wise Recipient Map" Zapier Table.
 import { defineDurable } from "@zapier/zapier-durable";
@@ -23,7 +25,8 @@ const WISE_PROFILE_ID = 80913588;
  *  converted from SGD. Dennis picks the actual funding source when he pays. */
 const BALANCE_CURRENCIES = ["SGD", "USD"];
 
-/** "Wise Recipient Map": Xero Contact ID + Currency -> Wise Recipient ID.
+/** "Wise Recipient Map": Xero Contact ID + Currency -> Wise Recipient ID, with an
+ *  optional "Pay Out Currency" when the recipient receives another currency.
  *  Maintained by hand. Reads are free. */
 const RECIPIENT_MAP_TABLE = "01M9KK2SXHW7TT2WR8QGG6QVQD";
 /** "Wise Transfers from Bills": one row per bill handled. Reads and writes are free. */
@@ -166,6 +169,16 @@ export interface MapRow {
   currency: string;
   recipientId: string | null;
   recipientName: string | null;
+  /** Blank = the bill's own currency. */
+  payoutCurrency: string | null;
+}
+
+export interface RecipientPick {
+  recipientId: string;
+  recipientName: string | null;
+  /** What the recipient receives. Differs from the bill's currency only when a
+   *  map row says so explicitly; then the bill's amount is sent and converted. */
+  payoutCurrency: string;
 }
 
 /**
@@ -177,7 +190,7 @@ export interface MapRow {
 export function pickRecipient(
   rows: MapRow[],
   bill: Pick<Bill, "contactId" | "currency">,
-): { recipientId: string; recipientName: string | null } | { skip: string } | { error: string } {
+): RecipientPick | { skip: string } | { error: string } {
   const matches = rows.filter(
     (r) => r.contactId.toLowerCase() === bill.contactId.toLowerCase() && r.currency.toUpperCase() === bill.currency,
   );
@@ -188,17 +201,24 @@ export function pickRecipient(
   const id = (matches[0].recipientId ?? "").trim();
   if (!id) return { skip: `Wise Recipient Map row for ${bill.currency} has no recipient picked yet` };
   if (!/^\d+$/.test(id)) return { error: `Wise Recipient Map recipient id "${id}" is not a Wise recipient id` };
-  return { recipientId: id, recipientName: matches[0].recipientName };
+  const payout = (matches[0].payoutCurrency ?? "").trim().toUpperCase() || bill.currency;
+  if (!/^[A-Z]{3}$/.test(payout)) return { error: `Wise Recipient Map Pay Out Currency "${payout}" is not a currency code` };
+  if (payout !== bill.currency && !BALANCE_CURRENCIES.includes(bill.currency)) {
+    return { error: `can't pay a ${bill.currency} bill out in ${payout}: we hold no ${bill.currency} balance to send from` };
+  }
+  return { recipientId: id, recipientName: matches[0].recipientName, payoutCurrency: payout };
 }
 
 /** The checks on the live Wise recipient that stop the USD-vs-SGD class of mistake. */
-export function checkRecipient(recipient: any, bill: Pick<Bill, "currency">): string | null {
+export function checkRecipient(recipient: any, bill: Pick<Bill, "currency">, payoutCurrency: string): string | null {
   if (!recipient || typeof recipient !== "object") return "Wise returned no recipient";
   if (recipient.active === false) return "the Wise recipient is no longer active";
   if (recipient.ownedByCustomer === true) return "the Wise recipient is one of our own accounts";
   const currency = String(recipient.currency ?? "").toUpperCase();
-  if (currency !== bill.currency) {
-    return `the Wise recipient receives ${currency || "an unknown currency"}, but the bill is in ${bill.currency}`;
+  if (currency !== payoutCurrency) {
+    return payoutCurrency === bill.currency
+      ? `the Wise recipient receives ${currency || "an unknown currency"}, but the bill is in ${bill.currency}`
+      : `the Wise recipient receives ${currency || "an unknown currency"}, but the map says pay out in ${payoutCurrency}`;
   }
   if (Number(recipient.profileId ?? recipient.profile) !== WISE_PROFILE_ID) {
     return `the Wise recipient belongs to profile ${recipient.profileId ?? recipient.profile}, not ${WISE_PROFILE_ID}`;
@@ -208,18 +228,36 @@ export function checkRecipient(recipient: any, bill: Pick<Bill, "currency">): st
 
 /**
  * The quote must be for exactly the bill's currency and amount, to the mapped
- * recipient. A recipient we could not read must be a Wise account (payOut
- * BALANCE), which takes any currency; anything else unreadable is refused.
+ * recipient: received in full when paid out in the bill's currency, or sent in
+ * full (Wise converts, fee out of it) when the map says pay out in another one.
+ * A recipient we could not read must be a Wise account (payOut BALANCE), which
+ * takes any currency; anything else unreadable is refused.
  */
 export function checkQuote(
-  quote: { targetCurrency?: unknown; targetAmount?: unknown; targetAccount?: unknown; payOut?: string | null },
+  quote: {
+    sourceCurrency?: unknown;
+    sourceAmount?: unknown;
+    targetCurrency?: unknown;
+    targetAmount?: unknown;
+    targetAccount?: unknown;
+    payOut?: string | null;
+  },
   bill: Pick<Bill, "currency" | "amountDue">,
+  payoutCurrency: string,
   recipientId: string,
   recipientRead: boolean,
 ): string | null {
   const cur = String(quote.targetCurrency ?? "").toUpperCase();
-  if (cur !== bill.currency || parseAmount(quote.targetAmount) !== bill.amountDue) {
-    return `Wise quoted ${cur || "?"} ${quote.targetAmount}, not the bill's ${bill.currency} ${bill.amountDue}`;
+  if (payoutCurrency === bill.currency) {
+    if (cur !== bill.currency || parseAmount(quote.targetAmount) !== bill.amountDue) {
+      return `Wise quoted ${cur || "?"} ${quote.targetAmount}, not the bill's ${bill.currency} ${bill.amountDue}`;
+    }
+  } else {
+    const src = String(quote.sourceCurrency ?? "").toUpperCase();
+    if (src !== bill.currency || parseAmount(quote.sourceAmount) !== bill.amountDue) {
+      return `Wise quoted sending ${src || "?"} ${quote.sourceAmount}, not the bill's ${bill.currency} ${bill.amountDue}`;
+    }
+    if (cur !== payoutCurrency) return `Wise quoted paying out ${cur || "?"}, not ${payoutCurrency}`;
   }
   if (quote.targetAccount !== undefined && quote.targetAccount !== null && String(quote.targetAccount) !== recipientId) {
     return `Wise quoted to recipient ${quote.targetAccount}, not ${recipientId}`;
@@ -306,6 +344,7 @@ const workflow = defineDurable("xero-bill-approved-to-wise-transfer", async (ctx
     currency: firstString(r["Currency"]) ?? "",
     recipientId: firstString(r["Wise Recipient ID"]),
     recipientName: firstString(r["Wise Recipient Name"]),
+    payoutCurrency: firstString(r["Pay Out Currency"]),
   }));
   const pick = pickRecipient(rows, bill);
   if ("error" in pick) throw new Error(`${label}: ${pick.error}. Fix the Wise Recipient Map Table, then re-run.`);
@@ -314,7 +353,7 @@ const workflow = defineDurable("xero-bill-approved-to-wise-transfer", async (ctx
     return { skipped: "no-recipient", reason: pick.skip, invoiceId: bill.invoiceId };
   }
 
-  // 5. Read the recipient live and check it pays out in the bill's currency (1 task).
+  // 5. Read the recipient live and check it receives the currency the map says (1 task).
   //    This is the guard against paying a USD account for an SGD bill. A
   //    Wise-account recipient (Wise-to-Wise, paid into the payee's own Wise
   //    balance in any currency) can't be read through this API: Wise answers
@@ -339,7 +378,7 @@ const workflow = defineDurable("xero-bill-approved-to-wise-transfer", async (ctx
     };
   });
   if (recipient.readable) {
-    const bad = checkRecipient(recipient, bill);
+    const bad = checkRecipient(recipient, bill, pick.payoutCurrency);
     if (bad) {
       throw new Error(
         `${label}: ${bad} (recipient ${pick.recipientId}). No transfer created. ` +
@@ -349,30 +388,44 @@ const workflow = defineDurable("xero-bill-approved-to-wise-transfer", async (ctx
   }
 
   // 6. Quote: the bill's currency and amount, to that recipient (1 task).
-  const sourceCurrency = BALANCE_CURRENCIES.includes(bill.currency) ? bill.currency : "SGD";
+  //    Converting rows fix the amount SENT (the bill's), so Wise's fee and
+  //    rate come out of it and the payee receives the converted rest.
+  const converting = pick.payoutCurrency !== bill.currency;
+  const sourceCurrency = converting || BALANCE_CURRENCIES.includes(bill.currency) ? bill.currency : "SGD";
   const quote = await ctx.step("create-quote", async () => {
     const res = await sdk.fetch(`${WISE_API}/v3/profiles/${WISE_PROFILE_ID}/quotes`, {
       connection: WISE_CONNECTION,
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        sourceCurrency,
-        targetCurrency: bill.currency,
-        targetAmount: bill.amountDue,
-        targetAccount: Number(pick.recipientId),
-      }),
+      body: JSON.stringify(
+        converting
+          ? {
+              sourceCurrency,
+              targetCurrency: pick.payoutCurrency,
+              sourceAmount: bill.amountDue,
+              targetAccount: Number(pick.recipientId),
+            }
+          : {
+              sourceCurrency,
+              targetCurrency: bill.currency,
+              targetAmount: bill.amountDue,
+              targetAccount: Number(pick.recipientId),
+            },
+      ),
     });
     const q = await wiseJson(res, "create quote");
     if (!q?.id) throw new Error(`Wise quote has no id: ${JSON.stringify(q).slice(0, 300)}`);
     return {
       id: String(q.id),
+      sourceCurrency: q.sourceCurrency,
+      sourceAmount: q.sourceAmount,
       targetCurrency: q.targetCurrency,
       targetAmount: q.targetAmount,
       targetAccount: q.targetAccount,
       payOut: firstString(q.payOut),
     };
   });
-  const badQuote = checkQuote(quote, bill, pick.recipientId, recipient.readable);
+  const badQuote = checkQuote(quote, bill, pick.payoutCurrency, pick.recipientId, recipient.readable);
   if (badQuote) throw new Error(`${label}: ${badQuote}. No transfer created.`);
 
   // 7. The transfer, UNFUNDED (1 task). customerTransactionId is the Xero
@@ -413,7 +466,9 @@ const workflow = defineDurable("xero-bill-approved-to-wise-transfer", async (ctx
               Amount: bill.amountDue,
               "Wise Transfer ID": transfer.id,
               "Wise Recipient ID": pick.recipientId,
-              Outcome: `prepared (${transfer.status ?? "unfunded"})`,
+              Outcome: converting
+                ? `prepared (${transfer.status ?? "unfunded"}), paid out in ${pick.payoutCurrency} ~${quote.targetAmount}`
+                : `prepared (${transfer.status ?? "unfunded"})`,
             },
           },
         ],
@@ -437,6 +492,8 @@ const workflow = defineDurable("xero-bill-approved-to-wise-transfer", async (ctx
     currency: bill.currency,
     amount: bill.amountDue,
     wiseRecipientId: pick.recipientId,
+    payoutCurrency: pick.payoutCurrency,
+    payoutAmount: quote.targetAmount,
     wiseTransferId: transfer.id,
     wiseStatus: transfer.status,
     sourceCurrency: transfer.sourceCurrency ?? sourceCurrency,
