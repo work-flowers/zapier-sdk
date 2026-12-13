@@ -1,7 +1,7 @@
 {
   "name": "xero-bill-approved-to-wise-transfer",
   "workflow_id": "01a2673e-c654-753c-b8b9-0777dca97dcd",
-  "current_version_id": "01a2673e-fd72-7df0-92cc-3b9abe704729",
+  "current_version_id": "01a26cfe-f921-7934-be9e-bb3aac370bfb",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AnadkBr-FAkcitHp-DPVork",
   "enabled": false,
   "is_private": false,
