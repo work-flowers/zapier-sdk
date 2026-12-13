@@ -5,7 +5,8 @@ Zapier Table (`01M9KK2SXHW7TT2WR8QGG6QVQD`), the hand-kept table that
 [`xero-bill-approved-to-wise-transfer`](../xero-bill-approved-to-wise-transfer/) uses to decide which
 recipient pays which Xero contact. The Wise side is filled in (recipient id, name, currency), and the
 **Xero contact is pre-filled** when exactly one Xero contact has the recipient's email, or failing that
-its company email domain. Otherwise the contact is left blank for Dennis to fill.
+its company email domain. Otherwise the contact is left blank for Dennis to fill, and a **Slack alert
+goes to #finance** with the reason and a link to the table.
 
 Why: a vendor with no map row is skipped silently by the transfer Zap, which is right for card
 subscriptions and payroll but wrong for a vendor who was just set up in Wise. Now every new recipient
@@ -35,7 +36,8 @@ flowchart TD
     C -- yes --> W2["📝 add row with Xero Contact ID + Name · free"]
     C -- "none / several / read failed" --> W["📝 add row, Xero Contact blank · free"]
     W2 --> D2["👀 Dennis checks the match"]
-    W --> D["✍️ Dennis fills in the Xero contact"]
+    W --> A["💬 #finance alert with a link to the table · 1 task"]
+    A --> D["✍️ Dennis fills in the Xero contact"]
 ```
 
 ## Matching the Xero contact
@@ -77,6 +79,18 @@ API by Zapier's *New Item From API* poller on the `Wise - workFlowers` connectio
 - **Dedupe key** `.id`, so each recipient fires once.
 - `_zap_polling_interval_minutes: 15`.
 
+## The #finance alert
+
+Posted as the Slack bot through `Slack @dennis (Work.Flowers)` to `#finance` (`C08GRA41E1J`, private),
+only when no Xero contact matched (no email, no match, several candidates, or the Xero read failed):
+
+> :bank: New Wise recipient **ACME PTE. LTD.** (SGD, SGD account ending in 0001) has no Xero contact in
+> the [Wise Recipient Map](https://tables.zapier.com/app/tables/t/01M9KK2SXHW7TT2WR8QGG6QVQD): no Xero
+> contact has ar@acme.com.sg or an @acme.com.sg email. Fill in its Xero Contact ID (and Name) so
+> approved SGD bills are paid with it, or delete the row if it isn't for bills.
+
+A failed post is logged, not thrown: the row is already written and its Notes say the same.
+
 ## Limits
 
 - **Wise-account (Wise-to-Wise) recipients never appear**: Wise hides them from the recipients list
@@ -93,8 +107,9 @@ API by Zapier's *New Item From API* poller on the `Wise - workFlowers` connectio
 
 - Trigger polls: free (≈96 Wise API calls a day, no Zapier tasks).
 - Skipped runs (old, own, inactive, already mapped): **0 tasks**.
-- A new recipient: **1 task** (the Xero contact list, one call for all ~130 contacts), or 0 when the
-  recipient has no email. Tables are free.
+- A new recipient: **1 task** for the Xero contact list (one call for all ~130 contacts; skipped when
+  the recipient has no email), plus **1 task** for the #finance Slack alert when no contact matched.
+  So 1 task on a match, 1–2 without. Tables are free.
 - Volume: a handful of new recipients a month, so a few tasks a month. Xero: one call per new recipient.
 
 ## Maintainer notes
