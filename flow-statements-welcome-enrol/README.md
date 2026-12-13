@@ -38,6 +38,19 @@ flowchart TD
 - **Payload field names differ between Buttondown app versions (fixed 2026-12-04).** App 2.0.4 delivered the address as `email_address` and the type as `type`; 2.0.9 delivers `email` and `subscriber_type`, and its subscriber `id` is a bare UUID rather than `sub_…`. The move to 2.0.9 on 2026-11-23 shipped still reading the old names, and nobody confirmed until 2026-12-04, when the first real confirmation threw `no usable email_address/id`. Zapier's auto-fix published `subscriberEmail()` / `subscriberType()`, which read either name, straight from the editor (version `01a23f76…`), and its test run enrolled that subscriber and sent the welcome. The repo was synced to that version afterwards.
 - **Bot filter.** The two known list-bombing patterns are skipped and logged: a `+km<hex>` plus-tag, and a `/blog/page/2/` referrer with a null `form_id`.
 
+## Cost
+
+**Runs:** one per confirmed Buttondown subscriber, about 4 a month (BigQuery
+`run_task_estimate`, 2026-11-12 to 2026-12-12: 4 runs, 3 tasks, all since 2026-12-04, so
+the monthly figure is uncertain).
+
+| Path | Tasks |
+|---|---|
+| Skip: empty ping, not `regular`, bot pattern, stale confirmation, already enrolled | 0 |
+| Enrol: Table row (free), send the welcome email | 1 |
+
+So about 1 task per real subscriber.
+
 ## Testing (2026-10-23, `run-durable`, live Table)
 
 | Payload | Result |

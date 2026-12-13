@@ -78,6 +78,26 @@ flowchart TD
     DD -->|"another is lower"| LS["Merge status onto it if further along<br/>delete own Match Key row, trash own page"]
 ```
 
+## Cost
+
+**Runs:** about 40 a month, but bursty: they arrive with Notion SG events (BigQuery
+`run_task_estimate`, 2026-11-12 to 2026-12-12: 40 runs, all between Nov 12 and Dec 2,
+~183 tasks). A month with no managed event costs close to nothing; a backfill of a large
+guest list costs roughly 5 to 15 tasks per guest.
+
+| Path | Tasks |
+|---|---|
+| Skip: empty ping, invited-only, event not in Luma Managed Events | 0 |
+| Existing contact and Attendance row: update status, event-link re-check, Q&A body check | ~5 |
+| Existing contact, new Attendance row | ~6–8 |
+| New contact: domain question (Jev), create with template, duplicate-candidate queries and Jev check, flags, new Attendance row, event-link re-check, duplicate-create check | ~14–15 |
+| Event page missing after the 90 s wait (bare page created) | +3 |
+
+In the month, 12 runs were free skips, 23 updated an existing row (~5 each) and 5 created a
+new contact (13–14 each by the BigQuery estimate, which leaves out the Jev duplicate call,
+1 task more). Each Jev call is a task like any other `sdk.fetch`; TypeSafe also bills its own
+tokens (~$0.0001 a call).
+
 ## Same name at the same organisation
 
 Contacts are resolved by **exact** email, through the email Table. The usual miss is a second address format at the same company. Manuel Denoual registered on 2026-10-19 as `manuel@aheadgaining.com`, while his contact carried only `manuel.denoual@aheadgaining.com`, so he got a duplicate contact. A name match alone still never reuses a record, because two people share a name often enough. When no address resolves, `pickSameOrgNameMatch` reuses an existing contact only if **all three** hold:

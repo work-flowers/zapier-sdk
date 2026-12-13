@@ -20,6 +20,14 @@ flowchart TD
     D -- no --> N["Create row<br/>(project_id, client_id, is_active, Name)"] --> Z2(["created"])
 ```
 
+## Cost
+
+**Runs:** one per new Harvest project, about 1 a month (BigQuery `run_task_estimate`,
+2026-11-12 to 2026-12-12: 1 run, 0 tasks).
+
+**Every path costs 0 tasks.** The Harvest polling trigger is free, and the find, create and
+update are Zapier Table calls, which are free.
+
 ## Trigger
 
 The trigger is `HarvestCLIAPI@1.0.14` `new_project`, a polling trigger that authenticates with the work.flowers Harvest connection. It is a "new" trigger that delivers each project id once, so the durable polling-dedupe bug described in `CLAUDE.md` does not affect it.

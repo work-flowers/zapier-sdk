@@ -18,6 +18,19 @@ flowchart TD
     L -- active --> D[delete_event mirror on\ndennis@work.flowers\n'not found' caught as already-gone] --> R[(row: Status=deleted)]
 ```
 
+## Cost
+
+**Runs:** about 35 a month (BigQuery `run_task_estimate`, 2026-11-12 to 2026-12-12:
+34 runs, 2 tasks).
+
+| Path | Tasks |
+|---|---|
+| Skip: no event id, created-by-sync echo, never mirrored, already unmirrored | 0 |
+| Real unblock (`delete_event` on work.flowers) | 1 |
+
+So about 2 tasks a month; 32 of the 34 runs were free skips. Due to be retired after the
+SCW engagement ends on 2026-12-31.
+
 ## Maintainer notes
 
 - **A truncated series never reaches this trigger either.** A "this and following" edit puts an `UNTIL` on the old series; Google emits a cancelled tombstone only for occurrences that had been individually edited, and the plain instances simply vanish (proven 2026-09-08: the AI COE Weekly Long Sync reschedule delivered one tombstone out of five). The orphaned mirrors are removed by [`gcal-block-sweep`](../gcal-block-sweep/)'s daily reconcile pass, not by this Zap.

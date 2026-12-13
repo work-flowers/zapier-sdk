@@ -20,6 +20,19 @@ flowchart TD
     R -- yes --> Z1(["dispatched"])
 ```
 
+## Cost
+
+**Runs:** one per *Sync now* press, about 13 a month (BigQuery `run_task_estimate`,
+2026-11-12 to 2026-12-12: 13 runs, 12 tasks).
+
+| Path | Tasks |
+|---|---|
+| Skip: empty ping | 0 |
+| Dispatch the GitHub workflow (`sdk.fetch` on the GitHub connection) | 1 |
+
+So ~12 tasks a month. The dispatch could go to GitHub directly, but durables can't make a
+plain `fetch` to any host, and a GitHub token in source is not an option.
+
 ## Trigger
 
 The trigger is a Webhooks by Zapier Catch Hook (`hook_v2`). The button's **Send webhook** action posts `{ source: { user_id, … }, data: <page> }`. The workflow reads only `data.id` and `source.user_id`, and makes no Notion API calls.

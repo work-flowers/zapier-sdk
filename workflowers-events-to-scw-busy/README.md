@@ -54,6 +54,27 @@ What a skipped expansion would have done is already covered: occurrences rolling
 
 Still the sweep's job: occurrences rolling into the 30-day horizon later, and the vanished occurrences of a series truncated with "this and following" (the old master's instances call simply stops returning them).
 
+## Cost
+
+**Runs:** about 2,500 a month, almost all of them free skips (BigQuery `run_task_estimate`,
+2026-11-12 to 2026-12-12: 2,538 runs, ~319 tasks). The trigger fires on every touch to
+any event on dennis@work.flowers, including RSVPs and Gemini notes.
+
+**Tasks:** ~220 a month since the fingerprint guard went live on 2026-12-07 (Dec 7–12:
+477 runs, 39 tasks, about 7 a day). Before it, series expansions that wrote nothing made
+the month's total ~320.
+
+| Path | Tasks |
+|---|---|
+| Skip: unchanged times, declined / unanswered, all-day, Free, sync artifact, beyond horizon, created-by-sync | 0 |
+| Skip: series master whose fingerprint is unchanged | 0 |
+| Series master that changed | 1 (`events.instances`), +1 per mirror created, moved or deleted |
+| One-off or single occurrence: create, move or delete a mirror | 1 |
+
+Of the month's runs, 88% cost nothing and 11% cost 1 task; the most seen in one run was 5
+(a series expansion). The spend ends with the SCW engagement on 2026-12-31: after that,
+series edits stop at `series-past-engagement-end` and the Zap is due to be retired.
+
 ## Privacy posture
 
 The block sent to SCW is `summary: "Busy"`, `visibility: private`, `transparency: opaque`, no description, no attendees, no reminders — verified live (see table below). The **source title is stored only in the Sync Map table** (`Summary`, f7) for Dennis's own debugging; deliberately no sync marker is written into the SCW event (Dennis's choice), so the reverse direction's loop belts are its `Busy`-summary check plus the table.

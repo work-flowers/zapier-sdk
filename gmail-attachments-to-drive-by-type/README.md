@@ -61,6 +61,30 @@ flowchart TD
     FIN --> U
 ```
 
+## Cost
+
+**Runs:** one per email matching the trigger query, about 80 a month (BigQuery
+`run_task_estimate`, 2026-11-12 to 2026-12-12: 82 runs, ~202 tasks).
+
+**Tasks:** ~200 a month, about 3.4 per email that gets past the skip gates.
+
+| Path | Tasks |
+|---|---|
+| Skip gates: SENT / DRAFT, blocked sender, domain, mailing list or subject, no PDF | 0 |
+| Per PDF: Files by Zapier text extraction | 1 each |
+| Jev classification, one call per email | 1 |
+| Per attachment filed: Google Drive upload | 1 each |
+
+So a typical email with one PDF that is filed costs 3 (extract, classify, upload); one whose
+attachments are all skipped after classification costs 2. In the month, 22 emails were free
+skips, and the rest cost 2 to 7. TypeSafe bills its own tokens on top of the Jev task (~$0.0001
+a call).
+
+**Downstream:** a file uploaded to Paid Receipts starts
+[`drive-paid-receipts-to-table`](../drive-paid-receipts-to-table/) (2 tasks), and one uploaded
+to Signed Agreements starts [`drive-signed-agreement-to-notion`](../drive-signed-agreement-to-notion/)
+(5 tasks).
+
 ## Why per-email, not per-attachment
 
 The classic Zap used Gmail's **New Attachment** trigger, which fires **once per attachment**.

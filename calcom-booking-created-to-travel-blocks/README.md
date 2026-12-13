@@ -33,6 +33,21 @@ flowchart TD
     B --> D
 ```
 
+## Cost
+
+**Runs:** about 20 a month, one per Cal.com booking of any event type (BigQuery
+`run_task_estimate`, 2026-11-12 to 2026-12-12: 20 runs, 3 tasks).
+
+| Path | Tasks |
+|---|---|
+| Skip: empty ping, any event type other than `in-person` | 0 |
+| In-person booking: search for existing blocks, create both legs | 3 |
+| …a replayed delivery where both legs already exist | 1 (the search) |
+
+So about 3 tasks a month: 19 of the 20 runs were other event types. Each new block also
+fires [`workflowers-events-to-scw-busy`](../workflowers-events-to-scw-busy/), which pays 1
+task to mirror it onto the SCW calendar (until that Zap is retired after 2026-12-31).
+
 ## How the blocks are identified
 
 Each block's description ends with two marker lines:

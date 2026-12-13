@@ -28,6 +28,19 @@ flowchart TD
     F --> U["✏️ Zapier Table<br/>update File Name → actual post-rename title"]
 ```
 
+## Cost
+
+**Runs:** one per file dropped into Paid Receipts, about 25 a month (BigQuery
+`run_task_estimate`, 2026-11-12 to 2026-12-12: 25 runs, 50 tasks).
+
+| Path | Tasks |
+|---|---|
+| Skip: not a PDF, or trashed | 0 |
+| Receipt: AI extraction (`standard/auto`, 1x), Drive rename | 2 |
+
+The Table find-or-create and name sync are free. So ~50 tasks a month. Moving the AI step
+up a tier would add 2 (`advanced/auto`) or 4 (`premium/auto`) tasks per receipt.
+
 ## Verified behaviour
 
 Extracted with `standard/auto` from a real receipt already in the Paid Receipts folder, via a

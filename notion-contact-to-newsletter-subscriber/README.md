@@ -42,6 +42,21 @@ flowchart TD
     I -- no --> J[Buttondown: write subscriber<br/>automatically_activate]
 ```
 
+## Cost
+
+**Runs:** one per button press, about 5 a month (BigQuery `run_task_estimate`, 2026-11-12
+to 2026-12-12: 5 runs, ~6 tasks).
+
+| Path | Tasks |
+|---|---|
+| Skip: empty ping, no page id | 0 |
+| Contact archived or has no Primary Email | 1 (page re-read) |
+| Already a subscriber | 2 (page read, Buttondown search) |
+| New subscriber | 3 (page read, search, subscribe) |
+
+So about 6 tasks a month. The page re-read could come from the button payload instead, but
+at ~5 presses a month it is worth ~5 tasks.
+
 ## Why the empty-payload guard earns its place here
 
 A Notion **button property** delivers an empty body (`{"querystring":{}}`) every time someone tests it while wiring it up — which happens on every configuration pass. A durable that threw on that would turn routine setup into Zapier error alerts for events that never existed, training everyone to ignore the alerts that matter.

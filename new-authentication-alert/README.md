@@ -9,6 +9,19 @@ When someone **other than Dennis** adds a connection (authentication) to the wor
 - **Zapier Manager — "New Authentication"** (`ZapierManagerCLIAPI@1.7.0` / `list_authentications`), a polling trigger, no auth (it monitors the account it runs under).
 - `params.account` = `20491667` (the work.flowers account in Zapier Manager's namespace — note this is **not** the `20495893` catch-hook account id in `CLAUDE.md`).
 
+## Cost
+
+**Runs:** one per new connection on the account, about 6 a month (BigQuery
+`run_task_estimate`, 2026-11-12 to 2026-12-12: 6 runs, all Dennis's own connections,
+0 tasks).
+
+| Path | Tasks |
+|---|---|
+| Skip: empty ping, Dennis's own connection | 0 |
+| Someone else's connection: Slack DM to Dennis | 1 |
+
+So 0 tasks in a normal month.
+
 ## Logic
 
 1. Extract the authentication record.

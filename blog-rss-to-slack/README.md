@@ -18,6 +18,18 @@ flowchart TD
     B -->|no| C[post-to-marketing\nSlack #marketing as BlogBot]
 ```
 
+## Cost
+
+**Runs:** one per new blog post, about 2 a month (BigQuery `run_task_estimate`, 2026-11-12
+to 2026-12-12: 2 runs, 2 tasks).
+
+| Path | Tasks |
+|---|---|
+| Skip: tag or author page | 0 |
+| New post: Slack message to #marketing | 1 |
+
+The RSS polling trigger is free, so this is 1 task per post.
+
 ## Behaviour notes
 
 - The blog feed emits an entry when a new **tag** or **author** index page appears;

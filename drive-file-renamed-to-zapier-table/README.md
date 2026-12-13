@@ -31,6 +31,14 @@ flowchart TD
     G -- yes --> H["Update row: Name (+ Parent ID)"]
 ```
 
+## Cost
+
+**Runs:** about 1 a month (BigQuery `run_task_estimate`, 2026-11-12 to 2026-12-12: 1 run,
+a `not-in-inventory` skip).
+
+**Every path costs 0 tasks.** The trigger is free and the only calls are Zapier Table reads
+and writes, which are free. Run volume could grow without changing that.
+
 ## What changed vs the classic Zap
 
 - **No more error-per-uninteresting-update.** The classic Zap put *both*

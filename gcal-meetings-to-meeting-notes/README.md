@@ -61,6 +61,28 @@ flowchart TD
     R --> A([Notion DB automation fires<br/>meeting-note-db-updates Worker enriches the note])
 ```
 
+## Cost
+
+**Runs:** about 2,200 a month across both deployments (BigQuery `run_task_estimate`,
+2026-11-17 to 2026-12-12, scaled to 30 days: `calendar-event` 2,159 runs and ~135 tasks
+in 26 days, `sweep` 26 runs and ~40 tasks).
+
+**Tasks:** ~200 a month: ~155 from `calendar-event`, ~45 from `sweep`.
+
+| Deployment / path | Tasks |
+|---|---|
+| `calendar-event` skip: cancelled, all-day, not a meeting, times unchanged, old series edited, single occurrence more than 7 days out | 0 |
+| `calendar-event` new one-off meeting, or occurrence within 7 days (create note) | 1 |
+| `calendar-event` new recurring series | 1 (search) + 1 per note created, up to 3 |
+| `calendar-event` reschedule of a noted meeting (Notion read + PATCH) | 2 |
+| `sweep` daily run | 1 (search) + 1 per meeting in the next 7 days with no note |
+
+On `calendar-event`, 96% of runs were free skips, 70 runs created one note (1 task), 22 were
+reschedules (2), and one burst of 13 was a new series plus a backlog. The sweep cost 1 to 4
+a day, average 1.5. The 22 reschedules were also paid by
+[`gcal-event-updated-to-meeting-note`](../gcal-event-updated-to-meeting-note/), which runs the
+same logic on the same trigger until it is disabled.
+
 ## What counts as a meeting
 
 `classifySkip` in [`workflow.ts`](workflow.ts) keeps an event when all of these hold:

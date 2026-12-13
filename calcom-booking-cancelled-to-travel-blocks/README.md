@@ -14,6 +14,17 @@ flowchart TD
     L --> D[delete_event each match\nsend_notifications false\nalready-gone counts as done]
 ```
 
+## Cost
+
+**Runs:** none in the 30 days to 2026-12-12 (BigQuery `run_task_estimate`), so expect
+0–2 a month. **Thin data:** the estimate below is from the code, not from runs.
+
+| Path | Tasks |
+|---|---|
+| Skip: empty ping, any event type other than `in-person` | 0 |
+| In-person cancellation: search, delete each block (normally 2) | 3 |
+| …no blocks found | 1 (the search) |
+
 ## Maintainer notes
 
 - **Finding no blocks is not an error.** A booking made before these Zaps existed, or one whose blocks were deleted by hand, simply returns `deleted: []`.

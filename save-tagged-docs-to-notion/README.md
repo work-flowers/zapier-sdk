@@ -41,6 +41,19 @@ Page creation uses `template_mode: "default"` (repo rule 5); if the Social Conte
 
 Zapier Table `01KKNC03EA4Z5Y0KR8H6TP2A8K` — columns: `Document ID` (f1), `Date Added` (f2), `Notion Page ID` (f3). A document already present is skipped; a newly created page is recorded here.
 
+## Cost
+
+**Runs:** about 265 a month, because the trigger fires on every tag change to any Reader
+document (BigQuery `run_task_estimate`, 2026-11-12 to 2026-12-12: 265 runs, 8 tasks).
+
+| Path | Tasks |
+|---|---|
+| Skip: empty ping, not tagged `sendtonotion`, already in the dedup Table | 0 |
+| New tagged document: create the Social Content page with its default template | 2 |
+
+261 of the 265 runs were free skips; 4 created a page. So ~8 tasks a month. The run volume
+costs nothing, because the tag gate is plain code and the dedup check a free Table read.
+
 ## Flow
 
 ```mermaid

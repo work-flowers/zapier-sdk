@@ -24,6 +24,20 @@ flowchart TD
     J --> K[page_content append<br/>transcript as page body]
 ```
 
+## Cost
+
+**Runs:** one per ended website-chat session, about 2 a month (BigQuery
+`run_task_estimate`, 2026-11-12 to 2026-12-12: 2 runs, 5 tasks). **Thin data:** two runs.
+
+| Path | Tasks |
+|---|---|
+| Skip: empty ping | 0 |
+| Visitor never spoke: transcript read, create page (default template: 2 calls), append body | 4 |
+| Normal session: the same plus the AI summary (`standard/auto`, 1x) | 5 |
+
+So ~5 tasks a session. Moving the summary up a tier would add 2 (`advanced/auto`) or 4
+(`premium/auto`) per session.
+
 ## Trigger
 
 `WebHookCLIAPI@1.1.1` / `hook_v2` catch hook. The sender is the

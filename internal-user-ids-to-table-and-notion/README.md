@@ -130,6 +130,24 @@ The People page is read before it is written and skipped when nothing differs,
 so replays and re-fires cost no Notion write. Every side effect sits in its own
 `ctx.step`.
 
+## Cost
+
+**Runs:** a few a month across the five deployments, one per new person in a source system
+(BigQuery `run_task_estimate`, 2026-11-12 to 2026-12-12: `slack` 2, `notion` 1, `linear` 2
+before it was disabled, `harvest` and `zapier` 0; 0 tasks). **Thin data:** the paid paths
+below are from the code.
+
+| Path | Tasks |
+|---|---|
+| Skip: bot, non-person, wrong webhook type, no email or id | 0 |
+| Table find, create or update only (no Notion user id known, or no People match) | 0, or 1 for the People query |
+| People page id cached: read the page, nothing differs | 1 |
+| …and a property differs: read + update | 2 |
+| First link: query People, read, update | 3 |
+
+Table reads and writes are free, so a new hire costs at most about 3 tasks per source
+system, ~15 across all five.
+
 ## Schema
 
 Properties added to the Notion People data source for this workflow:

@@ -57,6 +57,21 @@ flowchart TD
   base64/binary fields that must never enter a durable step checkpoint
   (NUL bytes kill the run).
 
+## Cost
+
+**Runs:** one per *Generate Image* press, about 1 a month (BigQuery `run_task_estimate`,
+2026-11-12 to 2026-12-12: 1 run, which failed before any paid call). **Thin data:** the
+paths below are from the code.
+
+| Path | Tasks |
+|---|---|
+| Skip: empty ping | 0 |
+| `Prompt Optional` filled: page read, Gemini image, host cover (download, create upload, send, PATCH: 4), Cover Image File upload | 7 |
+| No prompt: the same plus the post body read and the AI brief (`standard/auto`, 1x) | 9 |
+
+Gemini bills its own image cost on top of the task. Moving the brief up a tier adds 2
+(`advanced/auto`) or 4 (`premium/auto`) per image.
+
 ## AI step (repo rule: tier is the task cost)
 
 `AICLIAPI get_completion`, built-in credentials, **`standard/auto`** (1x task). The

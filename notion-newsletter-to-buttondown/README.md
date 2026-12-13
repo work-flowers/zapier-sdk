@@ -31,6 +31,21 @@ flowchart TD
     Q --> P(["Return summary"])
 ```
 
+## Cost
+
+**Runs:** one per press of *Send to Buttondown*, about 7 a month (BigQuery
+`run_task_estimate`, 2026-11-12 to 2026-12-12: 7 runs, ~28 tasks).
+
+| Path | Tasks |
+|---|---|
+| Skip: empty ping, no page id | 0 |
+| `previewOnly` (no writes) | 3 (page, markdown export, Blog post metadata) |
+| Create or update the Buttondown email | 7 (the 3 reads, Buttondown write, Notion write-back, threaded comment: 2) |
+
+The Zapier Table log is free. Each send is 7 tasks, so a fortnightly newsletter pressed
+twice (draft, then final) is ~14 an issue. The page body has to be read through Notion's
+markdown export, so the reads can't come from the button payload.
+
 ## Trigger
 
 Webhooks by Zapier Catch Hook (`hook_v2`) — the "Send to Buttondown" button on the Newsletter Issues DB posts the page. Input flags: `previewOnly: true` runs the conversion end-to-end with no writes; `forceDraft: true` creates a draft even when a Send Date is set.

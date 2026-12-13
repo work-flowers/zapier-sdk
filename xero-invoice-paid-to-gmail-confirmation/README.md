@@ -40,6 +40,20 @@ flowchart TD
     S --> OK["✅ confirmation-drafted"]
 ```
 
+## Cost
+
+**Runs:** one per sales invoice marked paid, about 11 a month (BigQuery
+`run_task_estimate`, 2026-11-12 to 2026-12-12: 11 runs, 10 tasks).
+
+| Path | Tasks |
+|---|---|
+| Skip: no invoice id or number in the payload | 0 |
+| Skip after the Xero re-read: not found, part-paid, not a sales invoice, no recipient | 1 |
+| Paid in full: Xero re-read, Gmail draft | 2 |
+| `dryRun` | 1 |
+
+5 runs drafted a confirmation (2 tasks each) and 6 cost nothing. So ~10 tasks a month.
+
 ## Why the paid-in-full guard is the point of this migration
 
 The classic Zap went straight from trigger to send. Its body says:

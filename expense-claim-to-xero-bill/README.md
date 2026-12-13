@@ -7,7 +7,7 @@ When a reimbursement claim in the Notion **🧾 Expense Claims DB** is set to **
 | Trigger | Catch hook (`WebHookCLIAPI` `hook_v2`). A Notion database automation on Expense Claims (`4c0a9038-54fc-4643-a63b-df4e52139219`) POSTs the page when **Status is set to Approved**. The URL to paste in is `trigger.webhook_url` in [`zap.json`](zap.json), filled in after the first publish |
 | Writes | Xero draft bill (`new_bill`). Zapier Table **Expense Claim Bills** (`01M4BBZ4ET36BQ29EAXJ5833JZ`) row, `pending`. Notion `Xero bill` URL + Status → **Payment Pending** on the claim |
 | Connections | `notion_wf` (work.flowers Notion), `xero_wf` (Xero work.flowers). The catch hook itself needs none |
-| Cost | 3 Xero tasks per claim (find contact, find existing bill, create bill). The Notion reads and write go through `sdk.fetch`, and Table reads and writes cost no tasks |
+| Cost | 6 tasks per approved claim: 3 Xero calls plus 3 Notion `sdk.fetch` calls, which are billed too. Table reads and writes are free. See [Cost](#cost) |
 
 ## Flow
 
@@ -30,6 +30,24 @@ flowchart TD
   TB --> W[Claim: Xero bill link,<br/>Status = Payment Pending]
   W -. later, within ~15 min of payment .-> A[xero-invoice-alerts sees the<br/>bill PAID → claim Status = Paid]
 ```
+
+## Cost
+
+**Runs:** about 13 a month, but none of them was a real claim (BigQuery
+`run_task_estimate`, 2026-11-12 to 2026-12-12: 13 runs, 0 tasks; 12 empty-payload skips
+and 1 failure). **Thin data:** no claim reached the paid path in the window, so the table
+below is from the code.
+
+| Path | Tasks |
+|---|---|
+| Skip: empty ping | 0 |
+| Claim trashed, not Approved, or already has a Xero bill | 1 (claim page read) |
+| Missing fields | 1 |
+| Approved claim: read claim, read claimant, find Xero contact, find existing bill, create draft bill, write back to Notion | 6 |
+| …bill already in Xero (replay) | 5 (no create) |
+
+The Notion reads and write go through `sdk.fetch` and are billed like the Xero calls; the
+Zapier Table row is free, and the 12 empty pings cost nothing.
 
 ## What the bill looks like
 

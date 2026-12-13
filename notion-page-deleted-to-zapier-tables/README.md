@@ -55,6 +55,21 @@ flowchart TD
     D -- other --> S
 ```
 
+## Cost
+
+**Runs:** about 450 a month, one per `page.deleted` / `page.undeleted` event anywhere the
+integration can see (BigQuery `run_task_estimate`, 2026-11-12 to 2026-12-12: 449 runs,
+0 tasks).
+
+| Path | Tasks |
+|---|---|
+| Skip: empty ping, verification token, other event, untracked data source, Contacts | 0 |
+| Company, Meeting Note or Setup Call deleted or restored: Table delete or flag | 0 |
+| Company restored: forward to the companies mirror | 1 |
+
+Everything else is Zapier Table calls, so in practice this Zap costs nothing; the month had
+no paid run.
+
 ## Trigger
 
 Webhooks by Zapier Catch Hook (`WebHookCLIAPI@1.1.1` / `hook_v2`, no auth).

@@ -18,6 +18,19 @@ flowchart TD
     L -- active --> D[delete_event Busy block on\ndchiuten@securecodewarrior.com\n'not found' caught as already-gone] --> R[(row: Status=deleted)]
 ```
 
+## Cost
+
+**Runs:** about 70 a month (BigQuery `run_task_estimate`, 2026-11-12 to 2026-12-12:
+68 runs, 16 tasks).
+
+| Path | Tasks |
+|---|---|
+| Skip: no event id, created-by-sync echo, never mirrored, already unmirrored | 0 |
+| Real unblock (`delete_event` on the SCW calendar) | 1 |
+
+So about 16 tasks a month: 52 of the 68 runs were free skips and 16 deleted a Busy block.
+Due to be retired after the SCW engagement ends on 2026-12-31.
+
 ## Maintainer notes
 
 - **Loop guard**: deleting a mirror fires `event_cancelled` on the mirror's own calendar — for this trigger's calendar, that's the full-title mirrors from the SCW direction being deleted. The `Mirror Event ID` table lookup (free) swallows those echoes.

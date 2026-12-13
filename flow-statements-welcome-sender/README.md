@@ -63,6 +63,20 @@ flowchart TD
 - **Failures are counted, not thrown.** Each per-row step returns its error instead of throwing, so one bad row can't exhaust a step's retries and stop every other row from sending. The row stays on its step and the next daily run retries it. On the **3rd consecutive failure** the row is set to `paused` and the run throws once, which raises Zapier's error alert (the repo's throw posture). Because the row is paused, the alert doesn't repeat every day. To resume a row, set `status` back to `active` (and clear `fail_count`, or the next failure re-pauses it immediately).
 - **Unsubscribes stop the sequence.** The subscriber is re-fetched before every send. Any `type` other than `regular` (or a 404) stops the row with a `stop_reason`.
 
+## Cost
+
+**Runs:** one a day, about 30 a month (BigQuery `run_task_estimate`, 2026-11-12 to
+2026-12-12: 30 runs, 10 tasks).
+
+| Path | Tasks |
+|---|---|
+| Nothing due (free Table read) | 0 |
+| Per due row: GET subscriber, send the step's email | 2 |
+| Per due row that stops (unsubscribed or not `regular`) | 1 |
+
+25 of the 30 days had nothing due; 5 sent one email each. Each subscriber costs about 8
+tasks over the sequence here (steps 2–5), plus 1 at enrolment.
+
 ## Operating the Table
 
 Table `01M5M4KH7C1KCFD3CDRSAF46XA` (**Welcome Sequence**), one row per subscriber:

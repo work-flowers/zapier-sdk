@@ -40,6 +40,27 @@ flowchart TD
     T -.->|manual run with\ncleanup_notion_blocks| CL[delete 'Event blocked with\nNotion Calendar' events on SCW]
 ```
 
+## Cost
+
+**Runs:** one a day, about 30 a month (BigQuery `run_task_estimate`, 2026-11-12 to
+2026-12-12: 31 runs, ~157 tasks).
+
+**Tasks:** ~155 a month, 4 to 7 per run (average 5.1). No run is free: the four searches
+are paid on every fire.
+
+| Part of a run | Tasks |
+|---|---|
+| `event_v2` searches: create window and reconcile window, both directions | 4 |
+| Each occurrence newly entering the horizon that needs a mirror | +1 |
+| Each mirror revived, moved or deleted by reconciliation | +1 |
+| `event_by_id` for an active row missing from the searches (rare) | +1 |
+| Table reads and writes | 0 |
+
+In the month, the searches were 124 of the ~157 tasks; the rest were mirror creates (mostly
+recurring meetings rolling into the 30-day window) and a handful of unmirrors. A manual
+30-day backfill costs about 9 searches plus 1 task per mirror created. Due to be retired
+after the SCW engagement ends on 2026-12-31.
+
 ## Manual runs
 
 The scheduled tick needs no input. Manual runs (`trigger-workflow <workflow-id> --input '<json>'`) take:
