@@ -392,6 +392,9 @@ const workflow = defineDurable("xero-bill-approved-to-wise-transfer", async (ctx
   //    rate come out of it and the payee receives the converted rest.
   const converting = pick.payoutCurrency !== bill.currency;
   const sourceCurrency = converting || BALANCE_CURRENCIES.includes(bill.currency) ? bill.currency : "SGD";
+  // payIn BALANCE: Dennis funds from the Wise balance. Without it Wise prices
+  // and presents the transfer as bank-transfer funded (higher fee shown, bank
+  // transfer suggested as the funding source).
   const quote = await ctx.step("create-quote", async () => {
     const res = await sdk.fetch(`${WISE_API}/v3/profiles/${WISE_PROFILE_ID}/quotes`, {
       connection: WISE_CONNECTION,
@@ -404,12 +407,14 @@ const workflow = defineDurable("xero-bill-approved-to-wise-transfer", async (ctx
               targetCurrency: pick.payoutCurrency,
               sourceAmount: bill.amountDue,
               targetAccount: Number(pick.recipientId),
+              payIn: "BALANCE",
             }
           : {
               sourceCurrency,
               targetCurrency: bill.currency,
               targetAmount: bill.amountDue,
               targetAccount: Number(pick.recipientId),
+              payIn: "BALANCE",
             },
       ),
     });

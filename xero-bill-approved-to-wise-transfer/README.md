@@ -93,7 +93,7 @@ Dennis to pick.
   prepare transfers for bills approved (and probably paid) long ago.
 - **Part-paid bills** are skipped: pay the remainder by hand.
 - **Source currency.** SGD and USD bills are quoted from the same-currency balance; anything else
-  converts from SGD. A row with a Pay Out Currency always sends from the bill's currency. Dennis can still choose how to fund it in Wise.
+  converts from SGD. A row with a Pay Out Currency always sends from the bill's currency. The quote sends `payIn: "BALANCE"`, so Wise suggests the balance as the funding source and shows the balance price; without it Wise assumes a bank transfer and shows a higher fee (it re-prices if the balance is used anyway). Dennis can still choose how to fund it in Wise.
 - **Reference** is the bill number, cleaned to letters, digits, space, `-`, `.` and `/`, and cut to 18
   characters, which every rail we use accepts. A bill without a number gets `Bill <first 8 of its id>`.
 
