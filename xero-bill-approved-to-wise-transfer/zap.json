@@ -3,7 +3,7 @@
   "workflow_id": "01a2673e-c654-753c-b8b9-0777dca97dcd",
   "current_version_id": "01a26cfe-f921-7934-be9e-bb3aac370bfb",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AnadkBr-FAkcitHp-DPVork",
-  "enabled": false,
+  "enabled": true,
   "is_private": false,
   "deploy": {
     "state": "published",
