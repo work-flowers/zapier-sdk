@@ -251,6 +251,12 @@ interface ContactData {
   lastEditedTime: string;
   lastEnriched: string;
   pressedByUser: boolean;
+  /** What the page holds now for the properties enrichment may set, as plain
+   *  text keyed by property name (Name, First Name, Last Name, Job Title, Bio,
+   *  City, Country). Compared with what a run would write, so a run that
+   *  found nothing new can skip its PATCH (see "Skip a write with nothing
+   *  new"). */
+  current: Record<string, string>;
 }
 
 // --- Native Notion trigger items (2026-12-10) --------------------------------
@@ -340,6 +346,10 @@ function webhookPropsFromTriggerItem(item: Record<string, any>): Record<string, 
     "Primary Phone": { phone_number: flatText(p["Primary Phone"]).trim() || null },
     Domain: { rollup: { array: flatList(p["Domain"]).map((u) => ({ url: u })) } },
     "Last Enriched": { date: { start: flatDate(p["Last Enriched"]) || null } },
+    "Job Title": { rich_text: text(p["Job Title"]) },
+    Bio: { rich_text: text(p["Bio"]) },
+    City: { select: flatText(p["City"]) ? { name: flatText(p["City"]) } : null },
+    Country: { select: flatText(p["Country"]) ? { name: flatText(p["Country"]) } : null },
   };
 }
 
@@ -420,6 +430,15 @@ function extractContactData(raw: unknown): ContactData {
     lastEditedTime: firstString(data?.last_edited_time) ?? "",
     lastEnriched: firstString(props["Last Enriched"]?.date?.start) ?? "",
     pressedByUser: Boolean(firstString(o.source?.user_id)),
+    current: {
+      Name: plainText(props["Name"]?.title).trim(),
+      "First Name": plainText(props["First Name"]?.rich_text).trim(),
+      "Last Name": plainText(props["Last Name"]?.rich_text).trim(),
+      "Job Title": plainText(props["Job Title"]?.rich_text).trim(),
+      Bio: plainText(props["Bio"]?.rich_text).trim(),
+      City: firstString(props["City"]?.select?.name)?.trim() ?? "",
+      Country: firstString(props["Country"]?.select?.name)?.trim() ?? "",
+    },
   };
 }
 
@@ -505,6 +524,23 @@ function isOwnWriteEchoCandidate(contact: ContactData): boolean {
  *  to enrich from. A button press is never skipped. */
 function lacksIdentifier(contact: ContactData): boolean {
   return !contact.pressedByUser && !contact.primaryEmail.trim() && !contact.linkedinUrl.trim();
+}
+
+// --- Apollo only when it can add something (2026-12-14) ----------------------
+//
+// When HarvestAPI has read the contact's own LinkedIn profile but found no
+// verified address, Apollo used to be asked for one (1 task). But a contact
+// whose Primary Email is already a work address never has its Primary
+// replaced (Path G keeps a corporate Primary), so the most Apollo could add is
+// a Secondary, and in practice it returned the Primary the contact already
+// had (Mario Dean and Pranetth Praneeth, 2026-12-13). So Apollo is skipped
+// there. It still runs for a contact with no Primary or a consumer one, and
+// whenever HarvestAPI found nothing.
+
+/** True when the contact's Primary Email is a non-consumer (work) address. */
+function hasWorkPrimary(contact: ContactData): boolean {
+  const primary = contact.primaryEmail.trim();
+  return primary.includes("@") && !isFreemail(primary);
 }
 
 // --- Enrichment result extraction ------------------------------------------
@@ -1138,6 +1174,8 @@ interface ContactOutcome {
   unverifiedEmail?: string;
   identity?: string;
   linkedinWritten: boolean;
+  /** False when the run found nothing new and skipped its PATCH. */
+  pageWritten?: false;
 }
 
 async function updateContactRecord(
@@ -1207,14 +1245,26 @@ async function updateContactRecord(
   // alone, which is what an empty value meant to the `update_database_item`
   // action this replaced (2026-12-07). Nothing is ever cleared.
   const properties: Record<string, unknown> = {};
+  // The plain value of each text/select property set below, to compare with
+  // what the page already holds (`contact.current`).
+  const written: Record<string, string> = {};
   const setText = (name: string, value: string) => {
-    if (value) properties[name] = { rich_text: richText(value) };
+    if (value) {
+      properties[name] = { rich_text: richText(value) };
+      written[name] = value.slice(0, RICH_TEXT_MAX_CHARS).trim();
+    }
   };
   const setSelect = (name: string, value: string) => {
     const option = selectOption(value);
-    if (option) properties[name] = { select: { name: option } };
+    if (option) {
+      properties[name] = { select: { name: option } };
+      written[name] = option;
+    }
   };
-  if (fullName) properties["Name"] = { title: richText(fullName) };
+  if (fullName) {
+    properties["Name"] = { title: richText(fullName) };
+    written["Name"] = fullName;
+  }
   if (linkedinToWrite) properties["Linkedin"] = { url: linkedinToWrite };
   setText("Job Title", enriched.jobTitle);
   setText("First Name", firstName);
@@ -1330,6 +1380,20 @@ async function updateContactRecord(
     identity: unverifiedEmail ? identity.how : undefined,
     linkedinWritten: Boolean(linkedinToWrite),
   };
+
+  // --- Skip a write with nothing new (2026-12-14) ---
+  // An automatic run whose sources only echoed back what the page already
+  // holds (same name, title, bio, place; no new email, URL or photo) would
+  // PATCH just Last Enriched and the notes, one task for no information.
+  // Skipped. A button press still writes, so a person sees the outcome; so
+  // does a Path U address, which the notes exist to put in front of a person.
+  const changed = Object.keys(properties).filter(
+    (name) => !(name in written) || written[name] !== (contact.current[name] ?? ""),
+  );
+  if (!changed.length && !uploadId && !unverifiedEmail && !contact.pressedByUser) {
+    console.log(`Nothing new for ${contact.pageId}; page not written.`);
+    return { ...outcome, pageWritten: false };
+  }
 
   // --- One PATCH: properties, Last Enriched, Enrichment Notes, icon, cover ---
   const write = await writeContactPage(ctx, contact.pageId, {
@@ -1552,6 +1616,8 @@ interface WorkflowResult {
   /** Set when Notion refused the Enrichment Notes property (most likely: it
    *  does not exist on Contacts yet) and the page was written without it. */
   notesError?: string;
+  /** False when an automatic run found nothing new and made no PATCH. */
+  pageWritten?: false;
 }
 
 /** HTTP statuses worth retrying: the request may well succeed a moment later,
@@ -1889,7 +1955,12 @@ const workflow = defineDurable(
     }
 
     let enrichedData: EnrichedData | null = harvest;
-    if (!harvest?.newEmail) {
+    if (harvest && !harvest.newEmail && hasWorkPrimary(contact)) {
+      // Apollo would only be asked for an address (see "Apollo only when it
+      // can add something"), and a work Primary is never replaced: the most
+      // it could do is add a Secondary. Not worth a task.
+      reasons.push("apollo not asked, the Primary Email is already a work address");
+    } else if (!harvest?.newEmail) {
       const apollo = await enrichViaApollo(ctx, contact, reasons);
       if (apollo && harvest) {
         enrichedData = apollo.data.newEmail
@@ -1930,8 +2001,14 @@ const workflow = defineDurable(
         reason: reasons.join("; ") || "no result from enrichment",
         reasons,
       };
-      // 4. A skipped run still records why, in Enrichment Notes: a PATCH of
-      //    that one property, no Last Enriched stamp.
+      // 4. A button press records why in Enrichment Notes: a PATCH of that
+      //    one property, no Last Enriched stamp. An automatic run that found
+      //    nothing writes nothing (2026-12-14): the note would cost a task to
+      //    say nothing was found.
+      if (!contact.pressedByUser) {
+        console.log(`Nothing found for ${contact.pageId}; page not written.`);
+        return { ...result, pageWritten: false };
+      }
       const write = await writeContactPage(ctx, contact.pageId, {
         properties: {},
         stampEnriched: false,

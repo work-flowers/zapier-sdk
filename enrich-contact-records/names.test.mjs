@@ -644,5 +644,67 @@ const notionWrites = (log) => log.filter((e) =>
   check("a transient PATCH failure throws for the step retry", threw, true);
 }
 
+// --- Apollo only when it can add something (2026-12-14) -------------------------
+const WORK = { "Primary Email": { type: "email", email: "alice@moxa.com" } };
+{
+  const { out, log } = await run(withLi(WORK), { harvest: harvestRow({ email: null, emails: [] }), apollo: apolloPerson() });
+  check("HarvestAPI profile, no email, work Primary → Apollo not asked", calledApollo(log), false);
+  check("…the profile is still written in one PATCH", [out.source, updateOf(log)["properties|||Job Title|||rich_text"], pagePatches(log).length], ["harvestapi", "Head of Ops", 1]);
+  check("…and the notes say why Apollo was skipped", /Apollo: not asked, the Primary Email is already a work address/.test(notesOf(log)), true);
+}
+{
+  const { log } = await run(withLi({ "Primary Email": { type: "email", email: "alice@gmail.com" } }), { harvest: harvestRow({ email: null, emails: [] }), apollo: apolloPerson() });
+  check("…a consumer Primary still asks Apollo", calledApollo(log), true);
+}
+{
+  const { log } = await run(payload(WORK), { harvest: null, apollo: apolloPerson({ email: null }) });
+  check("…and so does a work Primary with no LinkedIn URL", calledApollo(log), true);
+}
+{
+  const { log } = await run(withLi(WORK), { harvest: null, apollo: apolloPerson() });
+  check("…or when HarvestAPI found no profile", calledApollo(log), true);
+}
+
+// --- Skip a write with nothing new (2026-12-14) ----------------------------------
+// The Mario Dean shape: a new contact with a work Primary and no LinkedIn URL;
+// Apollo matches, but only returns the address the contact already has, with
+// status unknown, and nothing else the page lacks.
+const KNOWN = {
+  ...WORK,
+  "First Name": { type: "rich_text", rich_text: [{ plain_text: "Alice" }] },
+  "Last Name": { type: "rich_text", rich_text: [{ plain_text: "Peng" }] },
+  Name: { type: "title", title: [{ plain_text: "Alice Peng" }] },
+};
+const echoOnly = apolloPerson({ email: "alice@moxa.com", email_status: "unavailable", title: null, headline: null, city: null, country: null, linkedin_url: null });
+{
+  const { out, log } = await run(payload(KNOWN), { apollo: echoOnly });
+  check("Apollo echoes what the page holds → no PATCH", [pagePatches(log).length, out.pageWritten], [0, false]);
+  check("…the run is still reported as enriched", out.enriched, true);
+}
+{
+  const { log } = await run(payload(KNOWN, {}, PRESS), { apollo: echoOnly });
+  check("…a button press still writes", pagePatches(log).length, 1);
+}
+{
+  const { log } = await run(payload(KNOWN), { apollo: { ...echoOnly, title: "Head of Ops" } });
+  check("…a new job title is written", [pagePatches(log).length, updateOf(log)["properties|||Job Title|||rich_text"]], [1, "Head of Ops"]);
+}
+{
+  const { log } = await run(payload({ ...KNOWN, "First Name": { type: "rich_text", rich_text: [] }, "Last Name": { type: "rich_text", rich_text: [] } }), { apollo: echoOnly });
+  check("…so are names filled from the title", [pagePatches(log).length, updateOf(log)["properties|||First Name|||rich_text"]], [1, "Alice"]);
+}
+{
+  const { log } = await run(payload(KNOWN), { apollo: { ...echoOnly, email: "a.peng@moxa.com", email_status: "verified" } });
+  check("…and a new verified address", [pagePatches(log).length, updateOf(log)["properties|||Secondary Email|||multi_select"]], [1, ["a.peng@moxa.com"]]);
+}
+{
+  const { out, log } = await run(payload(WORK), { apollo: null });
+  check("nothing found on an automatic run → no notes PATCH", [out.enriched, pagePatches(log).length, out.pageWritten], [false, 0, false]);
+}
+{
+  const t = extractContactData(triggerItem({ "Job Title": "Head of Ops", Bio: "Builds things.", City: "Taipei", Country: null }));
+  check("trigger item: current title, bio and place read", [t.current["Job Title"], t.current.Bio, t.current.City, t.current.Country], ["Head of Ops", "Builds things.", "Taipei", ""]);
+}
+
 console.log(`\n${count - failures}/${count} passed`);
 if (failures) process.exit(1);
