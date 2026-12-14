@@ -1,5 +1,7 @@
 # Enrich Contact Records
 
+> **Retired 2026-12-14, all three deployments disabled on Zapier.** Enrichment now runs as a Notion Worker, [`workers/enrich-contact-records`](https://github.com/work-flowers/notion-workers/tree/main/workers/enrich-contact-records) in work-flowers/notion-workers: the same rules, no Zapier tasks, and a new LinkedIn name search (HarvestAPI by name and company) when Apollo and HarvestAPI find no profile. The Enrich button and a Contacts automation (page added, `Linkedin` edited) now POST to the Worker's webhooks. The code here is kept for reference only.
+
 Durable replacement for the "Enrich Contact Records" parent Zap and its
 "[Sub-Zap] Update Contact Record" sub-Zap. The sub-Zap is collapsed into an
 inline function (`updateContactRecord`) — no separate Durable needed.
