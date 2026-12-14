@@ -1,5 +1,6 @@
 {
   "name": "enrich-contact-records",
+  "retired": "2026-12-14 — retired: enrichment moved to the enrich-contact-records Notion Worker (work-flowers/notion-workers, workers/enrich-contact-records), which runs at no Zapier task cost and adds a LinkedIn name search. The Enrich button and a Contacts automation (page added, Linkedin edited) now POST to the Worker's webhooks. All three deployments disabled with disable_workflow. Code kept for reference. The publisher never republishes a retired Zap.",
   "is_private": false,
   "is_private_note": "Required by the publisher to create the two new deployments. The original catch-hook container (2026-07-22) is account-visible.",
   "zapier_durable_version": "0.18.3",
@@ -21,7 +22,7 @@
       "workflow_id": "019f878c-64ff-7332-92df-58e39f803836",
       "current_version_id": "01a271d5-7068-7360-95a4-31d83dbe719f",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AW11SY4tM7eAkPQzytW3yg",
-      "enabled": true,
+      "enabled": false,
       "trigger": {
         "selected_api": "WebHookCLIAPI@1.2.2",
         "action": "hook_v2",
@@ -36,7 +37,7 @@
       "workflow_id": "01a25f70-74de-7de5-8e84-fe89f50ee828",
       "current_version_id": "01a271d5-92cb-7113-a967-07e4ad15303d",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AqZ0dBoA5WzdEBTwzro4pBs",
-      "enabled": true,
+      "enabled": false,
       "trigger": {
         "selected_api": "NotionCLIAPI@2.41.1",
         "action": "new_data_source_item",
@@ -59,7 +60,7 @@
       "workflow_id": "01a25f70-94e8-7801-ab88-bb1f998e2dd5",
       "current_version_id": "01a271d5-b3db-724e-877d-f59f7ac0fc2b",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AqvOsRhs86r9--I4ZOAWSO8",
-      "enabled": true,
+      "enabled": false,
       "trigger": {
         "selected_api": "NotionCLIAPI@2.41.1",
         "action": "updated_data_source_item_properties",
