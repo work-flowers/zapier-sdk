@@ -1,83 +1,102 @@
 # deal-to-client-slack-channel
 
-Deal webhook from Notion → create the client's Slack channel with an
+Deal in Notion moves past Lead → create the client's Slack channel with an
 AI-shortened `deal-*` name, write the channel id back to the Company, and
 invite the deal owner (unless it's Dennis, whose Slack connection created the
 channel and is therefore already in it).
 
 Migration of the classic Zap **"Create Client Slack Channel from Notion"**.
 
-- **Workflow ID:** `019feb0a-51c3-729c-9e8f-759eed70a2b2` (account-visible)
-- **Trigger:** Webhooks by Zapier catch hook —
-  `https://hooks.zapier.com/hooks/catch/20495893/C1a22fqjigbJS2n2t/`
-  (this is the URL the Notion automation POSTs to; the workflow-level
-  `trigger_url` is Zapier-internal)
-- **Editor:** <https://zapier.com/durables-editor/019feb0a-51c3-729c-9e8f-759eed70a2b2>
+Three deployments of the same `workflow.ts` (see `zap.json` `deployments[]`):
+
+- **poll-updated** (since 2026-12-15): native Notion *Updated Properties in
+  Data Source Item* on Deals, watching **Status** and **Company**. Instant
+  (Notion webhook) and free.
+- **poll-new** (since 2026-12-15): native Notion *New Data Source Item* on
+  Deals, because a deal created with Status/Company already set fires only
+  this one.
+- **catch-hook** (`019feb0a-51c3-729c-9e8f-759eed70a2b2`, account-visible):
+  `https://hooks.zapier.com/hooks/catch/20495893/C1a22fqjigbJS2n2t/`. The
+  Deals database automation that POSTed here was deleted on 2026-12-15. Kept
+  for the Deals *Create Slack Channel* button and hand replays (`{"pageId":
+  "…"}`); same Status gate.
+
+A channel is created only once the deal is **Engaged, Proposal, Negotiation,
+In signing or Closed Won**, the same gate as
+[`deal-to-client-drive-folder`](../deal-to-client-drive-folder/). Lead,
+Closed Lost and Declined skip before any paid call.
 
 ## Workflow
 
 ```mermaid
 flowchart TD
-    A["Notion Deals automation / button<br/>POSTs deal page to catch hook"] --> B{"Empty ping?"}
+    A["Native Deals trigger (Status/Company changed, new deal)<br/>or catch hook (button, replay)"] --> B{"Empty ping?"}
     B -- yes --> S1(["Skip — log only"])
-    B -- no --> C{"Payload carries the deal page<br/>(Deal Name, Company, Owner)?"}
-    C -- yes --> D{"Company relation set?"}
-    C -- "no (bare id)" --> C2["Fetch deal page (1 task)"]
-    C2 --> D
-    D -- no --> S2(["Skip"])
-    D -- yes --> E["Fetch company page"]
-    E --> F{"Slack Channel ID<br/>already set?"}
-    F -- yes --> S3(["Skip — channel exists"])
-    F -- no --> G["AI by Zapier (standard/auto):<br/>shorten name to deal-* slug"]
-    G --> H["normalizeChannelName —<br/>deterministically re-enforce the rules"]
+    B -- no --> C{"Trigger carries the deal and its<br/>Company Name / Slack Channel rollups?"}
+    C -- yes --> D
+    C -- "no (bare id, webhook)" --> C2["Fetch deal page (1 task)"]
+    C2 --> D{"Status Engaged..Closed Won?"}
+    D -- no --> S2(["Skip — free"])
+    D -- yes --> E{"Company set?"}
+    E -- no --> S3(["Skip"])
+    E -- yes --> F{"Slack Channel rollup set, or<br/>[Table] Company IDs has a channel id?"}
+    F -- yes --> S4(["Skip — channel exists (free)"])
+    F -- no --> K{"Owner set, human,<br/>not Dennis?"}
+    K -- yes --> L["[Table] Internal User IDs:<br/>Notion user → Slack user<br/>(miss THROWS before anything is created)"]
+    K -- no --> G
+    L --> G["AI by Zapier (standard/auto):<br/>shorten name to deal-* slug"]
+    G --> H["normalizeChannelName"]
     H --> I["Slack: create channel"]
     I --> J["PATCH company:<br/>Slack Channel ID = channel id"]
-    J --> K{"Deal owner set<br/>and not Dennis?"}
-    K -- no --> S4(["Done — no invite"])
-    K -- yes --> L["[Table] Internal User IDs:<br/>Notion user id → Slack user id<br/>(miss THROWS: config gap)"]
-    L --> M["Slack: invite owner to channel"]
+    J --> M{"Owner to invite?"}
+    M -- yes --> N["Slack: invite owner"]
+    M -- no --> Z(["Done"])
+    N --> Z
 ```
 
 ## Expected cost
 
-About 5 runs a month (11 live runs from 2026-10-13 to 2026-12-08, all from
-the Deals automation, which fires when a deal's Company is set). Tasks per run:
+Runs: every Status or Company change on any deal, plus every new deal. Most
+end at the Status gate or the channel-exists guard, both free. Channels are
+actually created a few times a month at most (11 automation runs from
+2026-10-13 to 2026-12-08, most of them for companies that already had one).
 
 | Path | Tasks |
 | --- | --- |
-| Empty ping, deal has no company, archived deal | 0 |
-| Company already has a channel | 1 (company read) |
-| Channel created, owner is Dennis | 4 (company read, AI, create channel, write-back) |
-| Channel created, owner invited | 5 (+ invite; the Table lookup is free) |
-| Payload is a bare page id (button, replay) | +1 (deal read) |
+| Empty ping, archived deal, status not eligible, no company, channel exists | 0 |
+| Channel created, owner is Dennis / a bot / unset | 3 (AI, create channel, write-back) |
+| Channel created, owner invited | 4 (+ invite; the Table lookups are free) |
+| Catch-hook payload (button, replay) | +1 (deal read) |
 
-**Since 2026-12-10 the deal is read from the payload, not re-fetched.** The
-Deals automation sends the whole page in `data`, and none of the three
-properties used (`Deal Name`, `Company`, `Owner`) has property-level
-permissions, so they always arrive. `dealFromPayload` falls back to the paid
-read when any of them is missing, the page id doesn't match, or the `Company`
-relation is truncated (`has_more`). The snapshot is seconds old; the guard
-that decides whether to create a channel, the company's `Slack Channel ID`,
-is still read live from the company page (that field *is* permission-restricted,
-so the automation's `Slack Channel` rollup can't be trusted for it). The same
-automation (two webhook actions) also feeds
-[`deal-to-client-drive-folder`](../deal-to-client-drive-folder/), so it stays
-on either way; that is why this Zap was not moved to a native Notion trigger.
+**Since 2026-12-15 nothing is read from Notion on the trigger paths.** Before
+that every run read the company page (1 task) for the channel guard, because
+the automation's webhook leaves out the permission-restricted `Slack Channel
+ID`, so its `Slack Channel` rollup arrived missing. Native trigger items do
+include it, so the deal's `Slack Channel` and `Company Name` rollups replace
+the company read. `snapshotOfPage` returns null (and the deal is read once)
+whenever a property it needs is missing or in a shape it can't read, so a
+missing rollup is never taken as "no channel". The second guard,
+[Table] Company IDs, is free and covers two runs seconds apart (a Status and a
+Company edit), where the second run's rollup snapshot predates the first
+run's write-back. As before, concurrent runs racing past both guards are
+possible but rare; Slack's `name_taken` then fails the second loudly.
 
 ## What changed vs the classic Zap
 
-- **The idempotence guard reads the Notion page, not [Table] Company IDs.**
+- **The idempotence guard is the deal's `Slack Channel` rollup, then
+  [Table] Company IDs** (since 2026-12-15; before that the company page).
   The Table copy is fed *from* the `Slack Channel ID` property by
-  [`notion-companies-to-zapier-table`](../notion-companies-to-zapier-table/),
-  so the page is the fresher store and is already in hand. The classic Zap's
-  find-or-create table row is no longer needed — the mirror materialises it.
+  [`notion-companies-to-zapier-table`](../notion-companies-to-zapier-table/).
+  The classic Zap's find-or-create table row is no longer needed.
 - **No write to the long-gone `Slack Channel` url property.** It is now a
   formula on Companies that renders the URL from `Slack Channel ID`.
 - **The AI's output is deterministically normalized** (`normalizeChannelName`):
   lowercase, hyphens only, forced `deal-` prefix, hard 20-char cap — so a
   sloppy completion can't produce an invalid channel name.
 - **A missing owner→Slack mapping throws** instead of failing silently, since
-  it means a teammate is missing from [Table] Internal User IDs.
+  it means a teammate is missing from [Table] Internal User IDs. Since
+  2026-12-15 the lookup runs before the channel is created, so nothing needs
+  reconciling by hand, and a bot owner is skipped rather than looked up.
 - Empty-ping skip per repo convention (the classic Zap simply had no guard and
   errored on catch-URL tests).
 
@@ -98,17 +117,16 @@ Verified cases (offline `run-action` harness, 2026-08-10):
 
 ## Testing
 
-`dealFromPayload` was checked on 2026-12-10 against the payloads of all nine
-live automation runs since 2026-10-13: each parsed to the same deal name,
-company and owner a page read gives, and a bare `{data:{id}}` falls back to
-the read.
+`snapshotFromTrigger` checked on 2026-12-15 against a real native Deals item
+(from `deal-won-to-newsletter-subscriber`'s run of 2026-12-13: flattened
+Status, Company ids, Owner user objects, `Company Name` and `Slack Channel`
+rollups) and a REST-shaped automation payload: the native item parses with no
+read, and a webhook without the `Slack Channel` rollup falls back to the read.
 
 `run-durable` on 2026-08-10 (guard path, no side effects): deal
-`9ca1f339-617f-4e08-946b-7bb00a475fa9` (Tannin Road) → fetched deal + company,
-returned `skipped: channel-already-exists` with the live channel id. The
-create/invite path is exercised offline by the AI harness above plus
-field-verified `new_channel` / `channels_invite_v2` inputs; watch the first
-live run after cutover.
+`9ca1f339-617f-4e08-946b-7bb00a475fa9` (Tannin Road) returned
+`skipped: channel-already-exists`. Watch the first live create after the
+2026-12-15 change.
 
 ## Cutover
 
@@ -128,7 +146,8 @@ run created the Slack channel before reaching that validation, so the channel
 needed manual reconciliation.
 
 Dennis disabled the automation that copied the creator into the deal owner
-field. No workflow code change is required for this incident. If a similar
+field. Since 2026-12-15 the owner lookup runs before the channel is created,
+and a bot owner is skipped, so this case no longer leaves a channel behind. If a similar
 error appears, first verify that the deal owner is a human and that the owner
 has a matching Notion-user-to-Slack-user mapping before replaying the run.
 

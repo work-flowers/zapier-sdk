@@ -31,12 +31,25 @@ const DENNIS_NOTION_USER_ID = "121d872b-594c-810b-ba5a-000206eeef1e";
 const DEAL_TITLE_PROP = "Deal Name";
 const DEAL_COMPANY_PROP = "Company";
 const DEAL_OWNER_PROP = "Owner";
+const DEAL_STATUS_PROP = "Status";
+// Rollups on Deals over the linked Company, so the company page need not be read.
+const DEAL_COMPANY_NAME_ROLLUP = "Company Name"; // Company's title
+const DEAL_SLACK_CHANNEL_ROLLUP = "Slack Channel"; // Company's channel-URL formula
 
-const COMPANY_TITLE_PROP = "Company Name";
+/** A channel is made only once a deal is past Lead and still open or won (the
+ *  same gate as deal-to-client-drive-folder). Lead, Closed Lost and Declined
+ *  skip before any paid call. */
+const CHANNEL_STATUSES = new Set(["Engaged", "Proposal", "Negotiation", "In signing", "Closed Won"]);
+
+/** [Table] Company IDs, the free mirror of Companies kept by
+ *  notion-companies-to-zapier-table: a second, free duplicate-channel guard. */
+const COMPANY_TABLE_ID = "01JM8PH8YM93A482M8BFZ6WKW6";
+const COMPANY_TABLE_KEY_FIELD = "Notion Page ID";
+const COMPANY_TABLE_SLACK_FIELD = "Slack Channel ID";
+
 const COMPANY_SLACK_ID_PROP = "Slack Channel ID";
-// "Slack Channel" on Companies is now a FORMULA that renders the URL from
-// Slack Channel ID, so the id write below is the only write needed. (The
-// classic Zap still wrote an empty string to a long-gone url property.)
+// "Slack Channel" on Companies is a FORMULA that renders the URL from
+// Slack Channel ID, so the id write below is the only write needed.
 
 // Prompt lives in deal-to-client-slack-channel-prompt.md (repo rule 6).
 // Edit the markdown, then `node scripts/check-prompts.mjs --fix`.
@@ -106,53 +119,122 @@ function relationIds(prop: unknown): string[] {
     .map(dashUuid);
 }
 
-function peopleIds(prop: unknown): string[] {
-  const people = (prop as any)?.people;
-  if (!Array.isArray(people)) return [];
+type Owner = { id: string; isBot: boolean };
+
+/** Owner as REST gives it (`{people: [...]}`) or as a native item flattens it
+ *  (a bare array of user objects). Null when unreadable. */
+function ownersOf(prop: unknown): Owner[] | null {
+  const people = Array.isArray(prop) ? prop : (prop as any)?.people;
+  if (!Array.isArray(people)) return null;
   return people
-    .map((p: any) => firstString(p?.id))
-    .filter((id) => id.length > 0)
-    .map(dashUuid);
+    .filter((p: any) => firstString(p?.id))
+    .map((p: any) => ({ id: dashUuid(firstString(p.id)), isBot: p?.type === "bot" || Boolean(p?.bot) }));
 }
 
-type DealSnapshot = {
+/** A relation as the REST API gives it, or as a native item flattens it (an
+ *  array of id strings). Null when unreadable or truncated (`has_more`). */
+function relationIdsOf(prop: unknown): string[] | null {
+  if (Array.isArray(prop)) {
+    if (!prop.every((x) => typeof x === "string")) return null;
+    return prop.filter((x) => x).map(dashUuid);
+  }
+  if (!Array.isArray((prop as any)?.relation) || (prop as any)?.has_more === true) return null;
+  return relationIds(prop);
+}
+
+/** Values of a REST-shaped rollup (`{rollup: {array: [...]}}`) or of a native
+ *  trigger item's flattened one (a bare array). Null when neither. */
+function rollupValues(prop: unknown): any[] | null {
+  if (Array.isArray(prop)) return prop;
+  const arr = (prop as any)?.rollup?.array;
+  return Array.isArray(arr) ? arr : null;
+}
+
+/** The text of one rollup value: a title, a url, or a string formula. */
+function rollupText(v: any): string {
+  if (typeof v === "string") return v.trim();
+  return (
+    plainText(v?.title) ||
+    firstString(v?.url).trim() ||
+    firstString(v?.formula?.string).trim() ||
+    plainText(v?.rich_text)
+  );
+}
+
+/** First non-empty text across a rollup's values, or null if unreadable. */
+function rollupFirstText(prop: unknown): string | null {
+  const vals = rollupValues(prop);
+  if (vals === null) return null;
+  for (const v of vals) {
+    const t = rollupText(v);
+    if (t) return t;
+  }
+  return "";
+}
+
+/** Status as a native item flattens it ("Engaged") or as REST gives it. */
+function statusName(v: unknown): string | null {
+  if (typeof v === "string") return v;
+  const name = (v as any)?.status?.name ?? (v as any)?.name;
+  return typeof name === "string" ? name : null;
+}
+
+/** Title as a native item flattens it (a string) or as REST gives it. */
+function titleText(v: unknown): string | null {
+  if (typeof v === "string") return v.trim();
+  return Array.isArray((v as any)?.title) ? plainText((v as any).title) : null;
+}
+
+/** Everything the workflow needs from the deal. The Company's name and channel
+ *  come from the deal's rollups, so the company page is never read. */
+export type DealSnapshot = {
   archived: boolean;
   dealName: string;
-  companyId: string | null;
-  ownerId: string | null;
+  status: string;
+  companyIds: string[];
+  owners: Owner[];
+  companyName: string;
+  /** The Company's "Slack Channel" URL; "" when it has none. */
+  channelUrl: string;
 };
 
-/** The three deal properties the workflow uses, off a Notion page object in
- *  API shape (the REST response, or the page a database automation sends). */
-function dealFromPage(page: any): DealSnapshot {
-  const props = page?.properties ?? {};
+/** Reads a deal page object, from any source. Null when a property the workflow
+ *  needs is missing or unreadable: the caller then reads the page rather than
+ *  take "missing" as "empty". A Notion automation webhook leaves out
+ *  permission-restricted properties (the Slack Channel rollup is one); native
+ *  trigger items and the REST API include them. */
+export function snapshotOfPage(page: any, dealPageId: string): DealSnapshot | null {
+  if (!page || typeof page !== "object" || page.object !== "page") return null;
+  if (dashUuid(firstString(page.id)) !== dealPageId) return null;
+  const props = page.properties;
+  if (!props || typeof props !== "object") return null;
+  const dealName = titleText(props[DEAL_TITLE_PROP]);
+  const status = statusName(props[DEAL_STATUS_PROP]);
+  const companyIds = relationIdsOf(props[DEAL_COMPANY_PROP]);
+  const owners = ownersOf(props[DEAL_OWNER_PROP]);
+  const companyName = rollupFirstText(props[DEAL_COMPANY_NAME_ROLLUP]);
+  const channelUrl = rollupFirstText(props[DEAL_SLACK_CHANNEL_ROLLUP]);
+  if (dealName === null || status === null || companyIds === null || owners === null) return null;
+  if (companyName === null || channelUrl === null) return null;
   return {
-    archived: Boolean(page?.archived || page?.in_trash || page?.is_archived),
-    dealName: plainText(props[DEAL_TITLE_PROP]?.title),
-    companyId: relationIds(props[DEAL_COMPANY_PROP])[0] ?? null,
-    ownerId: peopleIds(props[DEAL_OWNER_PROP])[0] ?? null,
+    archived: Boolean(page.archived || page.is_archived || page.in_trash),
+    dealName,
+    status,
+    companyIds,
+    owners,
+    companyName,
+    channelUrl,
   };
 }
 
-/**
- * The deal carried by the Deals automation's webhook (`{source, data: page}`),
- * or the reason it can't be used. Every property read must be present in API
- * shape: a page the automation stopped sending a property for must fall back
- * to a read, not be taken as "no company" or "no owner". The automation's
- * payload leaves out properties with property-level permissions, but none of
- * these three has any. `has_more` on the relation means it was truncated.
- */
-export function dealFromPayload(raw: unknown, dealPageId: string): { deal?: DealSnapshot; reason?: string } {
-  const page = raw && typeof raw === "object" ? (raw as any).data : undefined;
-  if (!page || typeof page !== "object" || page.object !== "page") return { reason: "no-page-in-payload" };
-  if (dashUuid(firstString(page.id)) !== dealPageId) return { reason: "page-id-mismatch" };
-  const props = page.properties;
-  if (!props || typeof props !== "object") return { reason: "no-properties" };
-  if (!Array.isArray(props[DEAL_TITLE_PROP]?.title)) return { reason: `missing ${DEAL_TITLE_PROP}` };
-  if (!Array.isArray(props[DEAL_COMPANY_PROP]?.relation)) return { reason: `missing ${DEAL_COMPANY_PROP}` };
-  if (props[DEAL_COMPANY_PROP].has_more) return { reason: `${DEAL_COMPANY_PROP} truncated` };
-  if (!Array.isArray(props[DEAL_OWNER_PROP]?.people)) return { reason: `missing ${DEAL_OWNER_PROP}` };
-  return { deal: dealFromPage(page) };
+/** The deal as the trigger delivered it: a native Notion trigger item (the page
+ *  itself, flattened properties) or a Deals automation/button webhook
+ *  (`{data: page}`, REST-shaped). Null for anything else (a bare id). */
+export function snapshotFromTrigger(payload: unknown, dealPageId: string): DealSnapshot | null {
+  const o = payload as any;
+  if (!o || typeof o !== "object") return null;
+  if (o.object === "page" && !o.data) return snapshotOfPage(o, dealPageId);
+  return snapshotOfPage(o.data, dealPageId);
 }
 
 /** Pull the Notion page id out of whatever the trigger delivered. */
@@ -234,17 +316,14 @@ const workflow = defineDurable<Input, unknown>(
 
     const dealPageId = extractPageId(payload);
 
-    // 1. Read the deal from the automation's payload when it carries the page
-    //    (free); only a bare id (a button, a replay) costs a Notion read. The
-    //    snapshot is seconds old, and the guard that matters (the company's
-    //    Slack Channel ID) is still read live from the company page below.
-    const fromPayload = dealFromPayload(payload, dealPageId);
-    let deal: DealSnapshot;
-    if (fromPayload.deal) {
-      deal = fromPayload.deal;
-    } else {
-      console.log(`deal not usable from payload (${fromPayload.reason}) — reading it from Notion`);
-      const dealPage = await ctx.step("fetch-deal-page", async () => {
+    // 1. The deal as the trigger delivered it (free). Only a payload that
+    //    doesn't carry every property used here (a bare page id for a hand
+    //    replay, a webhook without the restricted Slack Channel rollup) costs
+    //    one deal-page read.
+    let deal = snapshotFromTrigger(payload, dealPageId);
+    const source = deal ? "trigger" : "notion";
+    if (!deal) {
+      const page = await ctx.step("fetch-deal-page", async () => {
         const res = await sdk.fetch(`${NOTION_API}/pages/${dealPageId}`, {
           connection: NOTION_CONNECTION,
           headers: { "Notion-Version": NOTION_VERSION },
@@ -254,45 +333,67 @@ const workflow = defineDurable<Input, unknown>(
         }
         return res.json();
       });
-      deal = dealFromPage(dealPage);
+      deal = snapshotOfPage(page, dealPageId);
+      if (!deal) {
+        throw new Error(
+          `Deal ${dealPageId} is missing a property this Zap reads (${DEAL_TITLE_PROP}, ${DEAL_STATUS_PROP}, ` +
+            `${DEAL_COMPANY_PROP}, ${DEAL_OWNER_PROP}, ${DEAL_COMPANY_NAME_ROLLUP}, ${DEAL_SLACK_CHANNEL_ROLLUP}) ` +
+            `or has it in a shape it can't read.`,
+        );
+      }
     }
+    console.log(`deal ${dealPageId} (${deal.status}) read from the ${source}`);
+    const dealName = deal.dealName;
 
     if (deal.archived) {
       return { skipped: "deal-page-archived", dealPageId } satisfies Outcome;
     }
 
-    const { dealName, companyId, ownerId } = deal;
+    // 2. Only deals past Lead that are still open or won get a channel. The
+    //    native trigger fires on every Status change, so most runs end here.
+    if (!CHANNEL_STATUSES.has(deal.status)) {
+      return { skipped: "status-not-eligible", status: deal.status, dealPageId, deal: dealName } satisfies Outcome;
+    }
 
+    const companyId = deal.companyIds[0] ?? null;
     if (!companyId) {
       return { skipped: "deal-has-no-company", dealPageId, deal: dealName } satisfies Outcome;
     }
+    const companyName = deal.companyName;
 
-    // 2. The company page carries both the channel guard and the name.
-    const companyPage = await ctx.step("fetch-company-page", async () => {
-      const res = await sdk.fetch(`${NOTION_API}/pages/${companyId}`, {
-        connection: NOTION_CONNECTION,
-        headers: { "Notion-Version": NOTION_VERSION },
-      });
-      if (!res.ok) {
-        throw new Error(`Notion get company ${companyId} failed (${res.status}): ${await res.text()}`);
-      }
-      return res.json();
-    });
-
-    const companyProps = (companyPage as any)?.properties ?? {};
-    const companyName = plainText(companyProps[COMPANY_TITLE_PROP]?.title);
-    const existingChannelId = plainText(companyProps[COMPANY_SLACK_ID_PROP]?.rich_text);
-
-    // 3. Idempotence guard, carried over from the classic Zap's Table lookup.
-    //    Read straight off the company page: the [Table] Company IDs copy is
-    //    fed FROM this property by notion-companies-to-zapier-table, so the
-    //    page is the fresher of the two and it is already in hand.
-    if (existingChannelId) {
+    // 3. Idempotence guards, both free: the deal's rollup of the Company's
+    //    channel URL, then [Table] Company IDs (the mirror of the Company's
+    //    Slack Channel ID), which covers a rollup snapshot taken just before
+    //    another run's write-back (a Status and a Company edit seconds apart).
+    if (deal.channelUrl) {
       return {
         skipped: "channel-already-exists",
         companyId,
         company: companyName,
-        slackChannelId: existingChannelId,
+        slackChannel: deal.channelUrl,
+      } satisfies Outcome;
+    }
+
+    const mirroredChannelId = await ctx.step("check-company-table", async () => {
+      const res = await sdk.listTableRecords({
+        table: COMPANY_TABLE_ID,
+        keyMode: "names",
+        filters: [{ fieldKey: COMPANY_TABLE_KEY_FIELD, operator: "exact", value: companyId }],
+        pageSize: 10,
+      });
+      for (const row of (res as any)?.data ?? []) {
+        const id = firstString(row?.data?.[COMPANY_TABLE_SLACK_FIELD] ?? row?.[COMPANY_TABLE_SLACK_FIELD]).trim();
+        if (id) return id;
+      }
+      return "";
+    });
+    if (mirroredChannelId) {
+      return {
+        skipped: "channel-already-exists",
+        companyId,
+        company: companyName,
+        slackChannelId: mirroredChannelId,
+        guard: "company-table",
       } satisfies Outcome;
     }
 
@@ -300,7 +401,46 @@ const workflow = defineDurable<Input, unknown>(
       return { skipped: "company-has-no-name", companyId } satisfies Outcome;
     }
 
-    // 4. Let the model shorten the name; deterministically enforce the rules
+    // 4. Resolve who to invite BEFORE anything is created, so a missing
+    //    Notion -> Slack mapping (a config gap) fails with no channel to
+    //    reconcile by hand (ZAP-72). The Table lookup is free.
+    const owner = deal.owners[0] ?? null;
+    let inviteSlackUserId = "";
+    let invite: string;
+    if (!owner) {
+      invite = "skipped-no-owner";
+    } else if (owner.isBot) {
+      invite = "skipped-owner-is-bot";
+    } else if (owner.id === DENNIS_NOTION_USER_ID) {
+      invite = "skipped-owner-is-dennis";
+    } else {
+      const ownerRow = await ctx.step("find-owner-slack-id", async () =>
+        sdk.runAction({
+          appKey: "TableCLIAPI",
+          actionType: "search",
+          actionKey: "find_record",
+          inputs: {
+            table_id: USER_IDS_TABLE,
+            filter_count: "1",
+            use_stored_order: false,
+            field_data_key: "data__f6",
+            operator: "exact",
+            lookup_value: owner.id,
+          },
+        }),
+      );
+      const row = firstTableRow(ownerRow);
+      inviteSlackUserId = firstString(row?.data?.f3) || firstString(row?.data?.["Slack User ID"]);
+      if (!inviteSlackUserId) {
+        throw new Error(
+          `Deal owner ${owner.id} has no Slack User ID in [Table] Internal User IDs (${USER_IDS_TABLE}). ` +
+            `No channel was created. Add the mapping and replay.`,
+        );
+      }
+      invite = `invited-${inviteSlackUserId}`;
+    }
+
+    // 5. Let the model shorten the name; deterministically enforce the rules
     //    afterwards so a sloppy completion can't produce an invalid channel.
     const completion = await ctx.step("generate-channel-name", async () =>
       sdk.runAction({
@@ -324,8 +464,8 @@ const workflow = defineDurable<Input, unknown>(
     );
     const channelName = normalizeChannelName(aiName || companyName);
 
-    // 5. Create the channel. Slack rejects a duplicate name with
-    //    name_taken — loud is right, since the guard above said we have no
+    // 6. Create the channel. Slack rejects a duplicate name with
+    //    name_taken — loud is right, since both guards said we have no
     //    channel on record for this company.
     const created = await ctx.step("create-slack-channel", async () =>
       sdk.runAction({
@@ -345,9 +485,10 @@ const workflow = defineDurable<Input, unknown>(
       );
     }
 
-    // 6. Write the id back so the guard has teeth on the next run. The
-    //    "Slack Channel" formula property renders the URL from it, and
-    //    notion-companies-to-zapier-table mirrors it into [Table] Company IDs.
+    // 7. Write the id back so the guards have teeth on the next run. The
+    //    "Slack Channel" formula renders the URL from it (and the deal's
+    //    rollup with it), and notion-companies-to-zapier-table mirrors it
+    //    into [Table] Company IDs.
     await ctx.step("write-channel-id-to-notion", async () => {
       const res = await sdk.fetch(`${NOTION_API}/pages/${companyId}`, {
         connection: NOTION_CONNECTION,
@@ -367,50 +508,17 @@ const workflow = defineDurable<Input, unknown>(
       return res.json();
     });
 
-    // 7. Invite the deal owner — unless it is Dennis, whose connection created
-    //    the channel and who is therefore already in it.
-    let invite: string;
-    if (!ownerId) {
-      invite = "skipped-no-owner";
-    } else if (ownerId === DENNIS_NOTION_USER_ID) {
-      invite = "skipped-owner-is-dennis";
-    } else {
-      // Notion user id -> Slack user id via [Table] Internal User IDs. A miss
-      // is a config gap (a teammate missing from the table), and silencing it
-      // would hide the gap forever — throw, loudly.
-      const ownerRow = await ctx.step("find-owner-slack-id", async () =>
-        sdk.runAction({
-          appKey: "TableCLIAPI",
-          actionType: "search",
-          actionKey: "find_record",
-          inputs: {
-            table_id: USER_IDS_TABLE,
-            filter_count: "1",
-            use_stored_order: false,
-            field_data_key: "data__f6",
-            operator: "exact",
-            lookup_value: ownerId,
-          },
-        }),
-      );
-      const row = firstTableRow(ownerRow);
-      const slackUserId = firstString(row?.data?.f3) || firstString(row?.data?.["Slack User ID"]);
-      if (!slackUserId) {
-        throw new Error(
-          `Deal owner ${ownerId} has no Slack User ID in [Table] Internal User IDs (${USER_IDS_TABLE}) — ` +
-            `channel ${channelId} was created but the owner was not invited. Add the mapping and replay.`,
-        );
-      }
+    // 8. Invite the deal owner, resolved in step 4.
+    if (inviteSlackUserId) {
       await ctx.step("invite-owner-to-channel", async () =>
         sdk.runAction({
           appKey: SLACK_APP_KEY,
           actionType: "write",
           actionKey: "channels_invite_v2",
           connection: SLACK_CONNECTION,
-          inputs: { channel: channelId, users: [slackUserId] },
+          inputs: { channel: channelId, users: [inviteSlackUserId] },
         }),
       );
-      invite = `invited-${slackUserId}`;
     }
 
     console.log(

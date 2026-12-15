@@ -1,19 +1,7 @@
 {
   "name": "deal-to-client-slack-channel",
-  "workflow_id": "019feb0a-51c3-729c-9e8f-759eed70a2b2",
-  "current_version_id": "01a25f68-7c7d-7144-bfaf-abbebe5422a6",
-  "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AcCtXqD8fx-eLcorQujkpQ",
-  "enabled": true,
   "is_private": false,
-  "trigger": {
-    "selected_api": "WebHookCLIAPI@1.2.2",
-    "action": "hook_v2",
-    "authentication_id": null,
-    "params": {},
-    "status": "active",
-    "webhook_url": "https://hooks.zapier.com/hooks/catch/20495893/C1a22fqjigbJS2n2t/",
-    "trigger_note": "Catch hook. The Notion DEALS database automation (deal stage change) and/or the Deals 'Create Slack Channel' button property POST the deal page here. `webhook_url` is the one external systems call; `trigger_url` is Zapier-internal."
-  },
+  "is_private_note": "Required by the publisher to create the two native-trigger deployments. The original catch-hook container (2026-08-10) is account-visible.",
   "connections": {
     "notion_wf": "02b73654-15c8-85c3-b16a-07304d2beb17",
     "slack_wf": "020cae54-a27c-86d6-93a9-27b012c17e74"
@@ -22,11 +10,11 @@
     "companies_data_source": "21991b07-11ac-80b0-b787-000b3d3995f6",
     "deals_data_source": "21a91b07-11ac-808d-9657-000b1390d20b",
     "api_version": "2026-12-01",
-    "note": "Pages are read and written with sdk.fetch against the Notion REST API, matching the rest of this repo. Guard + write-back property: Companies 'Slack Channel ID' (rich_text); the 'Slack Channel' property is now a FORMULA rendering the URL from it, so the id is the only write. Since 2026-12-10 the deal's Deal Name / Company / Owner come from the automation payload (none is permission-restricted); the company page is still read for the Slack Channel ID guard."
+    "note": "Guard + write-back property: Companies 'Slack Channel ID' (rich_text); the 'Slack Channel' property is a FORMULA rendering the URL from it. Since 2026-12-15 the guard reads the Deals 'Slack Channel' rollup off the trigger, then [Table] Company IDs (free); the company page is no longer read. Company Name also comes from a Deals rollup."
   },
   "tables": {
-    "01JM3J9SG5X6S8GBSSC8AS28AT": "[Table] Internal User IDs — Notion user id (f6) -> Slack user id (f3), for inviting the deal owner. A missing mapping throws (config gap, not a skip).",
-    "01JM8PH8YM93A482M8BFZ6WKW6": "[Table] Company IDs — NOT read or written by this workflow. The classic Zap's find-or-create + guard queried it; the durable guards on the Notion page property instead, and notion-companies-to-zapier-table mirrors the id into the Table."
+    "01JM3J9SG5X6S8GBSSC8AS28AT": "[Table] Internal User IDs — Notion user id (f6) -> Slack user id (f3), for inviting the deal owner. Looked up BEFORE the channel is created (since 2026-12-15), so a missing mapping throws with nothing to clean up.",
+    "01JM8PH8YM93A482M8BFZ6WKW6": "[Table] Company IDs: READ (free) since 2026-12-15 as the second duplicate-channel guard, by 'Notion Page ID' -> 'Slack Channel ID'. Not written: notion-companies-to-zapier-table mirrors the id into it from the Company page."
   },
   "ai_model": {
     "step": "generate-channel-name",
@@ -38,13 +26,82 @@
     "zod": "4.6.7",
     "@zapier/zapier-sdk": "0.130.3"
   },
-  "created_at": "2026-08-10",
-  "version_created_at": "2026-12-10T10:03:34.312Z",
   "replaces_classic_zap": "Create Client Slack Channel from Notion",
   "cutover": {
     "notion_sender_repointed": "2026-08-10 — confirmed by Dennis. Not machine-verifiable: Notion automation/button config isn't exposed by the SDK CLI or MCP connector",
     "classic_zap_disabled": "2026-08-10 — confirmed by Dennis. Not machine-verifiable: classic Zaps are exposed by neither the SDK CLI nor the MCP connector",
     "status": "complete — this durable is the only thing serving this Notion sender"
   },
-  "description": "Deal webhook from Notion -> AI-shortened 'deal-*' Slack channel for the company, channel id written back to the Company, deal owner invited unless it's Dennis (whose connection created the channel). The deal is read from the automation's payload (since 2026-12-10); only a bare page id costs a Notion read."
+  "description": "Deal in Notion moved past Lead (native Status/Company trigger, new-deal trigger, or the catch hook) -> AI-shortened 'deal-*' Slack channel for the company, channel id written back to the Company, deal owner invited unless it's Dennis or a bot. Reads the deal (and the Company via its rollups) from the trigger; skips Lead, Closed Lost and Declined deals, and companies that already have a channel, before any paid call.",
+  "deployments": [
+    {
+      "name": "catch-hook",
+      "workflow_id": "019feb0a-51c3-729c-9e8f-759eed70a2b2",
+      "current_version_id": "01a25f68-7c7d-7144-bfaf-abbebe5422a6",
+      "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AcCtXqD8fx-eLcorQujkpQ",
+      "enabled": true,
+      "trigger": {
+        "selected_api": "WebHookCLIAPI@1.2.2",
+        "action": "hook_v2",
+        "authentication_id": null,
+        "params": {},
+        "status": "active",
+        "webhook_url": "https://hooks.zapier.com/hooks/catch/20495893/C1a22fqjigbJS2n2t/",
+        "trigger_note": "Catch hook, the original deployment. Until 2026-12-15 a Notion Deals database automation (21c91b07-11ac-802c-8789-004dcb5b0b80) POSTed here; Dennis deleted it on 2026-12-15 after the native triggers below were planned. Kept for the Deals 'Create Slack Channel' button (if it still posts here) and hand replays (`{pageId}`, which reads the deal once). A webhook payload omits the permission-restricted Slack Channel rollup, so it costs one deal read; the same Status gate applies. `webhook_url` is the one external systems call; `trigger_url` is Zapier-internal."
+      },
+      "created_at": "2026-08-10",
+      "version_created_at": "2026-12-10T10:03:34.312Z",
+      "description": "Webhooks by Zapier catch hook: the original deployment, served by the Deals automation until 2026-12-15."
+    },
+    {
+      "name": "poll-updated",
+      "workflow_id": null,
+      "current_version_id": null,
+      "trigger_url": null,
+      "enabled": null,
+      "trigger": {
+        "selected_api": "NotionCLIAPI@2.41.1",
+        "action": "updated_data_source_item_properties",
+        "authentication_id": "02b73654-15c8-85c3-b16a-07304d2beb17",
+        "params": {
+          "datasource": "21a91b07-11ac-808d-9657-000b1390d20b",
+          "watched_properties": [
+            "eog%3F",
+            "wP%5Co"
+          ]
+        },
+        "trigger_note": "Instant trigger (Notion webhook) on the work.flowers Notion connection; free. Updated Properties in Data Source Item on Deals, watching Status (eog%3F) and Company (wP%5Co), the same ids deal-to-client-drive-folder uses. Fires on every change to either; the workflow skips a status outside Engaged..Closed Won, a deal without a Company, and a Company that already has a channel before any paid call. The item carries Status, Company, Owner and the Company Name / Slack Channel rollups (flattened; seen on deal-won-to-newsletter-subscriber's runs of 2026-12-12..13), so no Notion read is needed."
+      },
+      "description": "Native Notion trigger: Updated Properties in Data Source Item on Deals, watching Status and Company.",
+      "deploy": {
+        "state": "pending-create",
+        "workflow_name": "deal-to-client-slack-channel · deal status or company changed",
+        "description": "Native Notion trigger: Updated Properties in Data Source Item on Deals, watching Status and Company; creates the client Slack channel once a deal is past Lead. One of three deployments of deal-to-client-slack-channel (source of truth: github.com/work-flowers/zapier-sdk/tree/main/deal-to-client-slack-channel).",
+        "enable_on_publish": true
+      }
+    },
+    {
+      "name": "poll-new",
+      "workflow_id": null,
+      "current_version_id": null,
+      "trigger_url": null,
+      "enabled": null,
+      "trigger": {
+        "selected_api": "NotionCLIAPI@2.41.1",
+        "action": "new_data_source_item",
+        "authentication_id": "02b73654-15c8-85c3-b16a-07304d2beb17",
+        "params": {
+          "datasource": "21a91b07-11ac-808d-9657-000b1390d20b"
+        },
+        "trigger_note": "Instant trigger (Notion webhook); free. New Data Source Item on Deals. Needed because a page created with a watched property already set fires only this trigger, so a deal created past Lead with its Company set would otherwise get no channel. New deals at Lead skip for free."
+      },
+      "description": "Native Notion trigger: New Data Source Item on Deals.",
+      "deploy": {
+        "state": "pending-create",
+        "workflow_name": "deal-to-client-slack-channel · new deal",
+        "description": "Native Notion trigger: New Data Source Item on Deals; creates the client Slack channel for a deal created past Lead. One of three deployments of deal-to-client-slack-channel (source of truth: github.com/work-flowers/zapier-sdk/tree/main/deal-to-client-slack-channel).",
+        "enable_on_publish": true
+      }
+    }
+  ]
 }
