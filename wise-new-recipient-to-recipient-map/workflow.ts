@@ -11,7 +11,8 @@
 // For a genuinely new recipient, one Xero contact list (1 task) is read to
 // pre-fill the Xero contact: an exact email match first, then the email's
 // domain (company domains only). A match is a suggestion Dennis can correct;
-// no match leaves the contact blank. Nothing here creates, edits or reads
+// no match leaves the contact blank and posts a Slack alert to #finance with a
+// link to the table (1 task). Nothing here creates, edits or reads
 // anything in Wise beyond the trigger's list call, and nothing writes to Xero.
 import { defineDurable } from "@zapier/zapier-durable";
 import { createZapierSdk } from "@zapier/zapier-sdk";
@@ -29,6 +30,11 @@ const WISE_PROFILE_ID = 80913588;
 const XERO_CONNECTION = "xero_wf";
 const XERO_ORGANIZATION = "62699a8c-3351-40e8-9265-bdca5e037b03";
 const XERO_API = "https://api.xero.com/api.xro/2.0";
+
+/** Slack @dennis (Work.Flowers); #finance is private. */
+const SLACK_CONNECTION = "slack_wf";
+const SLACK_FINANCE_CHANNEL = "C08GRA41E1J";
+const RECIPIENT_MAP_URL = `https://tables.zapier.com/app/tables/t/${RECIPIENT_MAP_TABLE}`;
 
 /** Domains that say nothing about which company a person works for, so a
  *  domain match on them is never made (an exact email match still is).
@@ -201,6 +207,15 @@ export function rowNotes(r: Recipient, day: string, match: ContactMatch): string
   );
 }
 
+/** The #finance alert for a recipient whose Xero contact couldn't be matched. */
+export function slackAlertText(r: Recipient, reason: string): string {
+  const what = [r.currency, r.summary].filter(Boolean).join(", ");
+  return (
+    `:bank: New Wise recipient *${r.name || r.id}* (${what}) has no Xero contact in the <${RECIPIENT_MAP_URL}|Wise Recipient Map>: ${reason}.\n` +
+    `Fill in its Xero Contact ID (and Name) so approved ${r.currency} bills are paid with it, or delete the row if it isn't for bills.`
+  );
+}
+
 export function isoDateFromEpochMs(ms: number): string {
   const days = Math.floor(ms / 86400000);
   const z = days + 719468;
@@ -302,6 +317,37 @@ const workflow = defineDurable("wise-new-recipient-to-recipient-map", async (ctx
     }),
   );
 
+  // No match: tell #finance (1 task). A failed post is logged, not thrown:
+  // the row is written and its Notes say the same thing.
+  let alerted = false;
+  if (!match.contact) {
+    const reason = match.reason;
+    alerted = await ctx.step("slack-no-match-alert", async () => {
+      try {
+        await sdk.runAction({
+          appKey: "SlackCLIAPI",
+          actionType: "write",
+          actionKey: "private_channel_message",
+          connection: SLACK_CONNECTION,
+          inputs: {
+            channel: SLACK_FINANCE_CHANNEL,
+            text: slackAlertText(r, reason),
+            as_bot: "yes",
+            add_app_to_channel: "yes",
+            add_edit_link: "no",
+            unfurl: "no",
+            link_names: "no",
+            reply_broadcast: "no",
+          },
+        });
+        return true;
+      } catch (e) {
+        console.log(`WARNING: Slack alert failed (${(e as Error).message}); the map row stands`);
+        return false;
+      }
+    });
+  }
+
   console.log(`logged new Wise recipient ${label} in the Wise Recipient Map`);
   return {
     outcome: "logged",
@@ -311,6 +357,7 @@ const workflow = defineDurable("wise-new-recipient-to-recipient-map", async (ctx
     xeroContactId: match.contact?.contactId ?? null,
     xeroContactName: match.contact?.name ?? null,
     matchedBy: match.contact ? match.by : null,
+    slackAlert: alerted,
   };
 });
 

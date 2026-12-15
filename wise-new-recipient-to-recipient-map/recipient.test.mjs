@@ -117,6 +117,13 @@ ok("notes say how it matched, or what to fill in", () => {
   assert.match(miss, /Fill in Xero Contact ID/);
   assert.match(miss, /Pay Out Currency to SGD/);
 });
+ok("slack alert names the recipient, the reason and links the table", () => {
+  const r = t.parseRecipient(item).recipient;
+  const text = t.slackAlertText(r, "no Xero contact has zz@nowhere.example");
+  assert.match(text, /\*ACME PTE. LTD.\* \(SGD, SGD account ending in 0001\)/);
+  assert.match(text, /<https:\/\/tables.zapier.com\/app\/tables\/t\/01M9KK2SXHW7TT2WR8QGG6QVQD\|Wise Recipient Map>/);
+  assert.match(text, /no Xero contact has zz@nowhere.example\./);
+});
 ok("calendar date from epoch ms", () => {
   assert.equal(t.isoDateFromEpochMs(Date.UTC(2026, 11, 13, 5)), "2026-12-13");
   assert.equal(t.isoDateFromEpochMs(Date.UTC(2024, 1, 29)), "2024-02-29");
