@@ -33,9 +33,6 @@ const ICON_UPLOADS: Record<string, string> = {
  * How a feed's page body is obtained:
  * - "mintlify": Mintlify changelogs, one RSS item per date. The body is that
  *   date's section of the page's `.md` twin. Key `<id>:<ISO date>`.
- * - "md": one RSS item per page on a Mintlify site, whose every page has a
- *   `.md` twin. The body is that twin, from below its H1 (the title is the
- *   page's Name). Key `<id>:<link path>`.
  * - "page": anything else, one RSS item per page. The body is the item's link
  *   run through Zapier's Web Parser as markdown, minus lines matching `strip`.
  *   Key `<id>:<link path>`.
@@ -44,7 +41,7 @@ type Feed = {
 	id: string;
 	product: string;
 	logoDomain: string;
-	body: { kind: "mintlify"; page: string } | { kind: "md" } | { kind: "page"; strip?: RegExp[] };
+	body: { kind: "mintlify"; page: string } | { kind: "page"; strip?: RegExp[] };
 };
 
 // To add a feed: add its URL to the trigger and an entry here (plus a Product
@@ -82,15 +79,6 @@ const FEEDS: Record<string, Feed> = {
 		product: "Claude",
 		logoDomain: "claude.com",
 		body: { kind: "page" },
-	},
-	// Zapier Developer Platform News: Platform CLI, core and schema releases, one
-	// page per release (docs.zapier.com/integrations/news/<year>/<version>).
-	// The Zapier SDK changelog has no feed (checked 2026-12-15).
-	"https://docs.zapier.com/integrations/news.xml": {
-		id: "zapier-platform",
-		product: "Zapier Platform",
-		logoDomain: "zapier.com",
-		body: { kind: "md" },
 	},
 };
 
@@ -136,14 +124,6 @@ function pubDateToISO(s: string): string | null {
 	if (rfc) return iso(rfc[3], rfc[2], rfc[1]);
 	const js = /([A-Za-z]{3,}) (\d{1,2}) (\d{4})/.exec(s);
 	return js ? iso(js[3], js[1], js[2]) : null;
-}
-
-/** A Mintlify page's `.md` twin below its H1, or null when it has no H1. The
- *  agent front matter and the "Documentation Index" note above it are dropped. */
-function belowTitle(markdown: string): string | null {
-	const lines = markdown.split("\n");
-	const h1 = lines.findIndex((l) => /^# \S/.test(l));
-	return h1 === -1 ? null : lines.slice(h1 + 1).join("\n");
 }
 
 /** Bold-only date (or legacy range) line that starts an entry in Mintlify's `.md`. */
@@ -382,16 +362,6 @@ async function processItem(ctx: any, feed: Feed, item: Item, prefix = ""): Promi
 				if (entry === null) throw new Error(`"**${title}**" not found in ${source.page}.md`);
 				const cleaned = cleanBody(entry, new URL(source.page).origin);
 				if (!cleaned) throw new Error(`Entry "${title}" in ${source.page}.md is empty`);
-				return cleaned;
-			}
-			if (source.kind === "md") {
-				const url = `${item.link.replace(/[?#].*$/, "").replace(/\/$/, "")}.md`;
-				const res = await sdk.fetch(url, { method: "GET" });
-				if (!res.ok) throw new Error(`${url} → ${res.status}`);
-				const entry = belowTitle(await res.text());
-				if (entry === null) throw new Error(`No "# " title in ${url}`);
-				const cleaned = cleanBody(entry, new URL(url).origin);
-				if (!cleaned) throw new Error(`${url} is empty below its title`);
 				return cleaned;
 			}
 			const parsed = await sdk.runAction({
