@@ -4,7 +4,7 @@ An **accepted project request** in the Zapier **Solution Partner Operations Tool
 
 Third workflow against the same private partner app. Its siblings are [`register-zapier-partner-lead`](../register-zapier-partner-lead/) (push a company *to* Zapier as a referral lead) and [`zapier-partner-lead-status-to-notion`](../zapier-partner-lead-status-to-notion/) (track what Zapier does with it). This one runs the other way: an inbound opportunity Zapier hands *us*.
 
-**Status:** ✅ Published and enabled. 🎉 **2026-09-14: the trigger fired automatically on a real `Pending → Accepted` transition for the first time** (Well Organised, request `02700000000006L00hE`) — the `Pending` poll at 06:04Z skipped on the sentinel, and a *second* run fired at 06:32Z carrying the accepted identity. This is the first confirmation that **SPOT `1.5.2` fixed the dedupe defect** that had made acceptances undeliverable — the whole reason for the manual-replay workaround below. **That run failed** on a workflow bug (`First Contacted` — a Contacts property that does not exist), now fixed and deployed (version `01a09ec2-…`); see [The First Contacted bug](#the-first-contacted-bug-2026-09-14). Well Organised was **re-filed by manual replay** the same day (durable run `01a09ec3-1bca-…` — reused Company `3db9…8136`, created Contact `3db9…8110` and Deal `3db9…8148`). **The [reconciliation sweep](../spot-accepted-sweep-to-notion/) backstop can now be retired** — a real acceptance has been observed to fire this trigger, the fix is live, and Well Organised is filed (the sweep shared the same `First Contacted` bug, also fixed and deployed). Retirement is Dennis's call.
+**Status:** ✅ Published and enabled. 🎉 **2026-09-14: the trigger fired automatically on a real `Pending → Accepted` transition for the first time** (Well Organised, request `02700000000006L00hE`) — the `Pending` poll at 06:04Z skipped on the sentinel, and a *second* run fired at 06:32Z carrying the accepted identity. This is the first confirmation that **SPOT `1.5.2` fixed the dedupe defect** that had made acceptances undeliverable — the whole reason for the manual-replay workaround below. **That run failed** on a workflow bug (`First Contacted` — a Contacts property that does not exist), now fixed and deployed (version `01a09ec2-…`); see [The First Contacted bug](#the-first-contacted-bug-2026-09-14). Well Organised was **re-filed by manual replay** the same day (durable run `01a09ec3-1bca-…` — reused Company `3db9…8136`, created Contact `3db9…8110` and Deal `3db9…8148`). **The [reconciliation sweep](../spot-accepted-sweep-to-notion/) backstop was retired on 2026-12-15**: the trigger has filed every acceptance since Well Organised on its own.
 
 Historically (before 1.5.2) ⚠️ **acceptances did not reach it automatically** — the 2026-08-18 trigger swap did **not** fix the "fires once, at `Pending`" problem, so accepted requests were filed by manual replay. Confirmed 2026-08-24 against Commercial Laundry Solutions. See [⚠️ 2026-08-24: the swap did not fix acceptance delivery](#-2026-08-24-the-swap-did-not-fix-acceptance-delivery--acceptances-still-must-be-filed-by-hand) for the full history.
 
@@ -214,11 +214,8 @@ flowchart TD
     Q -- miss --> S["create Contact<br/>(default template,<br/>Lead Source = Zapier Partner Directory)<br/>→ index the address"]
     R --> T
     S --> T
-    T["create Deal<br/>(default template ⇒ Status = Lead)<br/>+ page body: brief & raw payload"]
-    T --> U["index the request<br/>(Request Id → the three page ids)"]
-    U --> V{"company was created,<br/>or matched via a contact?"}
-    V -- yes --> W(["comment on the Deal —<br/>a link this Zap inferred"])
-    V -- no --> X(["done, silently"])
+    T["create Deal<br/>(default template ⇒ Status = Lead)<br/>+ page body: a note on any link this<br/>Zap inferred, brief & raw payload"]
+    T --> U(["index the request<br/>(Request Id → the three page ids)"])
 ```
 
 ## Trigger
@@ -307,7 +304,11 @@ Nothing here uses AI. Zapier Table reads and writes are free; a Notion `runActio
 | --- | --- |
 | Already filed, or no email | **0** — both answers come from a free Table read |
 | Existing contact, company found in the mirror Table | 3–4 (contact read, optional fill, deal create, page body) |
-| Everything new | **6** (Companies query, create Company, create Contact, create Deal, page body, comment) |
+| Everything new | **5** (Companies query, create Company, create Contact, create Deal, page body) |
+
+About 4 acceptances a month reach the main path (Nov 14 – Dec 15 2026: Arkidaadvisory, Cebufirst, GMA Network, TME Systems), so roughly **15–20 tasks a month**. Every other stage event (Pending, Declined, Lost, Secured, Abandoned) returns at the stage gate before any call, for 0.
+
+Until 2026-12-15 a Deal whose company was created, or matched through the contact's Related Company, also got a page comment saying so (1 more task). That note is now the first line of the Deal's page body, which is written anyway.
 
 ## What is still unproven
 

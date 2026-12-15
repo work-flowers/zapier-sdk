@@ -1,9 +1,10 @@
 {
+  "retired": "2026-12-15 — retired: the trigger Zap spot-project-request-to-notion has delivered every acceptance on its own since SPOT 1.5.2 fixed the dedupe defect (first seen 2026-09-14; Arkidaadvisory, Cebufirst, GMA Network and TME Systems since, none caught by this sweep). Disabled with disable_workflow (Dennis's call, saves ~30 find_project_request tasks a month). Code kept for reference; if acceptances stop arriving, re-enable it. The publisher never republishes a retired Zap.",
   "name": "spot-accepted-sweep-to-notion",
   "workflow_id": "01a03cc8-85db-7ab5-9045-d8c2d2ed1707",
   "current_version_id": "01a2591b-365b-78d8-a9da-764534fd2b0f",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AZhyJXo70Ii7YfdzHJ5eqw",
-  "enabled": true,
+  "enabled": false,
   "is_private": false,
   "trigger": {
     "selected_api": "ScheduleCLIAPI@1.7.0",
