@@ -2,11 +2,11 @@
 
 Creates a company's contact in Xero from the Notion CRM, so a deal that is about to be invoiced has somewhere to be invoiced to.
 
-**Status:** enabled on Zapier, cutover complete (2026-08-02). Replaces the classic Zap **Create Xero Contact from Notion**, which is now disabled — the Companies button and the Deals automation both post here, and nothing else serves them.
+**Status:** enabled on Zapier. Replaces the classic Zap **Create Xero Contact from Notion** (cutover 2026-08-02). Since 2026-12-15 it creates contacts only for deals that have reached **In signing** or **Closed Won**, through native Notion Deals triggers; the Companies `Create Xero Contact` button stays as the manual override.
 
 ## What it does
 
-A webhook delivers a Notion page — either a **Company** (the `Create Xero Contact` button on the Companies record) or a **Deal** (a stage automation on the Deals database). The workflow works from the page in the payload (reading it from Notion only when the payload is incomplete), resolves the Company/Deal pair, and creates the company's Xero contact with the right person on it.
+A deal that reaches In signing or Closed Won (or the `Create Xero Contact` button on a Company) starts a run. The workflow resolves the Company/Deal pair, skips if the company is already in Xero, and otherwise creates the company's Xero contact with the right person on it and writes the new id back to the Company.
 
 Who ends up on the contact:
 
@@ -24,10 +24,18 @@ The Xero contact is named after the company and carries the company's Notion `ID
 
 ```mermaid
 flowchart TD
-    A["Webhook: Notion page<br/>(Companies button or Deals automation)"] --> B{"Payload page complete?"}
-    B -- yes --> C{"Company or Deal?"}
+    A1["Native trigger: Deal Status or Company changed"] --> D0
+    A2["Native trigger: new Deal"] --> D0
+    A3["Catch hook: Companies button,<br/>or a hand replay"] --> R{"Sent by the retired<br/>Companies automation?"}
+    R -- yes --> R1(["Skip — free"])
+    R -- no --> B{"Payload page complete?"}
     B -- "no (replay, missing or truncated property)" --> B2["Read the page from Notion"] --> C
-    C -- Deal --> D["Fetch its Company"]
+    B -- yes --> C{"Company or Deal?"}
+    C -- Deal --> D0{"Status In signing<br/>or Closed Won?"}
+    D0 -- no --> S0(["Skip — free"])
+    D0 -- yes --> D1{"[Table] Company IDs (free)<br/>already has a Xero Contact ID?"}
+    D1 -- yes --> G
+    D1 -- no --> D["Read its Company"]
     C -- Company --> E["Xero Contact ID from<br/>[Table] Company IDs (free)<br/>no row: read the company"]
     D --> F
     E --> F{"Company already has<br/>a Xero Contact ID?"}
@@ -45,18 +53,19 @@ flowchart TD
     P --> Q(["Return the created contact"])
 ```
 
-## Trigger
+## Triggers
 
-Webhooks by Zapier Catch Hook (`hook_v2`). **Two Notion senders post to the same URL:**
+Three deployments of the same source (see `zap.json` → `deployments`):
 
-```
-https://hooks.zapier.com/hooks/catch/20495893/igoRSxsAwMIxDwO6/
-```
+| Deployment | Trigger | What sends it |
+| --- | --- | --- |
+| `poll-updated` | Notion *Updated Properties in Data Source Item* on Deals, watching `Status` and `Company` | Any status or company change on a deal. Only In signing and Closed Won go further; the rest skip free. |
+| `poll-new` | Notion *New Data Source Item* on Deals | A deal created already at In signing or Closed Won, which the updated-properties trigger does not see. |
+| `catch-hook` | Webhooks by Zapier Catch Hook, `https://hooks.zapier.com/hooks/catch/20495893/igoRSxsAwMIxDwO6/` | The `Create Xero Contact` **button** on Companies (not stage-gated: it is the manual override), and hand replays. |
 
-- the `Create Xero Contact` **button** property on Companies (sends the Company page)
-- a **stage automation** on Deals (sends the Deal page)
+The native triggers are instant (Notion webhooks) and free. Their items carry the deal's properties flattened (`Status: "Closed Won"`, `Company: ["<id>"]`), which the workflow reads as well as the REST shape.
 
-The classic Zap only understood the Company shape, so a Deal-shaped payload would have read `Deals`, `Company Name` and `ID` off a Deal page and found none of them. This one detects the page's data source and resolves the pair either way.
+**The retired Companies automation.** Until 2026-12-15 every run came from a Companies **database automation** (`automation_id` `31491b07-11ac-804f-926b-004d7c14bf93`), not the button as this README used to say. It fired whenever a company gained a deal, so every new lead (for example a SPOT request creating a company and its deal) got a Xero contact. Its payloads now return `skipped: "retired-companies-automation"` before any paid call, and it should be turned off in Notion.
 
 `previewOnly: true` in the payload resolves the whole chain and returns the exact Xero inputs it *would* send, without writing anything. Use it for testing — see the maintainer notes.
 
@@ -72,17 +81,19 @@ Until 2026-12-10 every run re-read the trigger page from Notion before doing any
 
 ## Cost
 
-About 5 real events a month: 9 button presses between 2026-10-13 and 2026-12-03, none from the Deals automation (the run history holds no Deal-shaped payload in that window).
+The native triggers fire on every deal Status or Company change (a few dozen a month), but every stage other than In signing and Closed Won skips in code before any paid call, and so does a company the free Table already links to Xero. Contacts are now created only for deals that reach signing, a handful a month, where until 2026-12-15 one was created for every new lead.
 
 | Path | Tasks |
 | --- | --- |
+| Deal at any other stage, deal without a Company | 0 |
+| Deal at In signing / Closed Won, company already in Xero (Table has the id) | 0 |
+| Deal at In signing / Closed Won, new Xero contact | 4 to 5: company page, 1 to 2 contact pages, Xero create, Notion write-back |
+| Deal the Table doesn't know, company page already has an id | 1 (company page) |
 | Button, company already in Xero (Table has the id) | 0 |
 | Button, new Xero contact | 3 to 5: deal page, 0 to 2 contact pages, Xero create, Notion write-back |
-| Button, company missing from the Table | 1 more than the above (company page read) |
-| Deals automation | 1 (company page) on a skip; 4 to 6 on a create |
-| Empty ping, trashed page | 0 |
+| Retired Companies automation, empty ping, trashed page | 0 |
 
-Before 2026-12-10 every path cost 1 more, for the trigger page read.
+The saving is on premature contacts: the 12 automation runs from 2026-10-16 to 2026-12-15 were mostly new leads, each costing 3 to 5 tasks.
 
 ## Verified cases
 
@@ -97,6 +108,8 @@ All against live CRM records, 2026-08-02. The first three are dry runs (`preview
 | GastroGig, fired a second time | Deal | **live** | `skipped: "already-in-xero"` — returns before the Xero call. This is the repeat the classic Zap could not stop, and it is the whole point of the write-back |
 | `{"querystring":{}}` — the real payload that failed during cutover | — | replay | `skipped: "empty-payload"`, no longer a failed run |
 | `{"data":{"properties":{...}}}` with no id | — | replay | still fails loudly, as a malformed real event should |
+
+The stage gate (2026-12-15) was checked offline with a mocked SDK, using the flattened shape of a real native Deals item: Lead, Proposal and Closed Lost skip with no calls; In signing with the Table holding an id skips with no paid call; In signing with an empty Table row creates (4 paid calls); Closed Won with no Table row reads the company once and skips on its id; a deal without a Company skips free; an item missing `Status` reads the deal page once; a payload from the retired Companies automation skips with no calls; a `{ pageId }` replay of a Closed Won deal creates; `previewOnly` walks past the Table guard; an empty ping skips and content without an id throws.
 
 Payload handling (2026-12-10) was checked offline with a mocked SDK, using the real 2026-12-03 GMA Network button payload's shape: Table says already in Xero (0 paid calls); Table row empty (creates, 4 paid calls); no Table row (reads the company, then skips or creates); `previewOnly`; a payload missing a property or with a truncated relation (reads the page); a Deal payload (reads only the company); a `{ pageId }` replay (reads the page); a trashed page, an empty ping and content with no id (skip, skip, throw).
 

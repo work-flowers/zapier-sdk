@@ -38,6 +38,19 @@ const COMPANY_UID_PROP = "ID";
 const DEAL_TITLE_PROP = "Deal Name";
 const DEAL_COMPANY_PROP = "Company";
 const DEAL_CONTACT_PROP = "Contact";
+const DEAL_STATUS_PROP = "Status";
+
+/** A deal only gets a Xero contact once it is this far along (Dennis,
+ *  2026-12-15): a contact is needed to invoice, and creating one for every
+ *  lead spent tasks on companies that never become clients. The Companies
+ *  button is the manual override and is not gated. */
+const XERO_STATUSES = new Set(["In signing", "Closed Won"]);
+
+/** The Companies database automation that posted every company to this Zap
+ *  whenever it gained a deal (every run 2026-10-16..2026-12-15), so each new
+ *  lead got a Xero contact. Replaced by the gated native Deals triggers; its
+ *  payloads skip for free until it is switched off in Notion. */
+const RETIRED_COMPANIES_AUTOMATION = "31491b07-11ac-804f-926b-004d7c14bf93";
 
 const CONTACT_FIRST_PROP = "First Name";
 const CONTACT_LAST_PROP = "Last Name";
@@ -72,6 +85,7 @@ type CompanySnapshot = {
 type DealSnapshot = {
   pageId: string;
   name: string;
+  status: string;
   companyId: string | null;
   contactId: string | null;
 };
@@ -122,13 +136,33 @@ function plainText(rich: unknown): string {
     .trim();
 }
 
+/** A relation's page ids, as the REST API gives it (`{relation: [{id}]}`) or
+ *  as a native Notion trigger item flattens it (an array of id strings). */
 function relationIds(prop: unknown): string[] {
-  const rel = (prop as any)?.relation;
+  const rel = Array.isArray(prop) ? prop : (prop as any)?.relation;
   if (!Array.isArray(rel)) return [];
   return rel
-    .map((r: any) => firstString(r?.id))
+    .map((r: any) => (typeof r === "string" ? r : firstString(r?.id)))
     .filter((id) => id.length > 0)
     .map(dashUuid);
+}
+
+/** Title as REST gives it or as a native item flattens it (a string). */
+function titleText(prop: unknown): string {
+  if (typeof prop === "string") return prop.trim();
+  return plainText((prop as any)?.title);
+}
+
+/** Status as REST gives it or as a native item flattens it ("Closed Won"). */
+function statusName(prop: unknown): string {
+  if (typeof prop === "string") return prop;
+  return firstString((prop as any)?.status?.name ?? (prop as any)?.name);
+}
+
+/** The automation a Notion webhook came from, when the payload says. */
+function sourceAutomationId(raw: unknown): string {
+  if (!raw || typeof raw !== "object") return "";
+  return dashUuid(firstString((raw as Record<string, any>).source?.automation_id));
 }
 
 /**
@@ -210,7 +244,10 @@ function parentDataSource(page: any): string {
  */
 function payloadPage(payload: unknown, pageId: string): any | null {
   if (!payload || typeof payload !== "object") return null;
-  const page = (payload as Record<string, any>).data;
+  // A native Notion trigger delivers the page itself at the top level, with
+  // flattened properties; a database automation or button wraps it in `data`.
+  const o = payload as Record<string, any>;
+  const page = o.object === "page" && !o.data ? o : o.data;
   if (!page || typeof page !== "object" || !page.properties || typeof page.properties !== "object") return null;
   if (!sameNotionId(firstString(page.id), pageId)) return null;
   const ds = parentDataSource(page);
@@ -218,13 +255,14 @@ function payloadPage(payload: unknown, pageId: string): any | null {
     ds === COMPANIES_DS
       ? [COMPANY_TITLE_PROP, COMPANY_UID_PROP, COMPANY_DEALS_PROP, COMPANY_BILLING_PROP]
       : ds === DEALS_DS
-        ? [DEAL_TITLE_PROP, DEAL_COMPANY_PROP, DEAL_CONTACT_PROP]
+        ? [DEAL_TITLE_PROP, DEAL_STATUS_PROP, DEAL_COMPANY_PROP, DEAL_CONTACT_PROP]
         : null;
   if (!required) return null;
   for (const name of required) {
     const prop = page.properties[name];
-    if (!prop || typeof prop !== "object") return null;
-    if (prop.type === "relation" && prop.has_more === true) return null;
+    // Flattened native values may be strings or arrays; REST ones are objects.
+    if (prop === undefined || prop === null) return null;
+    if (typeof prop === "object" && prop.type === "relation" && prop.has_more === true) return null;
   }
   return page;
 }
@@ -251,7 +289,8 @@ function readDeal(page: any): DealSnapshot {
   const contact = relationIds(props[DEAL_CONTACT_PROP]);
   return {
     pageId: dashUuid(firstString(page?.id)),
-    name: plainText(props[DEAL_TITLE_PROP]?.title),
+    name: titleText(props[DEAL_TITLE_PROP]),
+    status: statusName(props[DEAL_STATUS_PROP]),
     companyId: company[0] ?? null,
     contactId: contact[0] ?? null,
   };
@@ -316,6 +355,15 @@ const workflow = defineDurable<Input, unknown>(
     const triggerPageId = extractPageId(payload);
     const previewOnly = previewOnlyFlag(payload);
 
+    // The retired Companies automation fired on every company that gained a
+    // deal, leads included. Deals now arrive through the gated native
+    // triggers, so its payloads are dropped here, free, until it is turned
+    // off in Notion. The Create Xero Contact button is a different sender.
+    if (sourceAutomationId(payload) === RETIRED_COMPANIES_AUTOMATION) {
+      console.log(`skipping ${triggerPageId}: sent by the retired Companies automation`);
+      return { skipped: "retired-companies-automation", triggerPageId } satisfies Outcome;
+    }
+
     // 1. Use the page the payload carries when it is complete enough; read it
     //    from Notion (1 task) only when it isn't. A Notion button or database
     //    automation posts the full page object in API shape under `data`, so
@@ -345,8 +393,8 @@ const workflow = defineDurable<Input, unknown>(
     }
 
     // 2. The trigger fires from two places with two different page types: the
-    //    Companies "Create Xero Contact" button sends a Company, and the deal
-    //    stage automation sends a Deal. Work out which arrived, then resolve
+    //    Companies "Create Xero Contact" button sends a Company, and the native
+    //    Deals triggers (or a hand replay of a deal) send a Deal. Work out which arrived, then resolve
     //    the pair. Parent data source is the reliable signal; the property
     //    shape is the fallback when the API omits it.
     const parentDs = parentDataSource(triggerPage);
@@ -372,8 +420,42 @@ const workflow = defineDurable<Input, unknown>(
 
     if (isDeal) {
       deal = readDeal(triggerPage);
+      // Stage gate, free: a native Deals trigger fires on every Status or
+      // Company change, so most deal runs end here.
+      if (!XERO_STATUSES.has(deal.status)) {
+        return {
+          skipped: "deal-stage-not-ready",
+          dealId: deal.pageId,
+          dealName: deal.name,
+          status: deal.status,
+        } satisfies Outcome;
+      }
       if (!deal.companyId) {
         return { skipped: "deal-has-no-company", dealId: deal.pageId, dealName: deal.name } satisfies Outcome;
+      }
+      // Already in Xero? Ask the mirror Table first (free); only a company the
+      // Table doesn't know as linked costs the company read below, which the
+      // create path needs anyway and which re-checks the guard fresh.
+      const dealCompanyId = deal.companyId;
+      const mirroredForDeal = await ctx.step("lookup-deal-company-in-table", async () => {
+        const res = await sdk.listTableRecords({
+          table: COMPANY_IDS_TABLE,
+          keyMode: "names",
+          filters: [{ fieldKey: TABLE_KEY_FIELD, operator: "exact", value: dealCompanyId }],
+          pageSize: 10,
+        });
+        const rows = (res.data ?? []).slice().sort((a: any, b: any) => (a.id < b.id ? -1 : 1));
+        if (!rows.length) return { found: false, xeroContactId: "" };
+        return { found: true, xeroContactId: firstString((rows[0] as any).data?.[TABLE_XERO_ID_FIELD]).trim() };
+      });
+      if (mirroredForDeal.xeroContactId && !previewOnly) {
+        return {
+          skipped: "already-in-xero",
+          companyId: dealCompanyId,
+          dealId: deal.pageId,
+          xeroContactId: mirroredForDeal.xeroContactId,
+          guard: "table",
+        } satisfies Outcome;
       }
       const companyPage = await ctx.step("fetch-company-page", async () => {
         const res = await sdk.fetch(`${NOTION_API}/pages/${deal!.companyId}`, {
@@ -424,10 +506,10 @@ const workflow = defineDurable<Input, unknown>(
     }
 
     // 3. Idempotence guard, carried over from the classic Zap's Table lookup.
-    //    Read straight off the company record rather than the mirror Table:
-    //    the Table is fed from this same property by
-    //    notion-companies-to-zapier-table, so the page is the fresher of the
-    //    two and it is already in hand — no extra call, no mirror lag.
+    //    On the deal path the Table has already been asked (free) and this
+    //    re-checks the freshly read company page, which is newer than the
+    //    mirror. On the button path it is the Table value or, with no Table
+    //    row, the company page.
     //
     //    `previewOnly` deliberately walks PAST this guard and reports it as
     //    `wouldSkip` instead. Every company that has a billing contact today
