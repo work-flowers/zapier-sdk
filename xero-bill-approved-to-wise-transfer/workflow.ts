@@ -394,7 +394,9 @@ const workflow = defineDurable("xero-bill-approved-to-wise-transfer", async (ctx
   const sourceCurrency = converting || BALANCE_CURRENCIES.includes(bill.currency) ? bill.currency : "SGD";
   // payIn BALANCE: Dennis funds from the Wise balance. Without it Wise prices
   // and presents the transfer as bank-transfer funded (higher fee shown, bank
-  // transfer suggested as the funding source).
+  // transfer suggested as the funding source). payIn alone did not change
+  // the funding screen's default: preferredPayIn puts BALANCE first in the
+  // quote's payment options, which is what Wise offers first when funding.
   const quote = await ctx.step("create-quote", async () => {
     const res = await sdk.fetch(`${WISE_API}/v3/profiles/${WISE_PROFILE_ID}/quotes`, {
       connection: WISE_CONNECTION,
@@ -408,6 +410,7 @@ const workflow = defineDurable("xero-bill-approved-to-wise-transfer", async (ctx
               sourceAmount: bill.amountDue,
               targetAccount: Number(pick.recipientId),
               payIn: "BALANCE",
+              preferredPayIn: "BALANCE",
             }
           : {
               sourceCurrency,
@@ -415,6 +418,7 @@ const workflow = defineDurable("xero-bill-approved-to-wise-transfer", async (ctx
               targetAmount: bill.amountDue,
               targetAccount: Number(pick.recipientId),
               payIn: "BALANCE",
+              preferredPayIn: "BALANCE",
             },
       ),
     });
