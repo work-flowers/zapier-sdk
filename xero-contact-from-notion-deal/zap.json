@@ -57,7 +57,7 @@
     {
       "name": "catch-hook",
       "workflow_id": "019fc24d-bf2b-7139-932f-dcda6d0330b8",
-      "current_version_id": "01a25f6d-e79c-7d4f-8cd7-936c216121f7",
+      "current_version_id": "01a27816-e7c6-7968-a128-f42c7beb175b",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AQN2WN_Gbsv_lu90yt8OvA",
       "enabled": true,
       "trigger": {
@@ -70,15 +70,15 @@
         "trigger_note": "Catch hook, the original deployment. Two Notion senders posted here: the Companies 'Create Xero Contact' button (kept, the manual override, not stage-gated) and a Companies DATABASE AUTOMATION (automation_id 31491b07-11ac-804f-926b-004d7c14bf93), which sent every run 2026-10-16..2026-12-15 and fired whenever a company gained a deal, so every new lead got a Xero contact. That automation is retired: its payloads skip for free (`retired-companies-automation`) and it should be turned off in Notion. Deals now arrive through the native deployments below. A hand replay (`{pageId}`) still works. `webhook_url` is the one external systems call; `trigger_url` is Zapier-internal."
       },
       "created_at": "2026-08-02T11:48:26.000Z",
-      "version_created_at": "2026-12-10T10:09:28.328Z",
+      "version_created_at": "2026-12-15T05:04:57.221Z",
       "description": "Webhooks by Zapier catch hook: the Companies Create Xero Contact button, and hand replays."
     },
     {
       "name": "poll-updated",
-      "workflow_id": null,
-      "current_version_id": null,
-      "trigger_url": null,
-      "enabled": null,
+      "workflow_id": "01a27816-f43b-7a00-b218-cffedf21d8b1",
+      "current_version_id": "01a27817-0548-784a-bc4e-f0e521f6c38c",
+      "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AscfcHHj69GUK9dnautJXRo",
+      "enabled": true,
       "trigger": {
         "selected_api": "NotionCLIAPI@2.41.1",
         "action": "updated_data_source_item_properties",
@@ -94,7 +94,7 @@
       },
       "description": "Native Notion trigger: Updated Properties in Data Source Item on Deals, watching Status and Company.",
       "deploy": {
-        "state": "pending-create",
+        "state": "published",
         "workflow_name": "xero-contact-from-notion-deal · deal status or company changed",
         "description": "Native Notion trigger: Updated Properties in Data Source Item on Deals, watching Status and Company; creates the company's Xero contact once a deal reaches In signing or Closed Won. One of three deployments of xero-contact-from-notion-deal (source of truth: github.com/work-flowers/zapier-sdk/tree/main/xero-contact-from-notion-deal).",
         "enable_on_publish": true
@@ -102,10 +102,10 @@
     },
     {
       "name": "poll-new",
-      "workflow_id": null,
-      "current_version_id": null,
-      "trigger_url": null,
-      "enabled": null,
+      "workflow_id": "01a27817-1038-788d-802e-75738afc2231",
+      "current_version_id": "01a27817-1f08-79c9-b779-d3733012e55c",
+      "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AigxsV6c3qdYty1-aKHyCp8",
+      "enabled": true,
       "trigger": {
         "selected_api": "NotionCLIAPI@2.41.1",
         "action": "new_data_source_item",
@@ -117,7 +117,7 @@
       },
       "description": "Native Notion trigger: New Data Source Item on Deals.",
       "deploy": {
-        "state": "pending-create",
+        "state": "published",
         "workflow_name": "xero-contact-from-notion-deal · new deal",
         "description": "Native Notion trigger: New Data Source Item on Deals; creates the company's Xero contact for a deal created at In signing or Closed Won. One of three deployments of xero-contact-from-notion-deal (source of truth: github.com/work-flowers/zapier-sdk/tree/main/xero-contact-from-notion-deal).",
         "enable_on_publish": true
