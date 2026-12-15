@@ -21,12 +21,14 @@ deleted the same day; see `replaces` in [`zap.json`](zap.json).
 
 ```mermaid
 flowchart TD
-  T["RSS by Zapier: New Items in Multiple Feeds<br/>(4 feeds, smart polling)"] --> F{"feed_url in FEEDS?"}
+  T["RSS by Zapier: New Items in Multiple Feeds<br/>(5 feeds, smart polling)"] --> F{"feed_url in FEEDS?"}
   M["Manual run<br/>{ backfill_feed_url }"] --> R["Read the whole feed"] --> L["For each item"] --> K
   F -- no --> S["skip"]
   F -- yes --> K{"body kind"}
   K -- mintlify --> MD["Slice that date's section<br/>from the page's .md twin"]
+  K -- md --> PM["The item page's .md twin,<br/>below its title"]
   K -- page --> WP["Web Parser by Zapier<br/>(markdown)"]
+  PM --> C
   MD --> C["cleanBody + escape for<br/>Markdown v2"]
   WP --> C
   C --> Q["Query Product Changelogs by Key"]
@@ -44,6 +46,7 @@ flowchart TD
 | Lovable | `docs.lovable.dev/changelog/rss.xml` | `mintlify` | `lovable:<ISO date>` |
 | Notion | `www.notion.com/releases/rss.xml` | `page`: the release page via Zapier's Web Parser (markdown) | `notion:releases/<date>` |
 | Claude | `claude.com/resources/articles/rss.xml` (the Claude blog; `claude.com/blog/rss.xml` serves the same feed) | `page`, no `strip` patterns yet | `claude:resources/articles/<slug>` |
+| Zapier Platform | `docs.zapier.com/integrations/news.xml` (Zapier Developer Platform News: Platform CLI, core and schema releases, one page per release) | `md`: the release page's `.md` twin | `zapier-platform:integrations/news/<year>/<version>` |
 
 For each item the workflow builds the body (per the feed's `body.kind`), looks
 the page up by `Key`, and either creates it (with the logo icon) or replaces
@@ -52,6 +55,9 @@ writing an empty page, when the content can't be found.
 
 - **`mintlify`** feeds have one RSS item per date and no usable body, so the
   text is sliced from the site's own `.md` page: cleaner than any scraper.
+- **`md`** feeds have one RSS item per page on a Mintlify site, so the body
+  is that page's own `.md` twin, from below its `# ` title (the agent front
+  matter and "Documentation Index" note above it are dropped).
 - **`page`** is the generic default for any other feed: one RSS item per page,
   body from Web Parser, with the lead image put first, relative links made
   absolute, and lines matching the feed's `strip` patterns dropped.
@@ -68,9 +74,10 @@ both create, per the repo's idempotency posture; trash the extra by hand.
    file upload id; add that id to `ICON_UPLOADS` in `workflow.ts` so later
    pages reuse it for free.
 2. Add an entry to `FEEDS` in `workflow.ts` (`mintlify` if it's a Mintlify
-   changelog with a `.md` twin, else `page`; plus the logo domain) and its URL
+   changelog page with one item per date, `md` if each item is its own
+   Mintlify page, else `page`; plus the logo domain) and its URL
    to `trigger.params.urls` in `zap.json`, then merge (merging republishes).
-3. Backfill it: a `page` feed by running the workflow once with
+3. Backfill it: a `page` or `md` feed by running the workflow once with
    `{ "backfill_feed_url": "<feed url>" }`; a `mintlify` feed with
    `npx tsx product-changelogs-rss/backfill.ts <feed id>` after adding it to
    that script's `FEEDS` too, since its RSS only carries the last 15 dates.
@@ -80,14 +87,14 @@ both create, per the repo's idempotency posture; trash the extra by hand.
 ## Cost
 
 Polls are free. Per new item (main path): 1 body fetch (the `.md` page for
-**mintlify**, one Web Parser action for **page**) + 1 Key query + 1 page
+**mintlify** and **md**, one Web Parser action for **page**) + 1 Key query + 1 page
 create = **3 tasks**. An update to an existing page is the same 3 (fetch,
 query, replace), plus 1 if the page has no icon. An unknown `feed_url` skips
 before any call: free.
 
 **Icons are free since 2026-12-11.** Each logo is uploaded to Notion once, and
 the file upload id is kept in `ICON_UPLOADS` (one per logo domain: `notion.com`,
-`lovable.dev`, `claude.com`). Notion lets an attached file upload be attached
+`lovable.dev`, `claude.com`; `zapier.com` is added after its first page). Notion lets an attached file upload be attached
 again to any number of pages, and it never expires once attached, so new pages
 reuse it. Before, every new page paid 4 calls for its icon (logo.dev lookup,
 logo download, upload create, upload send), so a new page was 7 tasks. A domain
@@ -101,6 +108,14 @@ update), so roughly 40 new pages a month: about **120 tasks a month**, down from
 about 280. A full backfill of a feed costs about 3 tasks per item; the Claude
 blog feed holds its 47 most recent articles (~140 tasks), and `backfill_limit`
 takes only the newest N.
+
+**Zapier Platform** (added 2026-12-15) releases about once or twice a month
+(10 items in the feed, May to Dec 2026), so it adds roughly **5 tasks a
+month**, plus 4 once for its logo and about 30 for a backfill of all 10 items.
+The **Zapier SDK** changelog (`docs.zapier.com/sdk/changelog`) has no feed:
+`rss.xml` and `.xml` paths there 404, its source is a private GitLab repo, and
+npm publishes none (checked 2026-12-15). It shipped about 25 versions a month
+lately, so it would cost about 75 tasks a month if it ever gets one.
 
 ## Gotchas found building it (2026-11-06)
 
