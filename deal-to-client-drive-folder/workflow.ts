@@ -31,10 +31,23 @@ const CLIENT_DOCS_FOLDER_ID = "109hgE0VmTpTFTGUXreEYCNf8xu-jSnc2";
 // --- Notion property names ----------------------------------------------------
 const DEAL_TITLE_PROP = "Deal Name";
 const DEAL_COMPANY_PROP = "Company";
+const DEAL_STATUS_PROP = "Status";
+// Rollups on Deals over the linked Company, so the company page need not be read.
+const DEAL_COMPANY_NAME_ROLLUP = "Company Name"; // Company's title
+const DEAL_WEBSITE_ROLLUP = "Domain"; // Company's Website (url)
+const DEAL_DRIVE_FOLDER_ROLLUP = "Google Drive Folder"; // Company's folder-URL formula
 
-const COMPANY_TITLE_PROP = "Company Name";
+/** A folder is made only once a deal is past Lead and still open or won.
+ *  Lead, Closed Lost and Declined skip before any paid call. */
+const FOLDER_STATUSES = new Set(["Engaged", "Proposal", "Negotiation", "In signing", "Closed Won"]);
+
+/** [Table] Company IDs, the free mirror of Companies kept by
+ *  notion-companies-to-zapier-table: a second, free duplicate-folder guard. */
+const COMPANY_TABLE_ID = "01JM8PH8YM93A482M8BFZ6WKW6";
+const COMPANY_TABLE_KEY_FIELD = "Notion Page ID";
+const COMPANY_TABLE_DRIVE_FIELD = "Google Drive Folder ID";
+
 const COMPANY_DRIVE_ID_PROP = "Google Drive Folder ID";
-const COMPANY_WEBSITE_PROP = "Website";
 // "Google Drive Folder" on Companies is a FORMULA that renders the URL from
 // Google Drive Folder ID, so the id write below is the only write needed.
 
@@ -103,24 +116,110 @@ function extractPageId(raw: unknown): string {
   return dashUuid(id);
 }
 
-/** The deal page as Notion's automation/button webhook delivers it
- *  (`{ source, data: { object: "page", id, properties } }`), or null when the
- *  payload doesn't carry both properties the workflow reads — then the caller
- *  falls back to a Notion read. A property the payload omits (property-level
- *  permissions do that) must never read as "empty", so both are required. */
-function dealFromPayload(payload: unknown, dealPageId: string): Record<string, unknown> | null {
-  const data = (payload as any)?.data;
-  if (!data || typeof data !== "object" || data.object !== "page") return null;
-  if (dashUuid(firstString(data.id)) !== dealPageId) return null;
-  const props = data.properties;
+/** Everything the workflow needs from the deal, read from what the trigger
+ *  delivered (free) or from one deal-page read. The Company's name, website and
+ *  folder come from the deal's rollups, so the company page is never read. */
+type DealSnapshot = {
+  archived: boolean;
+  dealName: string;
+  status: string;
+  companyIds: string[];
+  companyName: string;
+  website: string;
+  /** The Company's "Google Drive Folder" URL; "" when it has none. */
+  folderUrl: string;
+};
+
+/** Values of a REST-shaped rollup (`{rollup: {array: [...]}}`) or of a native
+ *  trigger item's flattened one (a bare array). Null when neither. */
+function rollupValues(prop: unknown): any[] | null {
+  if (Array.isArray(prop)) return prop;
+  const arr = (prop as any)?.rollup?.array;
+  return Array.isArray(arr) ? arr : null;
+}
+
+/** The text of one rollup value: a title, a url, or a string formula. */
+function rollupText(v: any): string {
+  if (typeof v === "string") return v.trim();
+  return (
+    plainText(v?.title) ||
+    firstString(v?.url).trim() ||
+    firstString(v?.formula?.string).trim() ||
+    plainText(v?.rich_text)
+  );
+}
+
+/** First non-empty text across a rollup's values, or null if unreadable. */
+function rollupFirstText(prop: unknown): string | null {
+  const vals = rollupValues(prop);
+  if (vals === null) return null;
+  for (const v of vals) {
+    const t = rollupText(v);
+    if (t) return t;
+  }
+  return "";
+}
+
+/** A relation as the REST API gives it, or as a native item flattens it (an
+ *  array of id strings). Null when unreadable or truncated (`has_more`). */
+function relationIdsOf(prop: unknown): string[] | null {
+  if (Array.isArray(prop)) {
+    if (!prop.every((x) => typeof x === "string")) return null;
+    return prop.filter((x) => x).map(dashUuid);
+  }
+  if (!Array.isArray((prop as any)?.relation) || (prop as any)?.has_more === true) return null;
+  return relationIds(prop);
+}
+
+/** Status as a native item flattens it ("Engaged") or as REST gives it. */
+function statusName(v: unknown): string | null {
+  if (typeof v === "string") return v;
+  const name = (v as any)?.status?.name ?? (v as any)?.name;
+  return typeof name === "string" ? name : null;
+}
+
+/** Title as a native item flattens it (a string) or as REST gives it. */
+function titleText(v: unknown): string | null {
+  if (typeof v === "string") return v.trim();
+  return Array.isArray((v as any)?.title) ? plainText((v as any).title) : null;
+}
+
+/** Reads a deal page object, from any source. Null when a property the workflow
+ *  needs is missing or unreadable: the caller then reads the page rather than
+ *  read "missing" as "empty" (an automation sends only the properties it was
+ *  set to send). */
+function snapshotOfPage(page: any, dealPageId: string): DealSnapshot | null {
+  if (!page || typeof page !== "object" || page.object !== "page") return null;
+  if (dashUuid(firstString(page.id)) !== dealPageId) return null;
+  const props = page.properties;
   if (!props || typeof props !== "object") return null;
-  const title = props[DEAL_TITLE_PROP];
-  const company = props[DEAL_COMPANY_PROP];
-  if (!Array.isArray(title?.title) || !Array.isArray(company?.relation)) return null;
-  // A relation past 25 entries is truncated in webhook payloads; Company is
-  // limited to one, but don't trust a truncated list either way.
-  if (company.has_more === true) return null;
-  return data;
+  const dealName = titleText(props[DEAL_TITLE_PROP]);
+  const status = statusName(props[DEAL_STATUS_PROP]);
+  const companyIds = relationIdsOf(props[DEAL_COMPANY_PROP]);
+  const companyName = rollupFirstText(props[DEAL_COMPANY_NAME_ROLLUP]);
+  const website = rollupFirstText(props[DEAL_WEBSITE_ROLLUP]);
+  const folderUrl = rollupFirstText(props[DEAL_DRIVE_FOLDER_ROLLUP]);
+  if (dealName === null || status === null || companyIds === null) return null;
+  if (companyName === null || website === null || folderUrl === null) return null;
+  return {
+    archived: Boolean(page.archived || page.is_archived || page.in_trash),
+    dealName,
+    status,
+    companyIds,
+    companyName,
+    website,
+    folderUrl,
+  };
+}
+
+/** The deal as the trigger delivered it: a native Notion trigger item (the page
+ *  itself, flattened properties) or a Deals automation webhook (`{data: page}`,
+ *  REST-shaped). Null for anything else (a bare id, a hand-made POST). */
+function snapshotFromTrigger(payload: unknown, dealPageId: string): DealSnapshot | null {
+  const o = payload as any;
+  if (!o || typeof o !== "object") return null;
+  if (o.object === "page" && !o.data) return snapshotOfPage(o, dealPageId);
+  return snapshotOfPage(o.data, dealPageId);
 }
 
 /** True when the payload carries no event at all — see repo CLAUDE.md,
@@ -157,12 +256,6 @@ function extractDomain(website: string): string {
 function looksLikeHost(host: string): boolean {
   if (!host || host.length > 253) return false;
   return /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/.test(host);
-}
-
-/** A Notion `url` property, or a rich_text one if the schema ever changes. */
-function urlProp(prop: unknown): string {
-  const p = prop as any;
-  return firstString(p?.url).trim() || plainText(p?.rich_text);
 }
 
 /** A logo.dev image object's temporary URL, re-requested as a PNG. The bare
@@ -296,65 +389,83 @@ const workflow = defineDurable<Input, unknown>(
 
     const dealPageId = extractPageId(payload);
 
-    // 1. The deal's name and Company relation come straight off the Notion
-    //    automation payload (`data.properties`), which saves a paid Notion
-    //    read per run. Neither property is permission-restricted, and the
-    //    payload is the page as it stood when the automation fired. Only
-    //    a payload without them (a bare page id, a hand-made POST) re-reads
-    //    the deal.
-    const fromPayload = dealFromPayload(payload, dealPageId);
-    const dealPage = fromPayload
-      ? fromPayload
-      : await ctx.step("fetch-deal-page", async () => {
-          const res = await sdk.fetch(`${NOTION_API}/pages/${dealPageId}`, {
-            connection: NOTION_CONNECTION,
-            headers: { "Notion-Version": NOTION_VERSION },
-          });
-          if (!res.ok) {
-            throw new Error(`Notion get deal ${dealPageId} failed (${res.status}): ${await res.text()}`);
-          }
-          return res.json();
+    // 1. The deal as the trigger delivered it (free). Only a payload that
+    //    doesn't carry every property used here (a bare page id for a hand
+    //    replay, a hand-made POST) costs one deal-page read.
+    let deal = snapshotFromTrigger(payload, dealPageId);
+    const source = deal ? "trigger" : "notion";
+    if (!deal) {
+      const page = await ctx.step("fetch-deal-page", async () => {
+        const res = await sdk.fetch(`${NOTION_API}/pages/${dealPageId}`, {
+          connection: NOTION_CONNECTION,
+          headers: { "Notion-Version": NOTION_VERSION },
         });
-    console.log(`deal ${dealPageId} read from ${fromPayload ? "the payload" : "Notion"}`);
+        if (!res.ok) {
+          throw new Error(`Notion get deal ${dealPageId} failed (${res.status}): ${await res.text()}`);
+        }
+        return res.json();
+      });
+      deal = snapshotOfPage(page, dealPageId);
+      if (!deal) {
+        throw new Error(
+          `Deal ${dealPageId} is missing a property this Zap reads (${DEAL_TITLE_PROP}, ${DEAL_STATUS_PROP}, ` +
+            `${DEAL_COMPANY_PROP}, ${DEAL_COMPANY_NAME_ROLLUP}, ${DEAL_WEBSITE_ROLLUP}, ${DEAL_DRIVE_FOLDER_ROLLUP}) ` +
+            `or has it in a shape it can't read.`,
+        );
+      }
+    }
+    console.log(`deal ${dealPageId} (${deal.status}) read from the ${source}`);
+    const dealName = deal.dealName;
 
-    if ((dealPage as any)?.archived || (dealPage as any)?.is_archived || (dealPage as any)?.in_trash) {
+    if (deal.archived) {
       return { skipped: "deal-page-archived", dealPageId } satisfies Outcome;
     }
 
-    const dealProps = (dealPage as any)?.properties ?? {};
-    const dealName = plainText(dealProps[DEAL_TITLE_PROP]?.title);
-    const companyId = relationIds(dealProps[DEAL_COMPANY_PROP])[0] ?? null;
+    // 2. Only deals past Lead that are still open or won get a folder. The
+    //    native trigger fires on every Status change, so most runs end here.
+    if (!FOLDER_STATUSES.has(deal.status)) {
+      return { skipped: "status-not-eligible", status: deal.status, dealPageId, deal: dealName } satisfies Outcome;
+    }
 
+    const companyId = deal.companyIds[0] ?? null;
     if (!companyId) {
       return { skipped: "deal-has-no-company", dealPageId, deal: dealName } satisfies Outcome;
     }
+    const companyName = deal.companyName;
 
-    // 2. The company page carries both the folder guard and the name.
-    const companyPage = await ctx.step("fetch-company-page", async () => {
-      const res = await sdk.fetch(`${NOTION_API}/pages/${companyId}`, {
-        connection: NOTION_CONNECTION,
-        headers: { "Notion-Version": NOTION_VERSION },
-      });
-      if (!res.ok) {
-        throw new Error(`Notion get company ${companyId} failed (${res.status}): ${await res.text()}`);
-      }
-      return res.json();
-    });
-
-    const companyProps = (companyPage as any)?.properties ?? {};
-    const companyName = plainText(companyProps[COMPANY_TITLE_PROP]?.title);
-    const existingFolderId = plainText(companyProps[COMPANY_DRIVE_ID_PROP]?.rich_text);
-
-    // 3. Idempotence guard, carried over from the classic Zap's Table lookup.
-    //    Read straight off the company page: [Table] Company IDs is fed FROM
-    //    this property by notion-companies-to-zapier-table, so the page is the
-    //    fresher of the two and it is already in hand.
-    if (existingFolderId) {
+    // 3. Idempotence guards, both free: the deal's rollup of the Company's
+    //    folder URL, then [Table] Company IDs (the mirror of the Company's
+    //    Google Drive Folder ID), which covers a rollup snapshot taken just
+    //    before another run's write-back.
+    if (deal.folderUrl) {
       return {
         skipped: "folder-already-exists",
         companyId,
         company: companyName,
-        driveFolderId: existingFolderId,
+        driveFolder: deal.folderUrl,
+      } satisfies Outcome;
+    }
+
+    const mirroredFolderId = await ctx.step("check-company-table", async () => {
+      const res = await sdk.listTableRecords({
+        table: COMPANY_TABLE_ID,
+        keyMode: "names",
+        filters: [{ fieldKey: COMPANY_TABLE_KEY_FIELD, operator: "exact", value: companyId }],
+        pageSize: 10,
+      });
+      for (const row of (res as any)?.data ?? []) {
+        const id = firstString(row?.data?.[COMPANY_TABLE_DRIVE_FIELD] ?? row?.[COMPANY_TABLE_DRIVE_FIELD]).trim();
+        if (id) return id;
+      }
+      return "";
+    });
+    if (mirroredFolderId) {
+      return {
+        skipped: "folder-already-exists",
+        companyId,
+        company: companyName,
+        driveFolderId: mirroredFolderId,
+        guard: "company-table",
       } satisfies Outcome;
     }
 
@@ -415,7 +526,7 @@ const workflow = defineDurable<Input, unknown>(
     //    brand not in logo.dev's index) is an expected outcome and is reported
     //    in the result; a real API error throws (red run, Zapier alert) and the
     //    kit has to be added by hand — a re-trigger stops at the folder guard.
-    const website = urlProp(companyProps[COMPANY_WEBSITE_PROP]);
+    const website = deal.website;
     const domain = extractDomain(website);
     let brandKit: Record<string, unknown>;
 

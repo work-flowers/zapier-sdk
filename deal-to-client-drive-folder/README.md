@@ -1,6 +1,6 @@
 # deal-to-client-drive-folder
 
-Deal webhook from Notion → create the client's Google Drive folder (named
+A Notion deal moves past *Lead* → create the client's Google Drive folder (named
 after the company) under **Client Docs** in the Work.Flowers HQ shared drive,
 write the folder id back to the Company, then save the client's **brand kit**
 from [Logo.dev](https://logo.dev) into a `Brand Kit` sub-folder.
@@ -9,25 +9,29 @@ Migration of the classic Zap **"Create Google Drive Folder from Notion"**.
 Supersedes the never-deployed
 [`deal-won-set-up-client-workspace`](../deal-won-set-up-client-workspace/).
 
-- **Workflow ID:** `019feb0a-9bff-7eed-9854-1759e13c9921` (account-visible)
-- **Trigger:** Webhooks by Zapier catch hook —
-  `https://hooks.zapier.com/hooks/catch/20495893/CpCVkwCvMa719a7BM/`
-- **Editor:** <https://zapier.com/durables-editor/019feb0a-9bff-7eed-9854-1759e13c9921>
+Three deployments of one `workflow.ts` (ids in [`zap.json`](zap.json)):
+
+| Deployment | Trigger |
+| --- | --- |
+| `poll-updated` | Native Notion: Updated Properties in Data Source Item on Deals, watching **Status** and **Company** (instant) |
+| `poll-new` | Native Notion: New Data Source Item on Deals (instant) — a deal created with those properties already set fires only this one |
+| `catch-hook` (`019feb0a-9bff-7eed-9854-1759e13c9921`) | Webhooks by Zapier catch hook `https://hooks.zapier.com/hooks/catch/20495893/CpCVkwCvMa719a7BM/`: the original deployment, kept for hand replays (`{"pageId": "…"}`) |
 
 ## Workflow
 
 ```mermaid
 flowchart TD
-    A["Notion Deals automation<br/>POSTs deal page to catch hook"] --> B{"Empty ping?"}
+    A["Native Notion trigger (Status / Company changed, new deal)<br/>or catch hook"] --> B{"Empty ping?"}
     B -- yes --> S1(["Skip — log only"])
-    B -- no --> C{"Payload carries Deal Name<br/>and Company?"}
-    C -- yes --> D{"Company relation set?"}
+    B -- no --> C{"Trigger carries the deal's Status, Company<br/>and Company rollups?"}
+    C -- yes --> D{"Status Engaged … Closed Won?"}
     C -- "no (bare id / hand-made POST)" --> C2["Fetch deal page"]
     C2 --> D
-    D -- no --> S2(["Skip"])
-    D -- yes --> E["Fetch company page"]
-    E --> F{"Google Drive Folder ID<br/>already set?"}
-    F -- yes --> S3(["Skip — folder exists"])
+    D -- "no (Lead, Closed Lost, Declined)" --> S2(["Skip — free"])
+    D -- yes --> D2{"Company set?"}
+    D2 -- no --> S2
+    D2 -- yes --> F{"Google Drive Folder rollup set,<br/>or folder id in [Table] Company IDs?"}
+    F -- yes --> S3(["Skip — folder exists (free)"])
     F -- no --> G["Drive: create folder named after company<br/>in Client Docs (Work.Flowers HQ)"]
     G --> H["PATCH company:<br/>Google Drive Folder ID = folder id"]
     H --> I{"Website usable?"}
@@ -44,43 +48,54 @@ flowchart TD
 
 ## Trigger and payload
 
-Fired by a Notion **Deals database automation** whose body is Notion's
-automation envelope (`{ source, data: { object: "page", id, properties } }`).
-Every live run from 2026-10-13 to 2026-12-03 came from one automation
-(`…cb5b0b80`) with no `user_id`, and the same automation fires
-[`deal-to-client-slack-channel`](../deal-to-client-slack-channel/) in the same
-minute through a second webhook action. Its trigger condition isn't readable
-through the API; the runs (mostly deals at *Lead*, and three runs on one deal
-in four minutes as its Company was set, cleared and set again) fit "a deal is
-added or its Company is edited". Moving to a native Notion trigger would mean
-moving both Zaps off that shared automation together, so it is left as a
-separate decision; the catch hook is unchanged here.
+**Since 2026-12-15 a folder is made only once a deal is past Lead**: Status
+*Engaged*, *Proposal*, *Negotiation*, *In signing* or *Closed Won*. *Lead*,
+*Closed Lost* and *Declined* skip before any paid call. Before that, almost
+every Zapier Partner Directory lead got a folder and a brand kit at *Lead*
+(about 7 of the 9 runs from 2026-10-13 to 2026-12-03), at ~10 tasks each.
 
-Since 2026-12-10 the deal's `Deal Name` and `Company` relation are read **off
-the payload** instead of re-fetching the deal page (one paid Notion read
-saved per run). Neither property is permission-restricted, so the payload
-always carries them. `dealFromPayload` requires both to be present, the
-`data.id` to match, and the relation not to be truncated (`has_more`);
-anything else (a bare page id, a hand-made POST, a property missing from the
-payload) falls back to the Notion read rather than reading "missing" as
-"empty". The Company page is still read, because its `Google Drive Folder ID`
-guard and `Website` aren't in the deal payload, and a fresh read is what
-keeps the guard safe when the automation fires twice in quick succession.
+Two native Notion triggers on Deals drive it: Updated Properties watching
+Status and Company, and New Data Source Item (a page created with a watched
+property already set fires only the latter). Both are instant and free. Their
+item is the deal page with **flattened** properties, so `Status` is a string,
+`Company` an array of page ids, and the Deals rollups over the Company
+(`Company Name`, `Domain` = the Company's Website, `Google Drive Folder` = its
+folder-URL formula) arrays of values. Everything the Zap needs is on the item,
+so **neither the deal nor the company page is read**.
+
+The duplicate-folder guard is free too: the `Google Drive Folder` rollup off
+the trigger, then [Table] Company IDs (`Notion Page ID` → `Google Drive Folder
+ID`, mirrored from the Company by
+[`notion-companies-to-zapier-table`](../notion-companies-to-zapier-table/)),
+which covers an item taken just before another run's write-back landed.
+
+Until 2026-12-15 a Notion **Deals database automation** (`…cb5b0b80`) POSTed
+here through one of its two webhook actions; the other feeds
+[`deal-to-client-slack-channel`](../deal-to-client-slack-channel/), which
+stays on it. **Remove the Drive folder webhook action from that automation**
+once the native deployments are live, and keep the Slack one. Until then the
+catch hook still reads an automation payload as delivered (REST-shaped
+rollups, same Status gate), so the overlap creates no second folder, though
+the two could race on the very first event. `snapshotOfPage` needs every
+property it reads to be present and readable; anything else (a bare page id
+for a hand replay, a hand-made POST) reads the deal page once rather than read
+"missing" as "empty".
 
 ## Cost
 
-About **4–5 runs a month** (9 live runs between 2026-10-13 and 2026-12-03).
+About **4–6 trigger events a month** from Status and Company edits, of which
+only deals reaching *Engaged* or later for the first time cost anything.
 
 | Path | Paid calls | Tasks |
 | --- | --- | --- |
-| Empty ping | none | 0 |
-| Deal has no Company | none (payload only) | 0 |
-| Folder already exists | Company read | 1 |
-| Folder created, no brand kit | Company read, Drive folder, Notion PATCH, (logo.dev lookup) | 3–4 |
-| Folder created with brand kit | the above, + 1 more lookup after a first crawl, Brand Kit folder, logo, brandmark, up to 3 banners, guide Doc | 7–12 |
+| Empty ping, Lead / Closed Lost / Declined, no Company | none | 0 |
+| Folder already exists (rollup or Table) | none (Tables are free) | 0 |
+| Folder created, no brand kit | Drive folder, Notion PATCH, (logo.dev lookup) | 2–3 |
+| Folder created with brand kit | the above, + 1 more lookup after a first crawl, Brand Kit folder, logo, brandmark, up to 3 banners, guide Doc | 6–11 |
+| Hand replay (`{pageId}`) | + 1 deal-page read | +1 |
 
-Each path is one task cheaper than before 2026-12-10, when the deal page was
-re-read on every run.
+Before 2026-12-15 each event re-read the Company (1 task), and every *Lead*
+deal got the full folder + brand kit: about 55 tasks a month.
 
 ## Brand kit
 
@@ -114,11 +129,12 @@ and fills a `Brand Kit` sub-folder with:
 
 ## What changed vs the classic Zap
 
-- **The idempotence guard reads the Notion page, not [Table] Company IDs** —
-  the Table is a mirror of this same property (fed by
-  [`notion-companies-to-zapier-table`](../notion-companies-to-zapier-table/)),
-  so the page is fresher and already in hand. The find-or-create table row is
-  gone; the mirror materialises it.
+- **The idempotence guard reads the deal's `Google Drive Folder` rollup, then
+  [Table] Company IDs** (since 2026-12-15; until then it read the Company
+  page). The Table is a mirror of the Company's `Google Drive Folder ID` (fed
+  by [`notion-companies-to-zapier-table`](../notion-companies-to-zapier-table/))
+  and is only read; the find-or-create table row is gone and the mirror
+  materialises it.
 - **No write to the `Google Drive Folder` url property** — it is now a formula
   on Companies rendering the URL from `Google Drive Folder ID`.
 - Empty-ping skip per repo convention (the classic Zap filtered on a rollup
@@ -149,6 +165,14 @@ four affected kits (Knoxx, SCW, NUS, Masjid Al-Falah) were trashed and redone
 with the fix.
 
 Not exercised live: `no-website` / `unusable-website` (guard-only returns).
+
+**Native trigger, 2026-12-15** — `snapshotFromTrigger` run offline against
+the eight deal payloads of 2026-11-16..2026-12-15 (automation shape) and
+native items modelled on deal-won-to-newsletter-subscriber's live Deals items
+of 2026-12-10..13: Status, Company, Company Name, Domain and the folder rollup
+read correctly in both shapes, a filled folder rollup reads as "exists", and an
+item missing `Domain` or a payload missing `Status` falls back to the deal
+read. Not yet exercised live.
 
 **Payload read, 2026-12-10** — `dealFromPayload` run offline against all nine
 live payloads from 2026-10-13 to 2026-12-03: each produced the same deal name
