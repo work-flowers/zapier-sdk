@@ -42,7 +42,7 @@
     {
       "name": "catch-hook",
       "workflow_id": "019feb0a-9bff-7eed-9854-1759e13c9921",
-      "current_version_id": "01a25f72-3e8e-7067-94e5-a6185f746083",
+      "current_version_id": "01a27806-2489-72a8-8a09-0c044b14b890",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AZb42mCfzpuONIVt5cTYmg",
       "enabled": true,
       "trigger": {
@@ -55,15 +55,15 @@
         "trigger_note": "Catch hook, the original deployment. Until 2026-12 a Notion Deals database automation (21c91b07-11ac-802c-8789-004dcb5b0b80) POSTed here through one of its two webhook actions (the other feeds deal-to-client-slack-channel). Replaced by the native triggers below: remove THIS action from the automation and keep the Slack one. Kept for hand replays (`{pageId}`, which reads the deal once) and as a fallback; an automation payload is still read as delivered, with the same Status gate. `webhook_url` is the one external systems call."
       },
       "created_at": "2026-08-10",
-      "version_created_at": "2026-12-10T10:14:12.717Z",
+      "version_created_at": "2026-12-15T04:46:38.617Z",
       "description": "Webhooks by Zapier catch hook: the original deployment, served by the Deals automation until the native triggers replaced it."
     },
     {
       "name": "poll-updated",
-      "workflow_id": null,
-      "current_version_id": null,
-      "trigger_url": null,
-      "enabled": null,
+      "workflow_id": "01a27806-3360-7f13-96b5-266060315f4d",
+      "current_version_id": "01a27806-459a-7cb4-8ae8-f4c5128ead09",
+      "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AhsxWGwJUsQ2hkVbIvyfyOM",
+      "enabled": true,
       "trigger": {
         "selected_api": "NotionCLIAPI@2.41.1",
         "action": "updated_data_source_item_properties",
@@ -79,7 +79,7 @@
       },
       "description": "Native Notion trigger: Updated Properties in Data Source Item on Deals, watching Status and Company.",
       "deploy": {
-        "state": "pending-create",
+        "state": "published",
         "workflow_name": "deal-to-client-drive-folder · deal status or company changed",
         "description": "Native Notion trigger: Updated Properties in Data Source Item on Deals, watching Status and Company; creates the client Drive folder once a deal is past Lead. One of three deployments of deal-to-client-drive-folder (source of truth: github.com/work-flowers/zapier-sdk/tree/main/deal-to-client-drive-folder).",
         "enable_on_publish": true
@@ -87,10 +87,10 @@
     },
     {
       "name": "poll-new",
-      "workflow_id": null,
-      "current_version_id": null,
-      "trigger_url": null,
-      "enabled": null,
+      "workflow_id": "01a27806-51af-7534-ba43-2af6ade4e481",
+      "current_version_id": "01a27806-629a-7f1e-a8c1-be90dc480f7b",
+      "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AhtorWtAUqG16RguUrBeB8c",
+      "enabled": true,
       "trigger": {
         "selected_api": "NotionCLIAPI@2.41.1",
         "action": "new_data_source_item",
@@ -102,7 +102,7 @@
       },
       "description": "Native Notion trigger: New Data Source Item on Deals.",
       "deploy": {
-        "state": "pending-create",
+        "state": "published",
         "workflow_name": "deal-to-client-drive-folder · new deal",
         "description": "Native Notion trigger: New Data Source Item on Deals; creates the client Drive folder for a deal created past Lead. One of three deployments of deal-to-client-drive-folder (source of truth: github.com/work-flowers/zapier-sdk/tree/main/deal-to-client-drive-folder).",
         "enable_on_publish": true
