@@ -763,40 +763,6 @@ async function readPage(pageId: string): Promise<any | null> {
   return (await res.json()) as any;
 }
 
-/** Post a comment on a page. Best-effort — never fails the run. */
-async function addComment(
-  ctx: DurableCtx,
-  stepName: string,
-  pageId: string,
-  summary: string,
-): Promise<void> {
-  await ctx.step(stepName, async () => {
-    try {
-      const res = await sdk.fetch(`${NOTION_API}/comments`, {
-        connection: NOTION_CONNECTION,
-        method: "POST",
-        headers: {
-          "Notion-Version": NOTION_VERSION,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          parent: { page_id: pageId },
-          rich_text: [{ type: "text", text: { content: summary } }],
-        }),
-      });
-      if (!res.ok) {
-        console.log(`Failed to add comment (${res.status}): ${await res.text()}`);
-      }
-      return { commented: res.ok };
-    } catch (err) {
-      console.log(
-        `Failed to add comment: ${String((err as Error)?.message ?? err)}`,
-      );
-      return { commented: false };
-    }
-  });
-}
-
 // --- Company resolution ----------------------------------------------------
 
 /** How the company was found. `created` is the only one that costs a task
@@ -1146,14 +1112,21 @@ async function resolveContact(
  * names this workflow is guessing at, and it costs nothing beyond the
  * `page_content` call the template already forces.
  */
-function buildDealBody(req: RequestData): string {
+function buildDealBody(req: RequestData, inference: string | null): string {
   const lines: string[] = [
     "## Zapier Partner Directory request",
     "",
+  ];
+  // What this Zap inferred rather than matched (a company it created, or one
+  // reached through the contact's Related Company). This used to be a page
+  // comment, which cost a task of its own; in the body it rides along with the
+  // page_content call that is made anyway.
+  if (inference) lines.push(`> ${inference}`, "");
+  lines.push(
     `- **Request id:** \`${req.requestId}\``,
     `- **From:** ${req.name || req.email}${req.jobTitle ? ` — ${req.jobTitle}` : ""}`,
     `- **Email:** ${req.email}`,
-  ];
+  );
   if (req.phone) lines.push(`- **Phone:** ${req.phone}`);
   if (req.companyName) lines.push(`- **Company:** ${req.companyName}`);
   if (req.website) lines.push(`- **Website:** ${req.website}`);
@@ -1229,6 +1202,7 @@ async function createDeal(
   req: RequestData,
   companyPageId: string | null,
   contactPageId: string | null,
+  inference: string | null,
 ): Promise<string | null> {
   const dealName =
     req.projectName ||
@@ -1263,7 +1237,7 @@ async function createDeal(
     "deal",
     DEALS_DS,
     props,
-    buildDealBody(req),
+    buildDealBody(req, inference),
   );
   return created.pageId;
 }
@@ -1440,11 +1414,24 @@ const workflow = defineDurable<Record<string, unknown>, unknown>(
     // 4. Deal. Nothing else in this workflow is worth doing if this fails, so
     //    a failure here throws and earns a durable retry — the dedupe row is
     //    only written once the Deal exists.
+    //    A new company, or a company matched to a contact rather than a
+    //    domain, is this workflow drawing a line nobody drew — so the Deal
+    //    body says so, where a human reading the brief will see it.
+    const inference =
+      company.via === "created" && company.pageId
+        ? `Created **${req.companyName}** from the request itself` +
+          (domain ? ` (domain \`${domain}\`)` : " — no website given") +
+          ". Check it is not a duplicate of an existing company."
+        : company.via === "contact-relation"
+          ? `Matched to this company through **${req.name || req.email}**'s ` +
+            "existing Related Company, not a domain."
+          : null;
     const dealPageId = await createDeal(
       ctx,
       req,
       company.pageId,
       contact.pageId,
+      inference,
     );
     if (!dealPageId) {
       throw new Error("Deal creation returned no page id");
@@ -1484,26 +1471,6 @@ const workflow = defineDurable<Record<string, unknown>, unknown>(
         return { indexed: false };
       }
     });
-
-    // 6. Say what was inferred. A new company, or a company matched to a
-    //    contact rather than a domain, is this workflow drawing a line nobody
-    //    drew — the kind of thing worth a human's glance.
-    if (company.via === "created" || company.via === "contact-relation") {
-      const how =
-        company.via === "created"
-          ? `Created **${req.companyName}** from the request itself` +
-            (domain ? ` (domain \`${domain}\`)` : " — no website given")
-          : `Matched to this company through **${req.name || req.email}**'s ` +
-            `existing Related Company, not a domain`;
-      await addComment(
-        ctx,
-        "comment-inference",
-        dealPageId,
-        `${how}. Zapier Partner Directory project request \`${req.requestId}\`. ` +
-          `Deal opened at Lead — Type, Value and Expected Close are deliberately ` +
-          `empty for whoever scopes it.`,
-      );
-    }
 
     return {
       requestId: req.requestId,
