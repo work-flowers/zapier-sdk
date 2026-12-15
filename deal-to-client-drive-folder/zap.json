@@ -1,19 +1,7 @@
 {
   "name": "deal-to-client-drive-folder",
-  "workflow_id": "019feb0a-9bff-7eed-9854-1759e13c9921",
-  "current_version_id": "01a25f72-3e8e-7067-94e5-a6185f746083",
-  "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AZb42mCfzpuONIVt5cTYmg",
-  "enabled": true,
   "is_private": false,
-  "trigger": {
-    "selected_api": "WebHookCLIAPI@1.2.2",
-    "action": "hook_v2",
-    "authentication_id": null,
-    "params": {},
-    "status": "active",
-    "webhook_url": "https://hooks.zapier.com/hooks/catch/20495893/CpCVkwCvMa719a7BM/",
-    "trigger_note": "Catch hook. A Notion Deals database automation (21c91b07-11ac-802c-8789-004dcb5b0b80, the only sender of every live run 2026-10-13..2026-12-03, no user_id) POSTs the deal page here; a second webhook action of the same automation feeds deal-to-client-slack-channel. Deal Name and Company are read off the payload since 2026-12-10. `webhook_url` is the one external systems call."
-  },
+  "is_private_note": "Required by the publisher to create the two native-trigger deployments. The original catch-hook container (2026-08-10) is account-visible.",
   "connections": {
     "notion_wf": "02b73654-15c8-85c3-b16a-07304d2beb17",
     "gdrive_wf": "02eb8724-3fc7-8edc-9b30-be83af0b327f",
@@ -23,22 +11,20 @@
     "companies_data_source": "21991b07-11ac-80b0-b787-000b3d3995f6",
     "deals_data_source": "21a91b07-11ac-808d-9657-000b1390d20b",
     "api_version": "2026-12-01",
-    "note": "Guard + write-back property: Companies 'Google Drive Folder ID' (rich_text); the 'Google Drive Folder' property is a FORMULA rendering the URL from it."
+    "note": "Guard + write-back property: Companies 'Google Drive Folder ID' (rich_text); the 'Google Drive Folder' property is a FORMULA rendering the URL from it. Since 2026-12-15 the guard reads the Deals 'Google Drive Folder' rollup off the trigger, then [Table] Company IDs (free); the company page is no longer read."
   },
   "google_drive": {
     "shared_drive": "0AHY_MJFjT0WtUk9PVA (Work.Flowers HQ)",
     "parent_folder": "109hgE0VmTpTFTGUXreEYCNf8xu-jSnc2 (Client Docs)"
   },
   "tables": {
-    "01JM8PH8YM93A482M8BFZ6WKW6": "[Table] Company IDs — NOT read or written by this workflow. The classic Zap's find-or-create queried it; the durable guards on the Notion page property instead, and notion-companies-to-zapier-table mirrors the id into the Table."
+    "01JM8PH8YM93A482M8BFZ6WKW6": "[Table] Company IDs: READ (free) since 2026-12-15 as the second duplicate-folder guard, by 'Notion Page ID' -> 'Google Drive Folder ID'. Not written: notion-companies-to-zapier-table mirrors the id into it from the Company page."
   },
   "zapier_durable_version": "0.18.3",
   "dependencies": {
     "zod": "4.6.7",
     "@zapier/zapier-sdk": "0.130.3"
   },
-  "created_at": "2026-08-10",
-  "version_created_at": "2026-12-10T10:14:12.717Z",
   "replaces_classic_zap": "Create Google Drive Folder from Notion",
   "supersedes": "deal-won-set-up-client-workspace (source-only, never deployed)",
   "cutover": {
@@ -46,10 +32,81 @@
     "classic_zap_disabled": "2026-08-10 — confirmed by Dennis. Not machine-verifiable: classic Zaps are exposed by neither the SDK CLI nor the MCP connector",
     "status": "complete — this durable is the only thing serving this Notion sender"
   },
-  "description": "Deal automation webhook from Notion (deal read from the payload) -> create the company's Google Drive folder under Client Docs (Work.Flowers HQ shared drive), write the folder id back to the Company.",
+  "description": "Deal in Notion moved past Lead (native Status/Company trigger, new-deal trigger, or the legacy Deals automation webhook) -> create the company's Google Drive folder under Client Docs (Work.Flowers HQ shared drive), write the folder id back to the Company, save a Logo.dev brand kit. Reads the deal (and the Company via its rollups) from the trigger; skips Lead, Closed Lost and Declined deals before any paid call.",
   "logo_dev": {
     "connection_note": "`logo_dev` is an API by Zapier connection (App235435CLIAPI, titled 'logo.dev') that must hold the logo.dev SECRET key (sk_…) as `Authorization: Bearer` with its domain filter set to api.logo.dev. The publishable key / img.logo.dev scope cannot read brand profiles.",
     "endpoint": "GET https://api.logo.dev/v2/brands?domain=<Website host>&nosubscribe=true",
     "brand_kit": "Sub-folder 'Brand Kit' in the new client folder: logo + brandmark (PNG, 800px), up to 3 social banners (PNG), and a '<Company> brand guide' Google Doc (description, colours, socials). Only on the folder-creating path."
-  }
+  },
+  "deployments": [
+    {
+      "name": "catch-hook",
+      "workflow_id": "019feb0a-9bff-7eed-9854-1759e13c9921",
+      "current_version_id": "01a25f72-3e8e-7067-94e5-a6185f746083",
+      "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AZb42mCfzpuONIVt5cTYmg",
+      "enabled": true,
+      "trigger": {
+        "selected_api": "WebHookCLIAPI@1.2.2",
+        "action": "hook_v2",
+        "authentication_id": null,
+        "params": {},
+        "status": "active",
+        "webhook_url": "https://hooks.zapier.com/hooks/catch/20495893/CpCVkwCvMa719a7BM/",
+        "trigger_note": "Catch hook, the original deployment. Until 2026-12 a Notion Deals database automation (21c91b07-11ac-802c-8789-004dcb5b0b80) POSTed here through one of its two webhook actions (the other feeds deal-to-client-slack-channel). Replaced by the native triggers below: remove THIS action from the automation and keep the Slack one. Kept for hand replays (`{pageId}`, which reads the deal once) and as a fallback; an automation payload is still read as delivered, with the same Status gate. `webhook_url` is the one external systems call."
+      },
+      "created_at": "2026-08-10",
+      "version_created_at": "2026-12-10T10:14:12.717Z",
+      "description": "Webhooks by Zapier catch hook: the original deployment, served by the Deals automation until the native triggers replaced it."
+    },
+    {
+      "name": "poll-updated",
+      "workflow_id": null,
+      "current_version_id": null,
+      "trigger_url": null,
+      "enabled": null,
+      "trigger": {
+        "selected_api": "NotionCLIAPI@2.41.1",
+        "action": "updated_data_source_item_properties",
+        "authentication_id": "02b73654-15c8-85c3-b16a-07304d2beb17",
+        "params": {
+          "datasource": "21a91b07-11ac-808d-9657-000b1390d20b",
+          "watched_properties": [
+            "eog%3F",
+            "wP%5Co"
+          ]
+        },
+        "trigger_note": "Instant trigger (Notion webhook) on the work.flowers Notion connection; the trigger itself is free. Updated Properties in Data Source Item on Deals, watching Status (eog%3F) and Company (wP%5Co), ids read from get_trigger_field_choices on 2026-12-15. Fires on every change to either; the workflow skips a status outside Engaged..Closed Won, a deal without a Company, and a Company that already has a folder before any paid call. The item's flattened properties carry Status, Company and the Company Name / Domain / Google Drive Folder rollups (seen on deal-won-to-newsletter-subscriber's runs of 2026-12-10..13), so no Notion read is needed."
+      },
+      "description": "Native Notion trigger: Updated Properties in Data Source Item on Deals, watching Status and Company.",
+      "deploy": {
+        "state": "pending-create",
+        "workflow_name": "deal-to-client-drive-folder · deal status or company changed",
+        "description": "Native Notion trigger: Updated Properties in Data Source Item on Deals, watching Status and Company; creates the client Drive folder once a deal is past Lead. One of three deployments of deal-to-client-drive-folder (source of truth: github.com/work-flowers/zapier-sdk/tree/main/deal-to-client-drive-folder).",
+        "enable_on_publish": true
+      }
+    },
+    {
+      "name": "poll-new",
+      "workflow_id": null,
+      "current_version_id": null,
+      "trigger_url": null,
+      "enabled": null,
+      "trigger": {
+        "selected_api": "NotionCLIAPI@2.41.1",
+        "action": "new_data_source_item",
+        "authentication_id": "02b73654-15c8-85c3-b16a-07304d2beb17",
+        "params": {
+          "datasource": "21a91b07-11ac-808d-9657-000b1390d20b"
+        },
+        "trigger_note": "Instant trigger (Notion webhook); free. New Data Source Item on Deals. Needed because a page created with a watched property already set fires only this trigger, not Updated Properties, so a deal created past Lead with its Company set would otherwise get no folder. New deals at Lead skip for free."
+      },
+      "description": "Native Notion trigger: New Data Source Item on Deals.",
+      "deploy": {
+        "state": "pending-create",
+        "workflow_name": "deal-to-client-drive-folder · new deal",
+        "description": "Native Notion trigger: New Data Source Item on Deals; creates the client Drive folder for a deal created past Lead. One of three deployments of deal-to-client-drive-folder (source of truth: github.com/work-flowers/zapier-sdk/tree/main/deal-to-client-drive-folder).",
+        "enable_on_publish": true
+      }
+    }
+  ]
 }
