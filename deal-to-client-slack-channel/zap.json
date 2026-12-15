@@ -37,7 +37,7 @@
     {
       "name": "catch-hook",
       "workflow_id": "019feb0a-51c3-729c-9e8f-759eed70a2b2",
-      "current_version_id": "01a25f68-7c7d-7144-bfaf-abbebe5422a6",
+      "current_version_id": "01a2780b-53ec-7b72-8a20-b49004363310",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AcCtXqD8fx-eLcorQujkpQ",
       "enabled": true,
       "trigger": {
@@ -50,15 +50,15 @@
         "trigger_note": "Catch hook, the original deployment. Until 2026-12-15 a Notion Deals database automation (21c91b07-11ac-802c-8789-004dcb5b0b80) POSTed here; Dennis deleted it on 2026-12-15 after the native triggers below were planned. Kept for the Deals 'Create Slack Channel' button (if it still posts here) and hand replays (`{pageId}`, which reads the deal once). A webhook payload omits the permission-restricted Slack Channel rollup, so it costs one deal read; the same Status gate applies. `webhook_url` is the one external systems call; `trigger_url` is Zapier-internal."
       },
       "created_at": "2026-08-10",
-      "version_created_at": "2026-12-10T10:03:34.312Z",
+      "version_created_at": "2026-12-15T04:52:18.521Z",
       "description": "Webhooks by Zapier catch hook: the original deployment, served by the Deals automation until 2026-12-15."
     },
     {
       "name": "poll-updated",
-      "workflow_id": null,
-      "current_version_id": null,
-      "trigger_url": null,
-      "enabled": null,
+      "workflow_id": "01a2780b-6401-701e-b325-1142a6d39fa3",
+      "current_version_id": "01a2780b-7769-7a15-a71d-3adff0832334",
+      "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/Agh9_eVeNtRgLmdOikTVaPs",
+      "enabled": true,
       "trigger": {
         "selected_api": "NotionCLIAPI@2.41.1",
         "action": "updated_data_source_item_properties",
@@ -74,7 +74,7 @@
       },
       "description": "Native Notion trigger: Updated Properties in Data Source Item on Deals, watching Status and Company.",
       "deploy": {
-        "state": "pending-create",
+        "state": "published",
         "workflow_name": "deal-to-client-slack-channel · deal status or company changed",
         "description": "Native Notion trigger: Updated Properties in Data Source Item on Deals, watching Status and Company; creates the client Slack channel once a deal is past Lead. One of three deployments of deal-to-client-slack-channel (source of truth: github.com/work-flowers/zapier-sdk/tree/main/deal-to-client-slack-channel).",
         "enable_on_publish": true
@@ -82,10 +82,10 @@
     },
     {
       "name": "poll-new",
-      "workflow_id": null,
-      "current_version_id": null,
-      "trigger_url": null,
-      "enabled": null,
+      "workflow_id": "01a2780b-85a5-739d-8189-ec49035bf78e",
+      "current_version_id": "01a2780b-9863-7a9a-a78a-96d8b9047f87",
+      "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AkZIwqK4oehFApKFgEjf2YM",
+      "enabled": true,
       "trigger": {
         "selected_api": "NotionCLIAPI@2.41.1",
         "action": "new_data_source_item",
@@ -97,7 +97,7 @@
       },
       "description": "Native Notion trigger: New Data Source Item on Deals.",
       "deploy": {
-        "state": "pending-create",
+        "state": "published",
         "workflow_name": "deal-to-client-slack-channel · new deal",
         "description": "Native Notion trigger: New Data Source Item on Deals; creates the client Slack channel for a deal created past Lead. One of three deployments of deal-to-client-slack-channel (source of truth: github.com/work-flowers/zapier-sdk/tree/main/deal-to-client-slack-channel).",
         "enable_on_publish": true
