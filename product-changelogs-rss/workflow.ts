@@ -27,6 +27,7 @@ const ICON_UPLOADS: Record<string, string> = {
 	"notion.com": "43291b07-11ac-8166-bcf1-00b23a94eab1", // run 01a261ee, 2026-12-10
 	"claude.com": "43291b07-11ac-813d-adb8-00b2d64a7477", // run 01a25fd0, 2026-12-10
 	"lovable.dev": "42f91b07-11ac-81c4-8edb-00b2256e5a61", // run 01a24fde, 2026-12-07
+	"zapier.com": "43791b07-11ac-81bf-b1d0-00b23fd3280c", // run 01a278a5, 2026-12-15
 };
 
 /**

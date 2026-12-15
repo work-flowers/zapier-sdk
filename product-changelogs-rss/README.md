@@ -94,7 +94,7 @@ before any call: free.
 
 **Icons are free since 2026-12-11.** Each logo is uploaded to Notion once, and
 the file upload id is kept in `ICON_UPLOADS` (one per logo domain: `notion.com`,
-`lovable.dev`, `claude.com`; `zapier.com` is added after its first page). Notion lets an attached file upload be attached
+`lovable.dev`, `claude.com`, `zapier.com`). Notion lets an attached file upload be attached
 again to any number of pages, and it never expires once attached, so new pages
 reuse it. Before, every new page paid 4 calls for its icon (logo.dev lookup,
 logo download, upload create, upload send), so a new page was 7 tasks. A domain
@@ -111,7 +111,9 @@ takes only the newest N.
 
 **Zapier Platform** (added 2026-12-15) releases about once or twice a month
 (10 items in the feed, May to Dec 2026), so it adds roughly **5 tasks a
-month**, plus 4 once for its logo and about 30 for a backfill of all 10 items.
+month**. Its newest 3 releases were backfilled on 2026-12-15 (22 tasks, since
+each backfilled page uploaded the logo before its id was stored); the 7 older
+items were left out.
 The **Zapier SDK** changelog (`docs.zapier.com/sdk/changelog`) has no feed:
 `rss.xml` and `.xml` paths there 404, its source is a private GitLab repo, and
 npm publishes none (checked 2026-12-15). It shipped about 25 versions a month
