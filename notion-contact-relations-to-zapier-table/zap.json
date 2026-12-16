@@ -22,10 +22,10 @@
   "deployments": [
     {
       "name": "poll-updated",
-      "workflow_id": null,
-      "current_version_id": null,
-      "trigger_url": null,
-      "enabled": null,
+      "workflow_id": "01a27d53-b801-73a2-a548-f2d9638e209b",
+      "current_version_id": "01a27d53-c7d1-794e-a9ce-0f64f6a02c64",
+      "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/Ai6yueCFEhXUzc4J2WvL_oA",
+      "enabled": true,
       "trigger": {
         "selected_api": "NotionCLIAPI@2.41.1",
         "action": "updated_data_source_item_properties",
@@ -41,7 +41,7 @@
       },
       "description": "Native Notion trigger: Updated Properties in Data Source Item on Contacts, watching Related Company and Deals.",
       "deploy": {
-        "state": "pending-create",
+        "state": "published",
         "workflow_name": "notion-contact-relations-to-zapier-table · updated contact",
         "description": "Native Notion trigger: Updated Properties in Data Source Item on Contacts, watching Related Company and Deals. One of two deployments of notion-contact-relations-to-zapier-table (source of truth: github.com/work-flowers/zapier-sdk/tree/main/notion-contact-relations-to-zapier-table).",
         "enable_on_publish": true
@@ -49,10 +49,10 @@
     },
     {
       "name": "poll-new",
-      "workflow_id": null,
-      "current_version_id": null,
-      "trigger_url": null,
-      "enabled": null,
+      "workflow_id": "01a27d53-d31b-741b-8ee6-e70705b1ada5",
+      "current_version_id": "01a27d53-e4fd-7d81-b29a-880d90875d79",
+      "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AgM9JZCdduAc-5qeFeyn3L8",
+      "enabled": true,
       "trigger": {
         "selected_api": "NotionCLIAPI@2.41.1",
         "action": "new_data_source_item",
@@ -64,7 +64,7 @@
       },
       "description": "Native Notion trigger: New Data Source Item on Contacts.",
       "deploy": {
-        "state": "pending-create",
+        "state": "published",
         "workflow_name": "notion-contact-relations-to-zapier-table · new contact",
         "description": "Native Notion trigger: New Data Source Item on Contacts. One of two deployments of notion-contact-relations-to-zapier-table (source of truth: github.com/work-flowers/zapier-sdk/tree/main/notion-contact-relations-to-zapier-table).",
         "enable_on_publish": true
