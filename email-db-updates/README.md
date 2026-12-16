@@ -1,5 +1,13 @@
 # Email DB Updates
 
+> **Retired (2026-12-16).** CRM linking of new Emails pages is now done by the
+> `linkEmail` tool of the
+> [`email-link-tools`](https://github.com/work-flowers/notion-workers/tree/main/workers/email-link-tools)
+> Notion Worker, which Dennis' Email Sync Agent calls as it files each Gmail
+> thread. The Zap is disabled and the code is kept for reference. The Notion
+> **Emails** automation (*When page added* → *Send to webhook*) that fed it lives
+> only in Notion's UI and has to be turned off there.
+
 Durable port of the [`notion-worker-email-db-updates`](https://github.com/work-flowers/notion-worker-email-db-updates) Notion Worker (itself a replacement for a classic Zap + sub-Zap). Enriches newly created pages in the Notion **Emails** data source (`1e491b07-11ac-80ce-8b86-000b29ba4f68`) with metadata parsed from their mail block, resolved **Contacts**, and internal recipients.
 
 ## Trigger
