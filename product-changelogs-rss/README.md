@@ -1,5 +1,14 @@
 # product-changelogs-rss
 
+> **Retired (December 2026).** Replaced by the
+> [`product-changelogs`](https://github.com/work-flowers/notion-workers/tree/main/workers/product-changelogs)
+> Notion Worker, an hourly sync attached to the same Product Changelogs
+> database and keyed on the same `Key` values. This Zap billed about 300 tasks
+> a month (27 runs from Dec 7 to 15 at about 3 tasks each); the Worker costs a
+> few Notion credits a day instead. The Zap is disabled and the code is kept for
+> reference. Don't re-enable it while the Worker's database is attached: the
+> attached database refuses rows from any other writer.
+
 One page per changelog entry per product in the Notion database **Product
 Changelogs** (data source `6d311e8f-6533-4dbe-8c86-6c7581b58942`), each with
 its product's logo.dev logo as the page icon. Replaced the

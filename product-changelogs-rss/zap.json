@@ -3,7 +3,8 @@
   "workflow_id": "01a24503-4b90-7b63-a7bf-3cb75faeb13d",
   "current_version_id": "01a278b1-bd7c-7433-9123-031d2c11313c",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/Aiw_89XXOwVm5T_w_4kYG3M",
-  "enabled": true,
+  "enabled": false,
+  "retired": "2026-12 — replaced by the product-changelogs Notion Worker in work-flowers/notion-workers (workers/product-changelogs), an hourly sync attached to the same Product Changelogs database and keyed on the same Key values. The Zap billed about 300 tasks a month (27 runs Dec 7-15 2026 at ~3 tasks each); the Worker costs Notion credits instead. Disabled with disable_workflow at cutover, before the Worker's database was attached. Code kept for reference. The publisher never republishes a retired Zap.",
   "is_private": false,
   "deploy": {
     "state": "published",
