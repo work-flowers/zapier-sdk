@@ -49,6 +49,13 @@ const USER_IDS_TABLE = "01JM3J9SG5X6S8GBSSC8AS28AT";
 // Website) -> `Notion Page ID`, to predict which Company a brand-new contact
 // will be linked to without reading the contact back (see companyForNewContact).
 const COMPANY_TABLE = "01JM8PH8YM93A482M8BFZ6WKW6";
+// [Mirror] Contact Relations: one row per Contact, keyed on "Contact Page ID"
+// (dashed), with its Related Company / Deals as comma-separated page ids. Kept
+// current by notion-contact-relations-to-zapier-table from native Contacts
+// triggers, which also fire when the relation is edited from the Company or
+// Deal side. Read here instead of a paid Notion read of each linked contact; a
+// contact with no row is read from Notion once and its row written.
+const CONTACT_RELATIONS_TABLE = "01M9YK5J7ARTN1HHXAKAKQAWJ0";
 
 // Notion data sources.
 const CONTACTS_DS = "21991b07-11ac-81a6-a894-000be4a09a67";
@@ -74,10 +81,11 @@ const DEAL_STATUS_PROP = "Status";
 const CLOSED_DEAL_STATUSES = ["closed won", "closed lost", "declined"];
 
 /** How long to let the link-contact-to-company Notion Worker set a brand-new
- *  contact's Related Company before reading it back. Only used when the
- *  company can't be predicted from the Company IDs Table. Free while the
- *  durable is suspended. */
-const ENRICHMENT_SETTLE_SECONDS = 90;
+ *  contact's Related Company, and the mirror Zap copy it into the Contact
+ *  Relations Table (its trigger lands ~20-45s after the edit), before reading
+ *  the Table. Only used when the company can't be predicted from the Company
+ *  IDs Table. Free while the durable is suspended. */
+const ENRICHMENT_SETTLE_SECONDS = 120;
 
 /**
  * Personal email providers, matched as substrings of the domain. A byte-for-
@@ -665,14 +673,96 @@ interface Inheritance {
   dealsAdded: number;
   companies: string[];
   deals: string[];
+  /** Contacts whose relations came from a Notion read (no mirror row): 1 task each. */
+  contactReads: number;
+}
+
+function dashedId(id: unknown): string {
+  const hex = String(id ?? "").replace(/-/g, "").toLowerCase();
+  if (!/^[0-9a-f]{32}$/.test(hex)) return "";
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+/** Page ids out of a mirror cell: "id1,id2" (or blank). */
+export function idsFromCell(v: unknown): string[] {
+  return String(v ?? "")
+    .split(",")
+    .map((x) => dashedId(x.trim()))
+    .filter(Boolean);
+}
+
+/**
+ * A contact's Related Company / Deals page ids. Free from the Contact
+ * Relations mirror; when the contact has no row (not yet backfilled, or the
+ * mirror missed its creation), one paid Notion read, and the row is written so
+ * the next email reads it free. A Table error also falls back to the read.
+ */
+async function contactRelations(
+  contactId: string,
+): Promise<{ companies: string[]; deals: string[]; source: "table" | "notion" }> {
+  const key = dashedId(contactId) || contactId;
+  let hasRow = false;
+  try {
+    const res: any = await sdk.listTableRecords({
+      table: CONTACT_RELATIONS_TABLE,
+      keyMode: "names",
+      filters: [{ fieldKey: "Contact Page ID", operator: "exact", value: key }],
+      pageSize: 10,
+    });
+    const row = (res?.data ?? [])
+      .slice()
+      .sort((a: any, b: any) => (a.id < b.id ? -1 : 1))[0];
+    if (row) {
+      return {
+        companies: idsFromCell(row.data?.["Company Page IDs"]),
+        deals: idsFromCell(row.data?.["Deal Page IDs"]),
+        source: "table",
+      };
+    }
+  } catch (err) {
+    console.log(`Contact Relations Table unreadable for ${key}: ${(err as Error)?.message ?? err}`);
+    hasRow = true; // unknown: don't write a row we might duplicate
+  }
+
+  const contact = await notionGetPage(contactId);
+  const rel = (prop: string): string[] =>
+    [...new Set<string>(
+      (contact?.properties?.[prop]?.relation ?? [])
+        .map((r: any) => dashedId(r?.id))
+        .filter(Boolean),
+    )].sort();
+  const companies = rel(CONTACT_COMPANY_PROP);
+  const deals = rel(CONTACT_DEALS_PROP);
+  if (!hasRow) {
+    try {
+      await sdk.createTableRecords({
+        table: CONTACT_RELATIONS_TABLE,
+        keyMode: "names",
+        records: [{
+          data: {
+            "Contact Page ID": key,
+            "Company Page IDs": companies.join(","),
+            "Deal Page IDs": deals.join(","),
+            "Notion Last Edited": String(contact?.last_edited_time ?? ""),
+          },
+        }],
+      });
+    } catch (err) {
+      // Only costs the next email the same read.
+      console.log(`Could not backfill Contact Relations row for ${key}: ${(err as Error)?.message ?? err}`);
+    }
+  }
+  return { companies, deals, source: "notion" };
 }
 
 /**
  * Companies / open Deals the email should inherit from its linked contacts,
  * merged with what the email already has (never dropping a relation someone
- * set by hand). Reads each contact and each candidate deal (paid calls); the
- * email's own current relations come from the mail-block fetch, not a re-read.
- * Pure reads — the caller decides when and how to write `patch`.
+ * set by hand). Each contact's relations come from the free Contact Relations
+ * mirror (a Notion read only for a contact with no row); each candidate deal
+ * is read for its Status (paid). The email's own current relations come from
+ * the mail-block fetch, not a re-read. Pure reads apart from backfilling a
+ * missing mirror row — the caller decides when and how to write `patch`.
  */
 async function resolveInheritance(
   contactIds: string[],
@@ -680,27 +770,30 @@ async function resolveInheritance(
   currentDeals: string[],
   extraCompanies: string[] = [],
 ): Promise<Inheritance> {
-  const relationIds = (page: any, prop: string): string[] =>
-    (page?.properties?.[prop]?.relation ?? [])
-      .map((r: any) => String(r?.id ?? ""))
-      .filter(Boolean);
-
   const companies = new Set<string>(extraCompanies);
   const deals = new Set<string>();
+  let contactReads = 0;
   for (const contactId of contactIds) {
-    let contact: any;
+    let rel: Awaited<ReturnType<typeof contactRelations>>;
     try {
-      contact = await notionGetPage(contactId);
+      rel = await contactRelations(contactId);
     } catch (err) {
       // One unreadable contact shouldn't lose the rest's inheritance.
       console.log(
         `Could not read contact ${contactId}: ${(err as Error)?.message ?? err}`,
       );
+      contactReads++;
       continue;
     }
-    for (const id of relationIds(contact, CONTACT_COMPANY_PROP)) companies.add(id);
-    for (const id of relationIds(contact, CONTACT_DEALS_PROP)) deals.add(id);
+    if (rel.source === "notion") contactReads++;
+    for (const id of rel.companies) companies.add(id);
+    for (const id of rel.deals) deals.add(id);
   }
+
+  // The email's relations come back dashed from the mail-block fetch; compare
+  // dashed so a mirror id never re-adds one already there.
+  currentCompanies = currentCompanies.map((id) => dashedId(id) || id);
+  currentDeals = currentDeals.map((id) => dashedId(id) || id);
 
   const mergedCompanies = [...new Set([...currentCompanies, ...companies])];
   const companiesAdded = mergedCompanies.length - new Set(currentCompanies).size;
@@ -740,7 +833,7 @@ async function resolveInheritance(
     patch[EMAIL_DEALS_PROP] = { relation: mergedDeals.map((id) => ({ id })) };
   }
   console.log(
-    `Inherited relations: +${companiesAdded} companies, +${dealsAdded} deals (from ${contactIds.length} contact(s))`,
+    `Inherited relations: +${companiesAdded} companies, +${dealsAdded} deals (from ${contactIds.length} contact(s), ${contactReads} read from Notion)`,
   );
   return {
     patch,
@@ -748,6 +841,7 @@ async function resolveInheritance(
     dealsAdded,
     companies: mergedCompanies,
     deals: mergedDeals,
+    contactReads,
   };
 }
 
@@ -1219,14 +1313,14 @@ const workflow = defineDurable<Record<string, unknown>, unknown>(
     // does not fire on API-driven updates. The email's own current relations
     // come from the mail-block fetch above, so the page is never re-read.
     //
-    // Existing contacts are read now and their relations ride the same PATCH
-    // as everything else. A brand-new contact has no Deals and no Related
-    // Company yet: the link-contact-to-company Notion Worker links it to a
-    // Company by its email domain within seconds. That rule is deterministic,
-    // so the Company is predicted from the free Company IDs Table instead of
-    // waiting and reading the contact back (1 task each, plus a second PATCH).
-    // Only a new contact whose Company can't be predicted (a domain no Company
-    // has yet, or several matching) still waits, is read, and gets the
+    // Existing contacts' relations come from the free Contact Relations
+    // mirror and ride the same PATCH as everything else. A brand-new contact
+    // has no Deals and no Related Company yet: the link-contact-to-company
+    // Notion Worker links it to a Company by its email domain within seconds.
+    // That rule is deterministic, so the Company is predicted from the free
+    // Company IDs Table instead of waiting. Only a new contact whose Company
+    // can't be predicted (a domain no Company has yet, or several matching)
+    // still waits, is looked up again (in the mirror, free), and may get a
     // second write.
     let inherited: Inheritance | null = null;
     const createdIds = new Set(createdContacts.map((c) => c.pageId));
@@ -1302,6 +1396,7 @@ const workflow = defineDurable<Record<string, unknown>, unknown>(
         ...later,
         companiesAdded: later.companiesAdded + (inherited?.companiesAdded ?? 0),
         dealsAdded: later.dealsAdded + (inherited?.dealsAdded ?? 0),
+        contactReads: later.contactReads + (inherited?.contactReads ?? 0),
       };
     }
 
@@ -1322,6 +1417,7 @@ const workflow = defineDurable<Record<string, unknown>, unknown>(
       companiesAdded: inherited?.companiesAdded ?? 0,
       dealsLinked: inherited?.deals.length ?? 0,
       dealsAdded: inherited?.dealsAdded ?? 0,
+      contactReadsFromNotion: inherited?.contactReads ?? 0,
     };
   },
 );
