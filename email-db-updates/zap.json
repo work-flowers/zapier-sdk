@@ -3,7 +3,8 @@
   "workflow_id": "019fa277-464d-7258-86c2-e440f60a5211",
   "current_version_id": "01a27d53-aa2e-7849-9d59-2be468340fc3",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AcT98vVzpYgqLa7c5wb1CA",
-  "enabled": true,
+  "enabled": false,
+  "retired": "2026-12-16 — retired (Dennis): CRM linking of new Emails pages moved to the linkEmail tool of the email-link-tools Notion Worker (work-flowers/notion-workers, workers/email-link-tools, PR 161), called by Dennis' Email Sync Agent as it files each Gmail thread. Disabled with disable_workflow on 2026-12-16. The Notion Emails DB automation 'When page added' -> catch URL (trigger.webhook_url) is set up in Notion's UI and must be turned off there; while it stays on, its POSTs reach a disabled Zap and start no run. Code kept for reference. The publisher never republishes a retired Zap.",
   "is_private": false,
   "is_private_note": "Corrected 2026-07-31: get-workflow reports is_private false, so this Zap is account-visible and always was. The previous `true` here (and the note in CLAUDE.md rule 7 listing it as a pre-rule private Zap) were wrong.",
   "trigger": {
