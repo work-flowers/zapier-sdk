@@ -2,6 +2,8 @@
 
 Mirrors each Notion **Contact**'s `Related Company` and `Deals` relations into the Zapier Table **[Mirror] Contact Relations** (`01M9YK5J7ARTN1HHXAKAKQAWJ0`), one row per contact, so [`email-db-updates`](../email-db-updates/) can look up what an email should inherit from its contacts for free instead of reading each contact from Notion (1 task each).
 
+> **Retired 2026-12-16.** [`email-db-updates`](../email-db-updates/), the only reader of the mirror, was retired the same day (CRM linking moved to the `linkEmail` tool of the [`email-link-tools`](https://github.com/work-flowers/notion-workers/tree/main/workers/email-link-tools) Notion Worker). Both deployments are disabled, the [Mirror] Contact Relations Table was deleted, and `zap.json` carries a `retired` note so the publisher never republishes this Zap. The code is kept for reference.
+
 ## Trigger
 
 Two deployments of the same `workflow.ts`, both native Notion triggers on the Contacts data source (`21991b07-11ac-81a6-a894-000be4a09a67`) through the work.flowers connection:

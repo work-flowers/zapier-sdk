@@ -1,6 +1,7 @@
 {
   "name": "notion-contact-relations-to-zapier-table",
   "is_private": false,
+  "retired": "2026-12-16 — retired (Dennis): this mirror existed only so email-db-updates could read a contact's Related Company / Deals free, and email-db-updates was retired the same day (PR 441) in favour of the linkEmail tool of the email-link-tools Notion Worker. Nothing else reads the [Mirror] Contact Relations Table (checked across zapier-sdk, notion-workers and fivetran-connectors), so the Table was deleted. Both deployments disabled with disable_workflow on 2026-12-16. Code kept for reference. The publisher never republishes a retired Zap.",
   "zapier_durable_version": "0.18.3",
   "dependencies": {
     "zod": "4.6.7",
@@ -15,8 +16,13 @@
   "table": {
     "id": "01M9YK5J7ARTN1HHXAKAKQAWJ0",
     "name": "[Mirror] Contact Relations",
-    "fields": ["Contact Page ID", "Company Page IDs", "Deal Page IDs", "Notion Last Edited"],
-    "note": "Created 2026-12-16 through Zapier MCP. Company Page IDs / Deal Page IDs are comma-separated dashed Notion page ids, sorted. Notion Last Edited is for reference only: a relation edited from the Company or Deal side does not move the contact's last_edited_time."
+    "fields": [
+      "Contact Page ID",
+      "Company Page IDs",
+      "Deal Page IDs",
+      "Notion Last Edited"
+    ],
+    "note": "Created 2026-12-16 through Zapier MCP. Company Page IDs / Deal Page IDs are comma-separated dashed Notion page ids, sorted. Notion Last Edited is for reference only: a relation edited from the Company or Deal side does not move the contact's last_edited_time. Deleted 2026-12-16 when this Zap was retired."
   },
   "description": "Mirror each Notion Contact's Related Company and Deals relations into the [Mirror] Contact Relations Zapier Table (01M9YK5J7ARTN1HHXAKAKQAWJ0), keyed on the contact's page id, so email-db-updates reads them free instead of reading each contact. Built from the native Notion trigger item (0 tasks). Source of truth: https://github.com/work-flowers/zapier-sdk/tree/main/notion-contact-relations-to-zapier-table",
   "deployments": [
@@ -25,7 +31,7 @@
       "workflow_id": "01a27d53-b801-73a2-a548-f2d9638e209b",
       "current_version_id": "01a27d53-c7d1-794e-a9ce-0f64f6a02c64",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/Ai6yueCFEhXUzc4J2WvL_oA",
-      "enabled": true,
+      "enabled": false,
       "trigger": {
         "selected_api": "NotionCLIAPI@2.41.1",
         "action": "updated_data_source_item_properties",
@@ -52,7 +58,7 @@
       "workflow_id": "01a27d53-d31b-741b-8ee6-e70705b1ada5",
       "current_version_id": "01a27d53-e4fd-7d81-b29a-880d90875d79",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AgM9JZCdduAc-5qeFeyn3L8",
-      "enabled": true,
+      "enabled": false,
       "trigger": {
         "selected_api": "NotionCLIAPI@2.41.1",
         "action": "new_data_source_item",
