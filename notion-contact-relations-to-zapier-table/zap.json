@@ -1,0 +1,74 @@
+{
+  "name": "notion-contact-relations-to-zapier-table",
+  "is_private": false,
+  "zapier_durable_version": "0.18.3",
+  "dependencies": {
+    "zod": "4.6.7",
+    "@zapier/zapier-sdk": "0.130.3"
+  },
+  "connections": {
+    "notion_wf": "02b73654-15c8-85c3-b16a-07304d2beb17"
+  },
+  "connectionless_apps": {
+    "ZapierTables": "[Mirror] Contact Relations 01M9YK5J7ARTN1HHXAKAKQAWJ0 (reads + writes; this Zap owns it, email-db-updates reads it and fills in a missing row)"
+  },
+  "table": {
+    "id": "01M9YK5J7ARTN1HHXAKAKQAWJ0",
+    "name": "[Mirror] Contact Relations",
+    "fields": ["Contact Page ID", "Company Page IDs", "Deal Page IDs", "Notion Last Edited"],
+    "note": "Created 2026-12-16 through Zapier MCP. Company Page IDs / Deal Page IDs are comma-separated dashed Notion page ids, sorted. Notion Last Edited is for reference only: a relation edited from the Company or Deal side does not move the contact's last_edited_time."
+  },
+  "description": "Mirror each Notion Contact's Related Company and Deals relations into the [Mirror] Contact Relations Zapier Table (01M9YK5J7ARTN1HHXAKAKQAWJ0), keyed on the contact's page id, so email-db-updates reads them free instead of reading each contact. Built from the native Notion trigger item (0 tasks). Source of truth: https://github.com/work-flowers/zapier-sdk/tree/main/notion-contact-relations-to-zapier-table",
+  "deployments": [
+    {
+      "name": "poll-updated",
+      "workflow_id": null,
+      "current_version_id": null,
+      "trigger_url": null,
+      "enabled": null,
+      "trigger": {
+        "selected_api": "NotionCLIAPI@2.41.1",
+        "action": "updated_data_source_item_properties",
+        "authentication_id": "02b73654-15c8-85c3-b16a-07304d2beb17",
+        "params": {
+          "datasource": "21991b07-11ac-81a6-a894-000be4a09a67",
+          "watched_properties": [
+            "hESV",
+            "acT%3A"
+          ]
+        },
+        "trigger_note": "Instant trigger on the work.flowers Notion connection; the trigger itself is free. watched_properties are the Contacts property ids of Related Company (hESV) and Deals (acT%3A), read from get_trigger_field_choices on 2026-12-16. Verified 2026-12-16 with a throwaway probe Zap: adding and then removing a contact on a Company's Contacts relation fired this trigger for the contact both times (~20s later), with Related Company flattened to an array of dashed page ids and changed_properties naming it. The contact's last_edited_time did NOT move on those edits."
+      },
+      "description": "Native Notion trigger: Updated Properties in Data Source Item on Contacts, watching Related Company and Deals.",
+      "deploy": {
+        "state": "pending-create",
+        "workflow_name": "notion-contact-relations-to-zapier-table · updated contact",
+        "description": "Native Notion trigger: Updated Properties in Data Source Item on Contacts, watching Related Company and Deals. One of two deployments of notion-contact-relations-to-zapier-table (source of truth: github.com/work-flowers/zapier-sdk/tree/main/notion-contact-relations-to-zapier-table).",
+        "enable_on_publish": true
+      }
+    },
+    {
+      "name": "poll-new",
+      "workflow_id": null,
+      "current_version_id": null,
+      "trigger_url": null,
+      "enabled": null,
+      "trigger": {
+        "selected_api": "NotionCLIAPI@2.41.1",
+        "action": "new_data_source_item",
+        "authentication_id": "02b73654-15c8-85c3-b16a-07304d2beb17",
+        "params": {
+          "datasource": "21991b07-11ac-81a6-a894-000be4a09a67"
+        },
+        "trigger_note": "Instant trigger on the work.flowers Notion connection; the trigger itself is free. Needed because the updated-properties trigger does not fire for a page created with the watched properties already set (verified on Companies 2026-12-10)."
+      },
+      "description": "Native Notion trigger: New Data Source Item on Contacts.",
+      "deploy": {
+        "state": "pending-create",
+        "workflow_name": "notion-contact-relations-to-zapier-table · new contact",
+        "description": "Native Notion trigger: New Data Source Item on Contacts. One of two deployments of notion-contact-relations-to-zapier-table (source of truth: github.com/work-flowers/zapier-sdk/tree/main/notion-contact-relations-to-zapier-table).",
+        "enable_on_publish": true
+      }
+    }
+  ]
+}
