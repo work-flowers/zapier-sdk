@@ -39,7 +39,7 @@
       "workflow_id": "01a2829c-9960-7c56-be54-ac1e3fbf975a",
       "current_version_id": "01a2829c-c59e-7bbf-a736-8f79c2cb0028",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AvEyTK3Q_CEWQoql0_GBdOA",
-      "enabled": false,
+      "enabled": true,
       "trigger": {
         "selected_api": "XeroCLIAPI@2.22.1",
         "action": "bank_transaction",
@@ -62,7 +62,7 @@
       "workflow_id": "01a2829c-d750-7dbc-b438-919890b3d214",
       "current_version_id": "01a2829c-e9e9-7d6c-8396-c532690085d0",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AtQ33F0Y6Ph7eq13euml2vI",
-      "enabled": false,
+      "enabled": true,
       "trigger": {
         "selected_api": "XeroCLIAPI@2.22.1",
         "action": "bill",
@@ -86,7 +86,7 @@
       "workflow_id": "01a2829c-fb37-7f36-80a0-7196b4d21ec0",
       "current_version_id": "01a2829d-0c4f-789e-93fa-a901b5db887d",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AuJE_ccy-HreYZIdwiC8E-w",
-      "enabled": false,
+      "enabled": true,
       "trigger": {
         "selected_api": "NotionCLIAPI@2.41.1",
         "action": "updated_data_source_item_properties",
@@ -105,6 +105,7 @@
       }
     }
   ],
+  "enabled_note": "All three deployments enabled 2026-12-17 06:13 UTC by Claude at Dennis's go-ahead; triggers active.",
   "start_floor": "2026-12-17: Xero payments last updated before this are skipped (journals for Bullet, Lenny's, Zapier, Scheduled etc. were done by hand).",
   "cost": "Non-620, transfer, before-floor or already-handled payment: 0 tasks. Known vendor: 2 (journals POST, Slack DM). Review: 2 (Notion row, Slack DM). Approval: 3 (page read, journals POST, page update); other Status changes 0."
 }
