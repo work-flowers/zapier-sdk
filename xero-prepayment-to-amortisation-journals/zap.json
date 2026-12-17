@@ -27,7 +27,7 @@
     "schedules_data_source": "43991b07-11ac-814a-b162-000b58b76a71",
     "schedules_database": "43991b0711ac81eaa56ae7a387753e17",
     "api_version": "2026-12-01",
-    "note": "Prepayment Schedules, inside the team Database Wiki page. Status: Needs review (default) -> Proposed (agent) -> Approved (Dennis) -> Journals created (this Zap); or Skipped. The Prepayment Schedule Agent (Notion Custom Agent) fills Expense account, Months, First release, Release day, Match text and Agent notes."
+    "note": "Prepayment Schedules, inside the team Database Wiki page. Status: Needs review (default) -> Proposed (agent) -> Approved (Dennis) -> Journals created (this Zap); or Skipped. The Prepayment Schedule Agent (Notion Custom Agent) fills Expense account, Months, First release, Release day and Match text, and explains itself in a page comment (replies to that comment reach it too)."
   },
   "zapier_durable_version": "0.18.3",
   "dependencies": {

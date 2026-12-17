@@ -44,7 +44,7 @@ Unmapped vendor; a match on two vendor rows that book differently; any non-SGD p
 
 ## Prepayment Schedule Agent
 
-A Notion Custom Agent (built through Dennis's Notion agent) triggered by a new Prepayment Schedules row. It looks for the receipt or invoice (mail, Notion, the Subscriptions database), then fills `Expense account`, `Months`, `First release`, `Release day`, `Match text`, `Add to vendor map` and `Agent notes`, and sets Status to *Proposed*. It never sets *Approved*. Only Dennis does, and that is what posts the journals.
+A Notion Custom Agent (built through Dennis's Notion agent) triggered by a new Prepayment Schedules row. It looks for the receipt or invoice (mail, Notion, the Subscriptions database), then fills `Expense account`, `Months`, `First release`, `Release day`, `Match text` and `Add to vendor map`, explains its reasoning and evidence in one page comment, and sets Status to *Proposed*. Reply to that comment to have it change something. It never sets *Approved*. Only Dennis does, and that is what posts the journals.
 
 ## Guards
 
