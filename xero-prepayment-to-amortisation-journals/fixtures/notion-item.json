@@ -1,0 +1,7 @@
+{
+  "object": "page",
+  "id": "00000000-0000-4000-8000-0000000000a1",
+  "parent": { "type": "data_source_id", "data_source_id": "43991b07-11ac-814a-b162-000b58b76a71" },
+  "properties": { "Status": "Approved", "Name": "Example Newsletter - USD 300.00 - 2026-12-31" },
+  "changed_properties": [{ "id": "%3BgPd", "name": "Status" }]
+}

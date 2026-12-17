@@ -1,0 +1,16 @@
+{
+  "InvoiceID": "00000000-0000-4000-8000-000000000002",
+  "Type": "ACCPAY",
+  "Status": "AUTHORISED",
+  "InvoiceNumber": "INV-0001",
+  "Contact": { "ContactID": "00000000-0000-4000-8000-0000000000c2", "Name": "Dennis Chiuten" },
+  "DateString": "2026-12-31T00:00:00",
+  "CurrencyCode": "USD",
+  "CurrencyRate": "0.7500000000",
+  "LineAmountTypes": "Exclusive",
+  "LineItems": [
+    { "Description": "Example Newsletter annual subscription", "AccountCode": "620", "LineAmount": "300.00", "TaxAmount": "0.00" }
+  ],
+  "UpdatedDateUTC": "2026-12-31T08:22:57.197",
+  "attachments": [{ "FileName": "receipt.pdf" }]
+}

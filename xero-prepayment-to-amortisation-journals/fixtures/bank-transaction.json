@@ -1,0 +1,17 @@
+{
+  "BankTransactionID": "00000000-0000-4000-8000-000000000001",
+  "Type": "SPEND",
+  "Status": "AUTHORISED",
+  "Contact": { "ContactID": "00000000-0000-4000-8000-0000000000c1", "Name": "Example Hosting" },
+  "DateString": "2026-12-20T00:00:00",
+  "Date": "/Date(1797724800000+0000)/",
+  "CurrencyCode": "SGD",
+  "LineAmountTypes": "Inclusive",
+  "LineItems": [
+    { "Description": "Website hosting (annual)", "AccountCode": "620", "LineAmount": 120.0, "TaxAmount": 0, "Quantity": 1 }
+  ],
+  "Reference": "",
+  "IsReconciled": true,
+  "UpdatedDateUTC": "/Date(1797764000000+0000)/",
+  "Total": 120.0
+}
