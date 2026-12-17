@@ -1,0 +1,110 @@
+{
+  "name": "xero-prepayment-to-amortisation-journals",
+  "is_private": false,
+  "description": "A Xero payment coded to 620 Prepayments (Spend Money or an authorised bill / expense claim) -> the monthly release journals (Dr expense, Cr 620) in one Xero call. Known vendors (Prepayment Vendor Map Table) are posted at once and DM'd to Dennis; anything else becomes a Needs review row in the Notion Prepayment Schedules database, where the Prepayment Schedule Agent proposes the account and period and Dennis approves.",
+  "connections": {
+    "xero_wf": "02336808-1736-878b-a0a8-87e02bb0aec3",
+    "notion_wf": "02b73654-15c8-85c3-b16a-07304d2beb17",
+    "slack_wf": "020cae54-a27c-86d6-93a9-27b012c17e74"
+  },
+  "connections_note": "xero_wf: 'Xero work.flowers' (tenant 62699a8c-3351-40e8-9265-bdca5e037b03), raw _zap_raw_request POST /ManualJournals. notion_wf: the work.flowers Notion connection (create_database_item, page GET/PATCH via sdk.fetch). slack_wf: the work.flowers Slack connection, DM to Dennis (U07SZ8SA760). Never a Knoxx connection.",
+  "connectionless_apps": {
+    "ZapierTables": "sdk.listTableRecords / createTableRecords / updateTableRecords, no connection, no task cost"
+  },
+  "tables": {
+    "vendor_map": {
+      "id": "01MA176FS7ZC8XRK9406MW4YZH",
+      "name": "Prepayment Vendor Map",
+      "role": "Match (lowercase text found in the Xero contact name or a 620 line description) -> Vendor, Expense Account, Months, Release Day (month-end | payment-day), Typical Amount SGD. Seeded 2026-12-17 with 28 vendors from the Oct 2025 - Dec 2026 release journals. Edited by hand, and by this Zap when an approved review row has 'Add to vendor map' ticked."
+    },
+    "processed": {
+      "id": "01MA176HF6KD5E105TJZ4K4PXA",
+      "name": "Prepayments Processed",
+      "role": "One row per Xero payment handled, keyed on Source ID (BankTransactionID / InvoiceID). Outcome posted | review. Read first, so a re-delivered payment is skipped for free."
+    }
+  },
+  "notion": {
+    "schedules_data_source": "43991b07-11ac-814a-b162-000b58b76a71",
+    "schedules_database": "43991b0711ac81eaa56ae7a387753e17",
+    "api_version": "2026-12-01",
+    "note": "Prepayment Schedules, inside the team Database Wiki page. Status: Needs review (default) -> Proposed (agent) -> Approved (Dennis) -> Journals created (this Zap); or Skipped. The Prepayment Schedule Agent (Notion Custom Agent) fills Expense account, Months, First release, Release day, Match text and Agent notes."
+  },
+  "zapier_durable_version": "0.18.3",
+  "dependencies": {
+    "@zapier/zapier-sdk": "0.130.3"
+  },
+  "deployments": [
+    {
+      "name": "poll-bank-transactions",
+      "workflow_id": null,
+      "current_version_id": null,
+      "trigger_url": null,
+      "enabled": false,
+      "trigger": {
+        "selected_api": "XeroCLIAPI@2.22.1",
+        "action": "bank_transaction",
+        "authentication_id": "02336808-1736-878b-a0a8-87e02bb0aec3",
+        "params": {
+          "organization": "62699a8c-3351-40e8-9265-bdca5e037b03",
+          "_zap_polling_interval_minutes": 15
+        },
+        "params_note": "Same trigger as xero-bank-transactions-to-zapier-table's poller. 15-minute polls (~96 Xero calls a day, no tasks). Fires for every new bank transaction; anything without a 620 line, and anything but an AUTHORISED SPEND, is a free skip on the payload."
+      },
+      "deploy": {
+        "state": "pending-create",
+        "workflow_name": "xero-prepayment-to-amortisation-journals · bank transactions",
+        "description": "Xero New Bank Transaction -> if a SPEND has a line coded to 620 Prepayments, post its monthly release journals (known vendor) or open a Prepayment Schedules review row in Notion. Source of truth: github.com/work-flowers/zapier-sdk/tree/main/xero-prepayment-to-amortisation-journals",
+        "enable_on_publish": false
+      }
+    },
+    {
+      "name": "poll-bills-authorised",
+      "workflow_id": null,
+      "current_version_id": null,
+      "trigger_url": null,
+      "enabled": false,
+      "trigger": {
+        "selected_api": "XeroCLIAPI@2.22.1",
+        "action": "bill",
+        "authentication_id": "02336808-1736-878b-a0a8-87e02bb0aec3",
+        "params": {
+          "organization": "62699a8c-3351-40e8-9265-bdca5e037b03",
+          "status": "authorised",
+          "_zap_polling_interval_minutes": 15
+        },
+        "params_note": "Same trigger as xero-bill-approved-to-wise-transfer. Fires on the DRAFT -> AUTHORISED transition, so it catches bills and expense claims (bills from contact 'Dennis Chiuten') once approved."
+      },
+      "deploy": {
+        "state": "pending-create",
+        "workflow_name": "xero-prepayment-to-amortisation-journals · bills",
+        "description": "Xero bill (or expense claim) approved -> if a line is coded to 620 Prepayments, post its monthly release journals (known vendor) or open a Prepayment Schedules review row in Notion. Source of truth: github.com/work-flowers/zapier-sdk/tree/main/xero-prepayment-to-amortisation-journals",
+        "enable_on_publish": false
+      }
+    },
+    {
+      "name": "notion-approved",
+      "workflow_id": null,
+      "current_version_id": null,
+      "trigger_url": null,
+      "enabled": false,
+      "trigger": {
+        "selected_api": "NotionCLIAPI@2.41.1",
+        "action": "updated_data_source_item_properties",
+        "authentication_id": "02b73654-15c8-85c3-b16a-07304d2beb17",
+        "params": {
+          "datasource": "43991b07-11ac-814a-b162-000b58b76a71",
+          "watched_properties": ["%3BgPd"]
+        },
+        "trigger_note": "Instant, free. Watches Status (%3BgPd) on Prepayment Schedules. Only Status = Approved does anything; the agent's Proposed edit and this Zap's own Journals created edit are free skips."
+      },
+      "deploy": {
+        "state": "pending-create",
+        "workflow_name": "xero-prepayment-to-amortisation-journals · approved",
+        "description": "Prepayment Schedules row set to Approved in Notion -> post its monthly release journals in Xero, add the vendor to the Prepayment Vendor Map if ticked, mark the row Journals created. Source of truth: github.com/work-flowers/zapier-sdk/tree/main/xero-prepayment-to-amortisation-journals",
+        "enable_on_publish": false
+      }
+    }
+  ],
+  "start_floor": "2026-12-17: Xero payments last updated before this are skipped (journals for Bullet, Lenny's, Zapier, Scheduled etc. were done by hand).",
+  "cost": "Non-620, transfer, before-floor or already-handled payment: 0 tasks. Known vendor: 2 (journals POST, Slack DM). Review: 2 (Notion row, Slack DM). Approval: 3 (page read, journals POST, page update); other Status changes 0."
+}

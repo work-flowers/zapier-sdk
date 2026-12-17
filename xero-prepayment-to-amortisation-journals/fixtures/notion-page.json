@@ -1,0 +1,20 @@
+{
+  "object": "page",
+  "id": "00000000-0000-4000-8000-0000000000a1",
+  "properties": {
+    "Name": { "type": "title", "title": [{ "plain_text": "Example Newsletter - USD 300.00 - 2026-12-31" }] },
+    "Status": { "type": "status", "status": { "name": "Approved" } },
+    "Vendor": { "type": "rich_text", "rich_text": [{ "plain_text": "Example Newsletter" }] },
+    "Source": { "type": "select", "select": { "name": "Bill" } },
+    "Xero ID": { "type": "rich_text", "rich_text": [{ "plain_text": "00000000-0000-4000-8000-000000000002" }] },
+    "Xero link": { "type": "url", "url": "https://go.xero.com/AccountsPayable/View.aspx?InvoiceID=00000000-0000-4000-8000-000000000002" },
+    "Amount (SGD)": { "type": "number", "number": 400 },
+    "Expense account": { "type": "rich_text", "rich_text": [{ "plain_text": "475" }] },
+    "Months": { "type": "number", "number": 12 },
+    "First release": { "type": "date", "date": { "start": "2026-12-31" } },
+    "Release day": { "type": "select", "select": { "name": "Month-end" } },
+    "Match text": { "type": "rich_text", "rich_text": [{ "plain_text": "Example Newsletter" }] },
+    "Add to vendor map": { "type": "checkbox", "checkbox": true },
+    "Description": { "type": "rich_text", "rich_text": [{ "plain_text": "INV-0001\nExample Newsletter annual subscription" }] }
+  }
+}
