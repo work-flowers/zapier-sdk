@@ -3,7 +3,8 @@
   "workflow_id": "01a04796-9a82-7b73-8d69-db9979743c78",
   "current_version_id": "01a25916-a5b3-78d2-ab8c-58736b4e5e80",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AUj2fEs1hoxR4VmsBw5Njg",
-  "enabled": true,
+  "enabled": false,
+  "disabled_note": "Disabled 2026-12-17 at Dennis's request: the create pass only added blockers past the SCW engagement end (2026-12-31), so the ~5 tasks/day bought nothing. Re-enable with enable-workflow if needed.",
   "is_private": false,
   "deploy": {
     "state": "published",

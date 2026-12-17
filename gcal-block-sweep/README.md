@@ -1,5 +1,7 @@
 # gcal-block-sweep
 
+> **Disabled 2026-12-17.** The create window (days 23..30) had started landing after the SCW engagement ends on 2026-12-31, so the ~5 tasks a day bought only blockers nobody needs. Blockers through mid-January already exist. A "this and following" truncation of an SCW series before Dec 31 can leave a stale blocker to delete by hand. Re-enable with `enable-workflow 01a04796-9a82-7b73-8d69-db9979743c78`.
+
 > **2026-10-28: Zapier fixed W6ZE93-VMEWP** — `event_updated` now re-fires for an occurrence it has already delivered (live probe and run history, see `CLAUDE.md`), so moves, renames and declines reach the trigger Zaps' update/delete branches directly. This sweep stays on: the create pass still covers the 30-day horizon, and the reconcile pass still catches "this and following" truncations, which emit no per-occurrence event. Its reconcile pass is now a backstop rather than the only update path.
 
 Daily horizon backstop, **coming-week reconciler**, and manual cutover backfill for the two-way calendar-blocking pair ([`scw-events-to-workflowers-block`](../scw-events-to-workflowers-block/) / [`workflowers-events-to-scw-busy`](../workflowers-events-to-scw-busy/)).
