@@ -14,20 +14,29 @@ Xero"*.
 ## What it does
 
 1. **Trigger** — Xero *Updated Sales Invoice*, `change: paid`, one run per update.
-2. **Re-read the invoice** from Xero by id. The trigger says *something changed*; the email asserts
+2. **Excluded contacts** skip here, before any paid call: Notion Labs, Inc. (since 2026-12-18, at
+   Dennis's request). Notion's setup-session invoices are settled through Lumanu/PartnerStack, so a
+   confirmation to Notion's own contact is noise. Matched on Xero `ContactID` (`EXCLUDED_CONTACTS` in
+   `workflow.ts`), read from the trigger item's `invoice.Contact.ContactID`. If a payload lacks it,
+   the same check runs again after the re-read, so the contact is still never mailed.
+3. **Re-read the invoice** from Xero by id. The trigger says *something changed*; the email asserts
    *we received your payment*. Only Xero can confirm that, so it is asked.
-3. **Guard — settled in full?** `Status == PAID` **and** `AmountDue == 0`. Anything else stops here.
-4. **Build the recipient list** from the contact and its contact persons.
-5. **Draft** the confirmation in Gmail (bcc `dennis@work.flowers`). Nothing is sent.
+4. **Guard — settled in full?** `Status == PAID` **and** `AmountDue == 0`. Anything else stops here.
+5. **Build the recipient list** from the contact and its contact persons.
+6. **Draft** the confirmation in Gmail (bcc `dennis@work.flowers`). Nothing is sent.
 
 ```mermaid
 flowchart TD
     T["💸 Xero: Updated Sales Invoice<br/><i>change: paid · one run per update</i>"] --> E{"invoice id or<br/>number in payload?"}
     E -- no --> X0["⏹ skip"]
-    E -- yes --> F["🔎 Xero: Find Invoice by ID<br/><i>1 task — authoritative state</i>"]
+    E -- yes --> XC{"excluded contact?<br/><i>Notion Labs, by ContactID</i>"}
+    XC -- yes --> X5["⏹ skip — excluded"]
+    XC -- "no / not in payload" --> F["🔎 Xero: Find Invoice by ID<br/><i>1 task — authoritative state</i>"]
     F --> N{"invoice found?"}
     N -- no --> X1["⏹ skip"]
-    N -- yes --> P{"Status == PAID<br/>and AmountDue == 0?"}
+    N -- yes --> XC2{"excluded contact?"}
+    XC2 -- yes --> X6["⏹ skip — excluded"]
+    XC2 -- no --> P{"Status == PAID<br/>and AmountDue == 0?"}
     P -- no --> X2["⏹ skip — <b>part-payment<br/>or not paid at all</b>"]
     P -- yes --> TY{"Type == ACCREC?"}
     TY -- no --> X3["⏹ skip — not a sales invoice"]
@@ -48,7 +57,8 @@ flowchart TD
 | Path | Tasks |
 |---|---|
 | Skip: no invoice id or number in the payload | 0 |
-| Skip after the Xero re-read: not found, part-paid, not a sales invoice, no recipient | 1 |
+| Skip: excluded contact (Notion Labs) named in the payload | 0 |
+| Skip after the Xero re-read: not found, excluded contact, part-paid, not a sales invoice, no recipient | 1 |
 | Paid in full: Xero re-read, Gmail draft | 2 |
 | `dryRun` | 1 |
 
