@@ -27,6 +27,22 @@
 //     and drops their README links, since those READMEs name the client,
 //   - refuses to write if any alias pattern still appears anywhere in the output.
 // Readings, notes and the plan size come from the overlay, not from BigQuery.
+//
+// Embedding: in an iframe the page posts {type: "wf-usage-height", height} to
+// its parent whenever its height changes, so a host page can size the frame to
+// fit without an inner scrollbar. The work.flowers snippet (a Bullet
+// custom-code block) is:
+//
+//   <iframe id="wf-usage" src="https://work-flowers.github.io/zapier-sdk/usage.html"
+//     title="Zapier task usage" loading="lazy"
+//     style="display:block;width:100%;height:4600px;border:0"></iframe>
+//   <script>
+//   window.addEventListener('message', function (e) {
+//     if (e.origin !== 'https://work-flowers.github.io' || !e.data || e.data.type !== 'wf-usage-height') return;
+//     var f = document.getElementById('wf-usage');
+//     if (f) f.style.height = Math.ceil(e.data.height) + 'px';
+//   });
+//   </script>
 
 import { readFileSync, writeFileSync, readdirSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
