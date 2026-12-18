@@ -1,7 +1,7 @@
 {
   "name": "xero-invoice-paid-to-gmail-confirmation",
   "workflow_id": "019fa8bc-1af5-7e65-a948-210c3e4319e3",
-  "current_version_id": "01a26748-03a1-7a39-b04b-be3e9e0e40b1",
+  "current_version_id": "01a286a6-84d7-7c7a-8639-fb295acb7c81",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AbZ0tBGWjaIPwaZw35rX7A",
   "enabled": true,
   "is_private": false,
@@ -96,6 +96,6 @@
     "no_backfill": "Enabling this does not confirm invoices paid before now — this is a REST hook subscription (see trigger.trigger_note), so it only receives events from the moment it's claimed onward, with no backlog delivered. That is the intended behaviour here: the classic Zap never sent anything, so there is no gap to make up, and back-mailing historical payments would be worse than silence."
   },
   "created_at": "2026-07-28T12:38:47.799Z",
-  "version_created_at": "2026-12-11T22:45:03.146Z",
+  "version_created_at": "2026-12-18T00:56:30.102Z",
   "excluded_contacts_note": "Since 2026-12-18 (Dennis): invoices to Xero contact Notion Labs, Inc. (ContactID aff36f3e-ab8b-4277-ae8e-6317c761a331) get no confirmation. Checked on the trigger payload's invoice.Contact.ContactID before the Xero re-read (0 tasks), and again after it for payloads that lack the contact. List lives in EXCLUDED_CONTACTS in workflow.ts."
 }
