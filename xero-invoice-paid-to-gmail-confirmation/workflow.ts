@@ -35,6 +35,25 @@ const PAID_STATUS = "PAID";
  *  bill we paid (ACCPAY), which would read as nonsense. */
 const SALES_INVOICE_TYPE = "ACCREC";
 
+/**
+ * Xero contacts that never get a payment confirmation (Dennis, 2026-12-18),
+ * keyed on ContactID so a rename in Xero can't reopen the gap.
+ *
+ * - Notion Labs, Inc.: Notion's setup-session invoices are settled through
+ *   Lumanu/PartnerStack, not by Notion's own AP team, so a "we received your
+ *   payment" email to Notion's contact address is noise.
+ */
+const EXCLUDED_CONTACTS: Record<string, string> = {
+  "aff36f3e-ab8b-4277-ae8e-6317c761a331": "Notion Labs, Inc.",
+};
+
+/** The invoice's Xero ContactID, lower-cased, or null. */
+function contactIdOf(payload: any): string | null {
+  const inv = payload?.invoice ?? payload ?? {};
+  const contact = inv.Contact ?? inv.contact ?? {};
+  return firstString(contact.ContactID, contact.contact_id)?.toLowerCase() ?? null;
+}
+
 // The Xero "Updated Sales Invoice" trigger delivers one invoice. Accept
 // anything and extract defensively — the payload nests the invoice under
 // `invoice` and the manual/dry-run path passes it bare.
@@ -195,6 +214,7 @@ interface Invoice {
   total: string | null;
   fullyPaidOn: string | null;
   reference: string | null;
+  contactId: string | null;
   contactName: string | null;
   recipients: string[];
 }
@@ -214,6 +234,7 @@ function readInvoice(payload: any): Invoice {
     total: formatAmount(inv.Total ?? inv.total),
     fullyPaidOn: toIsoDate(inv.FullyPaidOnDateString ?? inv.FullyPaidOnDate ?? inv.fully_paid_on_date),
     reference: firstString(inv.Reference, inv.reference),
+    contactId: contactIdOf(payload),
     contactName: firstString(contact.Name, contact.name),
     recipients: collectEmails(
       firstString(contact.EmailAddress, contact.email_address),
@@ -294,6 +315,16 @@ const workflow = defineDurable<Record<string, unknown>, unknown>(
     }
     const dryRun = isDryRun(payload);
 
+    // 0. Excluded contacts, checked on the trigger payload so the skip is free
+    //    (before the paid Xero read). The detailed trigger item carries
+    //    invoice.Contact.ContactID; when it doesn't (a hydrated or manual
+    //    payload), the same check runs again after the re-read below.
+    const payloadContactId = contactIdOf(payload);
+    if (payloadContactId && EXCLUDED_CONTACTS[payloadContactId]) {
+      console.log(`skipping ${ref}: contact ${EXCLUDED_CONTACTS[payloadContactId]} is excluded from confirmations`);
+      return { skipped: true, reason: "contact excluded from payment confirmations", contactId: payloadContactId };
+    }
+
     // 1. Re-read the invoice from Xero rather than trusting the trigger body.
     //    The trigger fires on a *change* to the invoice; what the email asserts
     //    ("we have received your payment") has to be true at send time, and
@@ -319,6 +350,13 @@ const workflow = defineDurable<Record<string, unknown>, unknown>(
       return { skipped: true, reason: "invoice not found in Xero", invoiceRef: ref };
     }
     const inv = readInvoice(result);
+
+    if (inv.contactId && EXCLUDED_CONTACTS[inv.contactId]) {
+      console.log(
+        `skipping ${inv.invoiceNumber ?? ref}: contact ${EXCLUDED_CONTACTS[inv.contactId]} is excluded from confirmations`,
+      );
+      return { skipped: true, reason: "contact excluded from payment confirmations", contactId: inv.contactId };
+    }
 
     // 2. Fully-paid guard — the substantive fix over the classic Zap.
     //
