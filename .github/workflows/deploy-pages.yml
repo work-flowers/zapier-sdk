@@ -1,8 +1,9 @@
 # Deploy GitHub Pages
 #
 # Publishes `docs/` to https://work-flowers.github.io/zapier-sdk/ — the workflow
-# map (map.html, embedded by work.flowers/zap-map) and the publishing-pipeline
-# explainer (zap-publishing-pipeline.html, linked from the README).
+# map (map.html, embedded by work.flowers/zap-map), the publishing-pipeline
+# explainer (zap-publishing-pipeline.html, linked from the README) and the
+# task usage snapshot (usage.html, rebuilt by scripts/build-usage.mjs).
 #
 # This replaced Pages' "Deploy from a branch" mode, which rebuilt and redeployed
 # the site on EVERY push to `main` — each PR merge and each publish sync-back —
