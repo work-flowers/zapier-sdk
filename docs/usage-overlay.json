@@ -1,0 +1,18 @@
+{
+  "_comment": "Hand-kept inputs for docs/usage.html, merged by scripts/build-usage.mjs. This file and the page are public. `aliases` rename Zaps whose names identify a client (regex, case-insensitive) and suppress their README links; the build refuses to write if a pattern survives. `readings` are task counts read off Zapier's usage page; `notes` mark changes on the daily chart.",
+  "plan_tasks": 2000,
+  "aliases": [
+    { "match": "scw", "replace": "client" },
+    { "match": "knoxx", "replace": "client" }
+  ],
+  "notes": [
+    { "day": "2026-12-02", "text": "Zapier starts billing Next Gen Zaps in tasks (1 Dec 17:00 UTC)." },
+    { "day": "2026-12-05", "text": "Fixes: comment-to-Slack lookup removed, Worker syncs moved to direct API calls, Slack-Notion comment sync Zaps disabled (about 18:00)." }
+  ],
+  "readings": [
+    { "as_of": "2026-12-05", "ngz_tasks": 549, "total_tasks": 863, "note": "Usage page, evening of 5 Dec" },
+    { "as_of": "2026-12-08", "ngz_tasks": 727, "total_tasks": 1097, "note": "" },
+    { "as_of": "2026-12-14", "ngz_tasks": 1689, "total_tasks": 2097, "note": "Total = Next Gen Zaps 1,689 + SDK/MCP 408; classic Zaps not included" },
+    { "as_of": "2026-12-17", "ngz_tasks": 2059, "total_tasks": 2532, "note": "" }
+  ]
+}
