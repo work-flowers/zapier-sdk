@@ -43,8 +43,8 @@
       "sourceType": "github"
     },
     "zapier-sdk": {
-      "commit": "555a2cdfa9ec1b6fbc331f8c8172225a792cec8f",
-      "computedHash": "13518d280b3e76d94ffc712a50ebf3f528e2a9cda12a00c1cc2bc38262140eff",
+      "commit": "632c4e4fe103260215431bfc3e1081c943736910",
+      "computedHash": "87ddda92a12f7c4d0ad75a863c4fa6a2fb5c0fdd3547cae356e8fa6ebfecf292",
       "skillPath": "skills/zapier-sdk/SKILL.md",
       "source": "zapier/sdk",
       "sourceType": "github"
