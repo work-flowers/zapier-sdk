@@ -4,20 +4,24 @@
 // Partner Operations Tool (SPOT). One row per SPOT record: every referral lead
 // on the account, and every project request Zapier has sent us.
 //
-// Two deployments run this same source (see zap.json → deployments[]):
-//   * `status-trigger` — SPOT's `referral_lead_status_change` polling trigger.
-//     The payload is ONE referral lead; that lead's row is upserted. This is the
-//     near-real-time path.
-//   * `daily-sweep`    — Schedule by Zapier. The payload carries no lead, so the
+// Three deployments run this same source (see zap.json → deployments[]):
+//   * `status-trigger`  — SPOT's `referral_lead_status_change` polling trigger.
+//     The payload is ONE referral lead; that lead's row is upserted.
+//   * `request-trigger` — SPOT's `updated_project_request` polling trigger (the
+//     same one spot-project-request-to-notion runs on). The payload is ONE
+//     project request; after a free wait for the intake Zap to file it, that
+//     request's row is upserted.
+//   * `weekly-sweep`    — Schedule by Zapier. The payload carries neither, so the
 //     run reads EVERY referral lead and project request from SPOT (one task
 //     each) and upserts whatever changed since the last sync. This is the
-//     backstop for anything the trigger missed, and its first runs are the
-//     backfill.
+//     safety net for a missed trigger run, and its first runs were the
+//     backfill. It was daily until 2026-12-19, while project requests had no
+//     trigger of their own here.
 //
-// Both paths share one code path (`syncRecord`) and one free Zapier Table
+// All paths share one code path (`syncRecord`) and one free Zapier Table
 // cache (SPOT id → page id + last-synced status/modified time), so running them
 // side by side is safe: whichever handles a change first records it and the
-// other finds nothing to do.
+// others find nothing to do.
 import { defineDurable, type DurableContext } from "@zapier/zapier-durable";
 import { createZapierSdk } from "@zapier/zapier-sdk";
 
@@ -50,11 +54,17 @@ const USER_ID_TABLE = "01JM3J9SG5X6S8GBSSC8AS28AT";
  * At most this many Notion writes per run. The first sweep has ~280 records to
  * create, each a handful of journaled steps; one run doing all of them would be
  * a very long journal. Capped, the backfill completes over a few runs (manual
- * `trigger-workflow` runs, or successive daily fires), and an unexpected burst
+ * `trigger-workflow` runs, or successive sweep fires), and an unexpected burst
  * — like the expiry wave of ~200 event leads in October — is spread out rather
  * than landing in one run. Records left over are reported in the output.
  */
 const MAX_WRITES_PER_RUN = 60;
+
+// How long a project-request event waits before syncing, so that
+// spot-project-request-to-notion (fired by the same SPOT trigger) has filed an
+// accepted request's Deal/Contact/Company into the SPOT Project Requests Table
+// first. A wait is free; that Zap usually finishes within a minute or two.
+const INTAKE_SETTLE_SECONDS = 300;
 
 // Select options that exist on Partner Leads → Status. An unknown value is
 // never written: a select write of a new option silently mints schema.
@@ -547,6 +557,15 @@ async function syncRecord(ctx: DurableCtx, rec: SpotRecord, sc: SyncContext): Pr
     outcome = "created";
   }
 
+  // An Accepted request whose Deal/Company the intake Zap has not filed yet:
+  // record it with no Modified On, so the next sync of this request (its next
+  // stage event, or the weekly sweep) sees a change and writes the links,
+  // rather than skipping it as unchanged for good.
+  const linksPending = rec.kind === "Project Request" && rec.status === "Accepted" && !requestLinks;
+  if (linksPending) {
+    console.log(`Request ${rec.spotId} is Accepted but not yet filed by the intake Zap; links left for the next sync`);
+  }
+
   // Record what was synced. Written last, so the cache never claims a write
   // that didn't happen. A failure is logged, not retried: the Notion row is
   // already right, and the next sync finds it through the duplicate guard.
@@ -556,7 +575,7 @@ async function syncRecord(ctx: DurableCtx, rec: SpotRecord, sc: SyncContext): Pr
       "Page ID": pageId,
       Type: rec.kind,
       Status: rec.status || rec.rawStatus,
-      "Modified On": rec.modifiedOn,
+      "Modified On": linksPending ? "" : rec.modifiedOn,
     };
     try {
       if (cached?.recordId) {
@@ -613,6 +632,24 @@ export function isLeadEvent(payload: unknown): boolean {
   return Boolean(firstString(lead?.lead_id));
 }
 
+/**
+ * A payload that is one project request (SPOT's `updated_project_request`
+ * trigger, the request-trigger deployment) rather than a schedule fire.
+ */
+export function isRequestEvent(payload: unknown): boolean {
+  if (isLeadEvent(payload)) return false;
+  const o = (payload ?? {}) as Record<string, any>;
+  const r = Array.isArray(o) ? o[0] : (o.data && !Array.isArray(o.data) ? o.data : o);
+  return Boolean(firstString(r?.project_request_id));
+}
+
+/** The request record out of a trigger payload (bare, `{data}` or `[item]`). */
+export function requestFromPayload(payload: unknown): SpotRecord {
+  const o = (payload ?? {}) as Record<string, any>;
+  const r = Array.isArray(o) ? o[0] : (o.data && !Array.isArray(o.data) ? o.data : o);
+  return extractProjectRequest(r);
+}
+
 // --- Workflow --------------------------------------------------------------
 
 const workflow = defineDurable(
@@ -629,8 +666,21 @@ const workflow = defineDurable(
       return { mode: "event", spotId: rec.spotId, status: rec.status || rec.rawStatus, outcome };
     }
 
-    // ---- daily-sweep deployment: everything --------------------------------
-    // Any payload without a lead in it is a schedule fire (or a manual run).
+    // ---- request-trigger deployment: one project request -------------------
+    if (isRequestEvent(payload)) {
+      const rec = requestFromPayload(payload);
+      console.log(`Project request ${rec.spotId} -> ${rec.rawStatus || "no stage"}`);
+      // Let spot-project-request-to-notion file an accepted request first.
+      await ctx.wait("let-intake-file", INTAKE_SETTLE_SECONDS);
+      const partnerContacts = await ctx.step("request-partner-contacts", async () => readPartnerContactMap());
+      const outcome = await syncRecord(ctx, rec, { cache: null, partnerContacts });
+      return { mode: "request-event", spotId: rec.spotId, status: rec.status || rec.rawStatus, outcome };
+    }
+
+    // ---- weekly-sweep deployment: everything --------------------------------
+    // Any payload without a lead or request in it is a schedule fire (or a
+    // manual run). The two triggers above carry every change; this is the
+    // safety net for a missed trigger run.
     // The sweep is idempotent — an extra one only costs its two SPOT reads.
     const leads = await ctx.step("list-referral-leads", async () =>
       sdk.runAction({

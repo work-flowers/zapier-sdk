@@ -21,7 +21,28 @@
       "description": "SPOT referral lead status change -> upsert that lead's Partner Leads row (near-real-time path)."
     },
     {
-      "name": "daily-sweep",
+      "name": "request-trigger",
+      "workflow_id": null,
+      "current_version_id": null,
+      "trigger_url": null,
+      "enabled": null,
+      "trigger": {
+        "selected_api": "App227952CLIAPI@1.5.2",
+        "action": "updated_project_request",
+        "authentication_id": "02a5085e-1d27-853d-89b7-115a57fc4d32",
+        "params": {},
+        "trigger_note": "Same SPOT trigger, version and connection as spot-project-request-to-notion (1.5.2 is the pin that has delivered every stage change since 2026-12-11; 1.5.3 is untested for this trigger). One run per project-request stage change. Trigger polls are free; the run waits 5 minutes (free) so the intake Zap can file an accepted request, then costs 0 (unchanged) / 1 (update) / 2 (create, duplicate-guard query + create)."
+      },
+      "description": "SPOT project request stage change -> upsert that request's Partner Leads row (near-real-time path for project requests).",
+      "deploy": {
+        "state": "pending-create",
+        "workflow_name": "zapier-partner-lead-status-to-notion · request trigger",
+        "description": "SPOT project request stage change -> that request's row in the Notion Partner Leads database. One of three deployments of zapier-partner-lead-status-to-notion (source of truth: github.com/work-flowers/zapier-sdk/tree/main/zapier-partner-lead-status-to-notion).",
+        "enable_on_publish": true
+      }
+    },
+    {
+      "name": "weekly-sweep",
       "workflow_id": "01a20cf1-4f69-7f23-9c7b-5dec40831032",
       "current_version_id": "01a25f67-7d07-7745-aa40-39e0792ce202",
       "version_created_at": "2026-12-10T10:02:27.836Z",
@@ -29,23 +50,26 @@
       "enabled": true,
       "trigger": {
         "selected_api": "ScheduleCLIAPI@1.7.0",
-        "action": "everyDay",
+        "action": "everyWeek",
         "authentication_id": null,
         "params": {
-          "hod": "8:00 AM",
-          "weekends": "yes"
+          "dow": [
+            "0"
+          ],
+          "hod": "8:00 AM"
         },
         "authentication_note": "Schedule by Zapier needs no connection. SPOT and Notion are bound as connection aliases because both are called from the workflow body.",
-        "params_note": "Daily at 8:00 AM account time (Asia/Singapore), an hour before spot-accepted-sweep-to-notion so a request it files on the same day is linked the next morning. Each fire costs 2 SPOT reads + one task per changed record (the Companies query for legacy client ids runs only when a new referral lead row is created, since 2026-12-10)."
+        "params_note": "Mondays at 8:00 AM account time (Asia/Singapore). Was everyDay at 8:00 AM until 2026-12-19: Dennis approved moving it to weekly once project requests got their own trigger (request-trigger), since the sweep had caught no referral-lead change the status trigger missed since 2026-12-02. `dow` is an ARRAY of day strings where \"0\" = Monday (checked with get_trigger_fields 2026-12-20; company-ids-table-to-fivetran-sheet's note calling \"0\" Sunday is wrong), `hod` a STRING. Each fire costs 2 SPOT reads + one task per changed record."
       },
-      "description": "Daily: read every SPOT referral lead and project request and upsert whatever changed into Partner Leads (backstop + backfill).",
+      "description": "Weekly safety net: read every SPOT referral lead and project request and upsert whatever changed into Partner Leads (also the backfill).",
       "deploy": {
         "state": "published",
         "sync_note": "Hand-synced 2026-11-24: Publish Zaps run 45367888324 created and published this deployment, then failed the sync-back because the entry declared \"enabled\": null and the sync-back only matched true/false (fixed in scripts/publish-changed-zaps.mjs the same day).",
         "workflow_name": "zapier-partner-lead-status-to-notion · daily sweep",
         "description": "Daily sweep of every Zapier SPOT referral lead and project request into the Notion Partner Leads database. One of two deployments of zapier-partner-lead-status-to-notion (source of truth: github.com/work-flowers/zapier-sdk/tree/main/zapier-partner-lead-status-to-notion).",
         "enable_on_publish": true
-      }
+      },
+      "rename_note": "Deployment was named daily-sweep (Zapier title 'zapier-partner-lead-status-to-notion · daily sweep') until 2026-12-19. The Zapier title is not changed by a publish; rename it with update-workflow."
     }
   ],
   "connections": {
@@ -80,7 +104,7 @@
       "Zapier Payout Year 2 (date range)"
     ]
   },
-  "description": "Keeps the Notion Partner Leads database in step with Zapier SPOT: one row per referral lead and project request. Two deployments share this source: the SPOT status-change trigger (one lead, near-real-time) and a daily sweep (everything, idempotent via a free Zapier Table cache; also the backfill).",
+  "description": "Keeps the Notion Partner Leads database in step with Zapier SPOT: one row per referral lead and project request. Three deployments share this source: the SPOT referral-lead status trigger, the SPOT project-request trigger (each one record, near-real-time), and a weekly sweep (everything, idempotent via a free Zapier Table cache; also the backfill).",
   "durable_version_note": "Pinned to 0.10.1 deliberately. A publish on 0.11.0 failed at run time with 'Dependency installation failed' — the durable runtime's pnpm enforces a minimum release age and 0.11.0 was under a day old (published 2026-07-27T14:58Z). Check the publish date before bumping. Version 019fa7a7-… / 019fa7a8-… are the discarded 0.11.0 publishes.",
   "connections_note": "spot = Solution Partner Operations Tool connection 'work.flowers'. The sweep calls SPOT from the body (referral_lead_status_change as a read, find_project_request), so it is bound as an alias; the status-trigger deployment's trigger also holds it as authentication_id.",
   "notion": {
