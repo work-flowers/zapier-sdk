@@ -3,7 +3,7 @@
   "description": "Signed agreement PDF added to the Google Drive Signed Agreements folder -> file it into the Signed Agreement Register Notion data source (title = original file name, Drive link, PDF attached). The Agreement File Analyzer Notion agent then fills every property and renames the page and the Drive file.",
   "description_note": "Repo description updated 2026-12-20 when the AI extraction and Drive rename were removed. The Zapier workflow description is only changed by `update-workflow --description`, which the publish pipeline does not run, so it still shows the old text until someone runs it.",
   "workflow_id": "019fcc1f-4d7d-75de-b0bd-609a61f988ca",
-  "current_version_id": "01a25915-df57-762d-a9f9-06f8417bc814",
+  "current_version_id": "01a29290-e5da-74e8-88d4-a30c0a862d35",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/ATx9AcvXlDiUt1ecPJUu6g",
   "enabled": true,
   "is_private": false,
@@ -72,7 +72,7 @@
     "status": "Classic Zap left as-is (safe — its trigger polls the same folder but every downstream step is paused, so no duplicate-processing risk). Turning its trigger off too is optional, not required."
   },
   "created_at": "2026-08-04T09:33:51.358Z",
-  "version_created_at": "2026-12-09T04:35:35.820Z",
+  "version_created_at": "2026-12-20T08:28:19.670Z",
   "removed_steps": {
     "date": "2026-12-20",
     "steps": [
