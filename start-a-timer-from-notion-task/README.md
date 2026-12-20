@@ -1,6 +1,6 @@
 # start-a-timer-from-notion-task
 
-Clicking **Track Time** on a Notion task starts a Harvest timer for it — booked to the Harvest project mapped to that task's Notion **Project**, against the `Automations (Standard)` task, and stamped with a Notion external reference so the entry links back to the page.
+Clicking **Track Time** on a Notion task starts a Harvest timer for it — booked to the Harvest project mapped to that task's Notion **Project**, against the Harvest task `Build` (`26909407`), and stamped with a Notion external reference so the entry links back to the page.
 
 One timer per task per day. The `(task, day) → Harvest time entry` mapping lives in Zapier Table `01K5060J1B1FHCJEWVVH597B71`, so clicking the button again later the same day **restarts** the existing entry rather than opening a duplicate.
 
@@ -56,6 +56,7 @@ The payload is the standard Notion automation shape — `{ data: { id, url, prop
 
 ## Maintainer notes
 
+- **The Harvest task must be active and on the project.** Every timer is booked to task `Build` (`26909407`), so Build has to be assigned to each Harvest project a timer can land on; Harvest otherwise refuses with `Task isn't active, Task isn't assigned to the project`. New projects get only the default task (Advisory), so add Build when a project is created. Until 2026-12-20 the Zap used `Automations (Standard)` (`23938620`), which was deactivated in the June 2026 task cleanup; the first press after that (CarTimes, 2026-12-20) failed this way. Build was added to CarTimes (`49778738`) that day.
 - **Only Dennis's clicks count.** Every entry is written against Harvest user `5171104`, so a click by anyone else would silently bill time to him. `source.user_id` is checked against his Notion user id and everything else short-circuits.
 - **Timezone is load-bearing.** "Today" is the Singapore day, not the UTC day — the UTC date rolls over at 08:00 SGT, so a UTC-based date would book every pre-8am timer to yesterday *and* miss the same day's existing mapping row. Singapore has had no DST since 1982, so the code uses a fixed +8 offset rather than depending on the durable runtime carrying a full ICU timezone database.
 - **The Table's `Date` column is a datetime, and Zapier Tables coerces bare dates in the account's timezone.** Writing `"2026-07-27"` stores `2026-07-26T16:00:00Z`. Reads coerce the same way so bare-in/bare-out does round-trip, but it records the wrong UTC day and disagrees with the 100 Linear-era rows already in the table. The workflow pins `YYYY-MM-DDT00:00:00Z` explicitly on both the write and the search. An `exact` search for a bare `YYYY-MM-DD` does **not** match a stored `T00:00:00Z` — verified against a scratch table.
@@ -109,5 +110,4 @@ On the first click, check the run output carries a `timeEntryId`. If the shape i
 Accepted, not blocking:
 
 - **The Notion actor id is inferred.** `121d872b-594c-810b-ba5a-000206eeef1e` is Dennis's user id in the work.flowers workspace and matches what a button-click automation sends, but the classic Zap's `components.variables` values aren't readable through the SDK, so it hasn't been checked against the original. Fails safe: if wrong, every run returns `{ skipped: true, reason: "triggered by another user" }` and nothing is written. The Harvest user id `5171104` *is* confirmed, from `/v2/users/me` on the bound connection.
-- **Harvest task `23938620` ("Automations (Standard)") has `is_active: false`.** Not yet confirmed that a running timer can be booked against it.
 - **Zapier Table `01K8A2KV9X1W95GAB6Y69D7G4C` has a bad row** — "SCW - AI Ops Retainer" carries `project_id: "WF-10"`, the Notion *Project ID*, where a numeric Harvest project id belongs. Starting a timer on that one project will fail. Known and deliberately left as-is (2026-07-27); fix the row if that project ever needs time tracked against it.
