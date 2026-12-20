@@ -30,8 +30,8 @@
   "external_ids": {
     "harvest_user_id": "5171104",
     "harvest_user_note": "Dennis Chiuten, from GET /v2/users/me on the bound connection. Replaces the unresolved {{=Components.variables['019d489c-35c7-50fd-18ec-c10c03fef69b']}} the migration left in the source.",
-    "harvest_task_id": "23938620",
-    "harvest_task_note": "Harvest task \"Automations (Standard)\". NOTE: is_active is false on the task record — confirm a running timer can still be booked against it.",
+    "harvest_task_id": "26909407",
+    "harvest_task_note": "Harvest task \"Build\" (since 2026-12-20). It must be active and assigned to every Harvest project a timer is booked to; add it to new projects. Replaced \"Automations (Standard)\" 23938620, deactivated in the June 2026 task cleanup, which made Harvest refuse the timer.",
     "notion_actor_id": "121d872b-594c-810b-ba5a-000206eeef1e",
     "notion_actor_note": "Dennis in the work.flowers Notion workspace. Replaces the unresolved {{=components.variables['019d9007-5623-5f38-9bb1-fc534eea9314']}}. INFERRED — the classic Zap's variable values are not readable via the SDK. Fails safe: if wrong, every run returns { skipped: true, reason: 'triggered by another user' } and nothing is written.",
     "notion_tasks_data_source": "27a91b07-11ac-81ed-973f-000ba6da1441",

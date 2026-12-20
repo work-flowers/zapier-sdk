@@ -21,9 +21,12 @@ const HARVEST_RESTART_TIMER = "ae:595873";
 // Dennis Chiuten in Harvest (GET /v2/users/me). Every entry is logged as him —
 // the workflow refuses to run for anyone else (NOTION_ACTOR_ID below).
 const HARVEST_USER_ID = "5171104";
-// Harvest task "Automations (Standard)" — the task every Notion-started timer
-// is booked against.
-const HARVEST_TASK_ID = "23938620";
+// Harvest task "Build" — the task every Notion-started timer is booked
+// against. It must be active AND assigned to the target project, or Harvest
+// refuses the timer ("Task isn't active, Task isn't assigned to the project").
+// "Automations (Standard)" (23938620) was used until it was deactivated in the
+// June 2026 task cleanup; the first press after that failed on 2026-12-20.
+const HARVEST_TASK_ID = "26909407";
 
 // Dennis in the work.flowers Notion workspace. The Notion automation fires for
 // whoever clicks the button; only his clicks start a timer.
