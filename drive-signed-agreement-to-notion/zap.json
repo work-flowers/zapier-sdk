@@ -1,7 +1,7 @@
 {
   "name": "drive-signed-agreement-to-notion",
-  "description": "Signed agreement PDF added to the Google Drive Signed Agreements folder -> AI by Zapier extracts counterparty and signed date -> rename the file to '<signed date> <counterparty>' -> file it into the Signed Legal Agreements Notion data source with the Drive link and the file itself attached. A separate Notion agent extracts everything else, including Agreement Type.",
-  "description_note": "Updated 2026-08-12 via `update-workflow --description` (no republish — update-workflow only touches name/description, so current_version_id is unchanged). The original description still claimed the AI step extracted agreement type, which stopped being true when the classification step was dropped before the first publish.",
+  "description": "Signed agreement PDF added to the Google Drive Signed Agreements folder -> file it into the Signed Agreement Register Notion data source (title = original file name, Drive link, PDF attached). The Agreement File Analyzer Notion agent then fills every property and renames the page and the Drive file.",
+  "description_note": "Repo description updated 2026-12-20 when the AI extraction and Drive rename were removed. The Zapier workflow description is only changed by `update-workflow --description`, which the publish pipeline does not run, so it still shows the old text until someone runs it.",
   "workflow_id": "019fcc1f-4d7d-75de-b0bd-609a61f988ca",
   "current_version_id": "01a25915-df57-762d-a9f9-06f8417bc814",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/ATx9AcvXlDiUt1ecPJUu6g",
@@ -11,7 +11,7 @@
     "selected_api": "GoogleDriveCLIAPI@1.22.0",
     "action": "file_in_folder_v2",
     "authentication_id": "02eb8724-3fc7-8edc-9b30-be83af0b327f",
-    "authentication_note": "Google Drive dennis@work.flowers. The SAME connection is needed twice: here on the trigger (which polls the folder) and as the `gdrive` alias in --connections, because the workflow code renames the file.",
+    "authentication_note": "Google Drive dennis@work.flowers, polling the folder. Since 2026-12-20 the code no longer renames the file, so the `gdrive` alias in connections is unused by the code; it is left bound because the publisher carries the deployed connections forward.",
     "params": {
       "drive": "",
       "folder": "1-1HCfTIdnngXv_1fhUHuPpjI6Nupk7-K",
@@ -24,9 +24,6 @@
     "gdrive": "02eb8724-3fc7-8edc-9b30-be83af0b327f",
     "notion_wf": "02b73654-15c8-85c3-b16a-07304d2beb17"
   },
-  "connectionless_apps": {
-    "AICLIAPI": "get_completion — authentication_id \"0\" (Included in Plan), no connection"
-  },
   "zapier_durable_version": "0.18.3",
   "dependencies": {
     "zod": "4.6.7",
@@ -34,23 +31,26 @@
   },
   "notion": {
     "datasource_id": "eb0a6e70-5cf7-4817-8140-d0e44d3ec396",
-    "datasource_name": "Signed Legal Agreements",
+    "datasource_name": "Signed Agreement Register",
     "has_default_template": false,
     "template_note": "create_database_item with template_mode:\"default\" threw 'no default template is configured for this data source' on the live run below; createItemWithTemplate's fallback create path was taken. Per repo rule 5 the template path is still attempted first, so no code change is needed if a default template is added later.",
-    "properties_written": ["Agreement Name (title)", "File Link (url)"],
-    "properties_deliberately_not_written": [
-      "Agreement Type", "Counterparty", "Currency", "Amount", "Effective Date", "End Date",
-      "Signed date", "Signatory", "Additional Notes", "AI summary"
+    "properties_written": [
+      "Agreement Name (title)",
+      "File Link (url)"
     ],
-    "properties_note": "The AI step extracts Counterparty and Contract Signed Date (needed for the file rename and the page title) but neither is written as a Notion property — a separate Notion-side agent, triggered on new pages in this data source, reads the attached PDF and populates everything else, including Agreement Type. Agreement Type classification was tried during development (first a 4-option set, then a consolidated 9-category taxonomy) but was dropped entirely — it fed only the file/page name, never a Notion property, so Dennis asked to remove the AI call's classification burden rather than keep an unused output field."
-  },
-  "ai_model": {
-    "model_id": "standard/auto",
-    "authentication_id": "0",
-    "calls": 1,
-    "output_fields": ["Counterparty", "Contract Signed Date"],
-    "tier_note": "standard/auto verified sufficient across 7 real documents pulled from the live Signed Agreements folder via the offline run-action harness — see the README's verified-cases table (that testing pre-dates dropping Agreement Type, but the Counterparty fix it validated is unchanged). No tier upgrade needed; the fix was prompt/schema quality (an explicit exclusion list for the company's own entity as counterparty, an explicit empty-string rule for internal-only documents).",
-    "prompt_file": "legal-agreement-classification-prompt.md -> LEGAL_AGREEMENT_PROMPT"
+    "properties_deliberately_not_written": [
+      "Agreement Type",
+      "Counterparty",
+      "Currency",
+      "Amount",
+      "Effective Date",
+      "End Date",
+      "Signed date",
+      "Signatory",
+      "Additional Notes",
+      "AI summary"
+    ],
+    "properties_note": "The Zap writes only Agreement Name (the original file name without .pdf) and File Link, then attaches the PDF. The Agreement File Analyzer Custom Agent (agent 3b291b07-11ac-807b-8f31-0092f5ee6aae, trigger: page created in this data source) reads the attachment, fills every other property, links the Agreement Pipeline row and renames both the page and the Drive file."
   },
   "live_runs": {
     "note": "One production run to date, through the deployed durable (not a synthetic payload), against a real previously-unfiled document. Predates the current version (which dropped Agreement Type) but exercised the same rename + Notion-create + file-attach mechanism unchanged.",
@@ -72,5 +72,14 @@
     "status": "Classic Zap left as-is (safe — its trigger polls the same folder but every downstream step is paused, so no duplicate-processing risk). Turning its trigger off too is optional, not required."
   },
   "created_at": "2026-08-04T09:33:51.358Z",
-  "version_created_at": "2026-12-09T04:35:35.820Z"
+  "version_created_at": "2026-12-09T04:35:35.820Z",
+  "removed_steps": {
+    "date": "2026-12-20",
+    "steps": [
+      "extract-agreement-fields (AI by Zapier, standard/auto)",
+      "today",
+      "rename-drive-file"
+    ],
+    "why": "The Agreement File Analyzer agent already extracts the counterparty and dates and renames the page and Drive file to its own convention, so the Zap's AI call and rename were redundant (2 paid calls per run). The early rename also replaced eSignatures' file name, which carries the AGR-### the agent matches on."
+  }
 }

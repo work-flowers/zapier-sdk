@@ -83,7 +83,7 @@ a call).
 **Downstream:** a file uploaded to Paid Receipts starts
 [`drive-paid-receipts-to-table`](../drive-paid-receipts-to-table/) (2 tasks), and one uploaded
 to Signed Agreements starts [`drive-signed-agreement-to-notion`](../drive-signed-agreement-to-notion/)
-(5 tasks).
+(2 tasks).
 
 ## Why per-email, not per-attachment
 
