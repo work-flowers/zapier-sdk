@@ -1,38 +1,61 @@
 # Drive Signed Agreement → Notion
 
 Durable workflow, trigger **Google Drive "New File in Folder"** on the **Signed Agreements** folder
-(`1-1HCfTIdnngXv_1fhUHuPpjI6Nupk7-K`). Migration of the classic Zap **"Legal Agreement Summarizer"**,
-deliberately cut down in scope: it renames the file and files it into Notion with the Drive link and
-the file itself attached, and nothing more. A separate Notion agent, triggered on new pages in the
-data source, reads the attached PDF and populates everything else (Agreement Type, Effective Date,
-End Date, Currency, Amount, Signatory Email Addresses, Additional Notes/AI summary).
+(`1-1HCfTIdnngXv_1fhUHuPpjI6Nupk7-K`). It files each signed PDF into the **Signed Agreement Register**
+Notion data source: a page titled with the original file name (minus `.pdf`), the Drive link in
+`File Link`, and the PDF attached to the page. Nothing more.
+
+The **Agreement File Analyzer** Notion Custom Agent (agent `3b291b07-11ac-807b-8f31-0092f5ee6aae`,
+triggered on new pages in this data source) does the rest: it reads the attached PDF, fills every
+property, links the Agreement Pipeline row, moves the file to the deal's Drive folder, renames the
+page and the Drive file to `YYYY-MM-DD — Counterparty — Document type — Description`, and ticks
+`Enriched`. Its instructions are read and changed through Dennis's personal Notion AI.
 
 ```mermaid
 flowchart TD
     T["📄 Google Drive: New File in Folder<br/><i>Signed Agreements</i>"] --> G{"PDF? not trashed?"}
     G -- no --> X["⏹ skip"]
-    G -- yes --> AI["🤖 AI by Zapier · get_completion<br/>Counterparty · Contract Signed Date"]
-    AI --> R["Rename Drive file<br/><i>&lt;signed date&gt; &lt;counterparty&gt;</i>"]
-    R --> C["Create Notion page<br/>Signed Legal Agreements<br/>Agreement Name + File Link"]
+    G -- yes --> C["Create Notion page<br/>Signed Agreement Register<br/>title = original file name + File Link"]
     C --> U["Attach the PDF to the page"]
-    U --> N["🔔 separate Notion agent<br/>extracts type/dates/amount/signatories<br/>from the attached file"]
+    U --> N["🔔 Agreement File Analyzer agent<br/>reads the PDF, fills properties,<br/>links pipeline row, renames page + Drive file"]
 ```
 
 ## Cost
 
-**Runs:** one per file dropped into Signed Agreements, about 9 a month (BigQuery
-`run_task_estimate`, 2026-11-12 to 2026-12-12: 9 runs, 45 tasks; first run in the window
-on 2026-11-26, so the monthly figure is uncertain).
+**Runs:** one per file dropped into Signed Agreements, about 10 a month (BigQuery
+`run_task_estimate`: 12 runs from 2026-11-26 to 2026-12-20).
 
 | Path | Tasks |
 |---|---|
 | Skip: not a PDF, or trashed | 0 |
-| Agreement: AI extraction (`standard/auto`, 1x), Drive rename, Notion create with the default template (2 calls), attach the PDF | 5 |
+| Agreement: Notion create (the `template_mode: "default"` attempt fails, which is free, then the plain create), attach the PDF | 2 |
 
-So ~45 tasks a month at the window's pace. The Notion agent that fills in the rest of the
-page runs in Notion, not on Zapier tasks.
+So ~20 tasks a month. The agent runs on Notion credits, but its rename and move go through the
+`gdrive-tools` Worker, which calls Google Drive via Zapier.
 
-## Why the scope was cut down
+## Why the AI extraction and Drive rename were removed (2026-12-20)
+
+Until 2026-12-20 this Zap also ran `extract-agreement-fields` (AI by Zapier, `standard/auto`) to get
+the counterparty and signed date, a `today` step for a fallback date, and `rename-drive-file`, then
+titled the page `<signed date> <counterparty>`. The agent was already renaming both the page and the
+Drive file to its own richer convention, so those two paid calls were thrown away on every run. The
+early rename also replaced the file name eSignatures gives signed PDFs, which is the contract title
+set by [`agreement-send-for-signing`](../agreement-send-for-signing/) and carries the `AGR-###` the
+agent matches pipeline rows on (for example `20261217 - Project Addendum - Beaver Guild (AGR-34) -
+Nasri Nasir - Dennis Chiuten.pdf`). Removing them cut a run from 4 paid calls to 2 and deleted the
+AI prompt file.
+
+The PDF stays attached rather than embedded as a Drive link: the agent reads the uploaded file, and
+it has no tool that reads Drive file contents.
+
+If the agent fails on a page (two rows created 2026-11-30 were never enriched), the page and file
+keep their original names.
+
+## History
+
+The sections below describe the earlier versions and are kept for context.
+
+### Why the scope was cut down
 
 The classic Zap's single AI call extracted 9 fields (currency, amount, counterparty, effective date,
 end date, agreement type, signatory emails, signed date, a free-text summary) and fanned out into a
@@ -50,7 +73,7 @@ this workflow only ever set `Agreement Name` and `File Link` — so it was purel
 Dennis asked to drop the classification step entirely rather than keep an AI call whose only output fed a
 naming convenience; the rename and the Notion title now use just `<signed date> <counterparty>`.
 
-## The counterparty bug that was fixed
+### The counterparty bug that was fixed
 
 Real production evidence, pulled from 7 real documents already sitting in the live Signed Agreements
 folder at build time — several of them repeatedly misidentified **Company Flow Pte. Ltd. (our own entity)**
@@ -80,7 +103,7 @@ string — never a placeholder — for internal-only documents. `standard/auto` 
 tier upgrade was needed, matching the pattern already established in `drive-invoice-to-xero` and
 `gmail-attachments-to-drive-by-type`.
 
-## What this Zap does NOT do
+### What this Zap does NOT do
 
 - Does not classify Agreement Type, or extract Currency, Amount, Effective Date, End Date, Signatory Email
   Addresses, or write an `AI summary` / `Additional Notes` — a separate Notion agent, triggered on new pages
@@ -93,7 +116,7 @@ tier upgrade was needed, matching the pattern already established in `drive-invo
   code still tries the template path first via the shared `createItemWithTemplate` helper, so nothing needs
   to change here if a default template is added in Notion later.
 
-## Live validation
+### Live validation
 
 Run through the deployed durable (not a synthetic payload) against a real, previously-unfiled document —
 `Terms and Conditions for pre-paid Talk Therapy Sessions.pdf`:
