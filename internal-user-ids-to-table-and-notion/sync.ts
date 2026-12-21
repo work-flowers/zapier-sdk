@@ -1,6 +1,6 @@
 // Source of truth: https://github.com/work-flowers/zapier-sdk/tree/main/internal-user-ids-to-table-and-notion
 //
-// Shared core for the five internal user-ID durables. Each deployment ships this
+// Shared core for the internal user-ID durables. Each deployment ships this
 // file plus a five-line `workflow.ts` that names its source (see the entry files
 // `workflow.<source>.ts` in this directory).
 //
@@ -27,13 +27,29 @@ const USER_ID_TABLE = "01JM3J9SG5X6S8GBSSC8AS28AT";
  *  member, so repo rule 5 (default templates on create) does not apply here. */
 const PEOPLE_DS = "a0791b07-11ac-8364-9113-07ea21165718";
 
-export type Source = "slack" | "harvest" | "linear" | "notion" | "zapier";
+export type Source =
+  | "slack"
+  | "harvest"
+  | "linear"
+  | "notion"
+  | "zapier"
+  | "lovable"
+  | "supercut"
+  | "calcom";
 
 interface SourceSpec {
   /** Column on the Zapier Table. */
   tableColumn: string;
-  /** Property on the Notion People data source. */
-  peopleProperty: string;
+  /** Property on the Notion People data source. Absent for a table-only
+   *  source, which never touches Notion. */
+  peopleProperty?: string;
+  /** Table-only: record the id on an EXISTING Table row and stop. No row is
+   *  created and nothing is mirrored to Notion, so a run costs 0 tasks. These
+   *  sources poll an app's member list, which can hold people who are not on
+   *  the team (clients, personal accounts), so only a person the Table already
+   *  tracks gets an id. The ids exist so offboarding can tell for certain
+   *  which apps someone had. */
+  tableOnly?: boolean;
   /** Pull `{ email, userId }` out of this source's trigger payload, or return a
    *  reason to skip. */
   extract: (p: any) => { email?: unknown; userId?: unknown; skip?: string };
@@ -91,12 +107,56 @@ const SOURCES: Record<Source, SourceSpec> = {
     peopleProperty: "Zapier User ID",
     extract: (p) => ({ email: p?.email, userId: p?.id }),
   },
+  // Lovable workspace members, via API by Zapier's "New Item From API" poll of
+  // GET /v1/workspaces/{id}/members (response filter `.data`, dedupe on
+  // `.user_id`). Table-only. External collaborators are guests on single
+  // projects, not team members, so they are skipped.
+  lovable: {
+    tableColumn: "Lovable User ID",
+    tableOnly: true,
+    extract: (p) => {
+      if (p?.role === "external_collaborator") {
+        return { skip: "lovable member is an external collaborator" };
+      }
+      return { email: p?.email, userId: p?.user_id };
+    },
+  },
+  // Supercut workspace members: GET https://api.supercut.ai/v1/workspace/members
+  // (response filter `.data.members`, dedupe on `.user_id`). Table-only.
+  supercut: {
+    tableColumn: "Supercut User ID",
+    tableOnly: true,
+    extract: (p) => ({
+      email: p?.email ?? p?.user?.email,
+      userId: p?.user_id ?? p?.user?.public_id,
+    }),
+  },
+  // Cal.com team memberships: GET https://api.cal.com/v2/teams/469322/memberships
+  // (response filter flattens each to { userId, accepted, role, email, name }).
+  // A pending invite has accepted=false; the poll's dedupe key carries
+  // `accepted`, so the acceptance fires again and is recorded then.
+  calcom: {
+    tableColumn: "Cal.com User ID",
+    tableOnly: true,
+    extract: (p) => {
+      if (p?.accepted === false) return { skip: "cal.com invite not yet accepted" };
+      return { email: p?.email ?? p?.user?.email, userId: p?.userId ?? p?.user?.id };
+    },
+  },
 };
+
+/** The team's own email domain. A table-only source member on it with no Table
+ *  row is a team member we failed to match (an alias such as
+ *  first.last@ instead of first@), so the run throws rather than skipping:
+ *  an unrecorded id would hide that app from their offboarding checklist. */
+const TEAM_EMAIL_DOMAIN = "work.flowers";
 
 /** Table column -> People property, for the full-mirror pass. Kept in one place
  *  so adding a system means touching `SOURCES` only. */
 const COLUMN_TO_PROPERTY: Record<string, string> = Object.fromEntries(
-  Object.values(SOURCES).map((s) => [s.tableColumn, s.peopleProperty]),
+  Object.values(SOURCES)
+    .filter((s) => s.peopleProperty)
+    .map((s) => [s.tableColumn, s.peopleProperty as string]),
 );
 
 /** Table columns caching the Notion join, written by this workflow. */
@@ -211,6 +271,46 @@ export async function runUserIdSync(ctx: any, source: Source, rawInput: unknown)
     }),
   );
   let row = hit?.data?.[0] ?? null;
+
+  if (spec.tableOnly) {
+    if (!row) {
+      // Already recorded on some row (backfilled by hand for an alias, or a
+      // replayed poll item)? Then there is nothing to do.
+      const byId = await ctx.step("find-table-row-by-id", async () =>
+        sdk.listTableRecords({
+          table: USER_ID_TABLE,
+          keyMode: "names",
+          filters: [{ fieldKey: spec.tableColumn, operator: "exact", value: userId }],
+          pageSize: 1,
+        }),
+      );
+      const known = byId?.data?.[0] ?? null;
+      if (known) {
+        console.log(`id already recorded on row ${known.id}; nothing to do`);
+        return { source, email, userId, tableRowId: known.id, tableUpdated: false, peopleSynced: false };
+      }
+      if (email.endsWith(`@${TEAM_EMAIL_DOMAIN}`)) {
+        throw new Error(
+          `${source} member ${email} (id ${userId}) is on ${TEAM_EMAIL_DOMAIN} but matches no row in the ` +
+            `User IDs Table, probably an email alias. Set "${spec.tableColumn}" on their row by hand.`,
+        );
+      }
+      const reason = "no Table row for this email (not a tracked team member)";
+      console.log(`skipping: ${reason}`);
+      return { skipped: true, reason, source, email };
+    }
+    const changed = str(row.data?.[spec.tableColumn]) !== userId;
+    if (changed) {
+      await ctx.step("update-table-row", async () =>
+        sdk.updateTableRecords({
+          table: USER_ID_TABLE,
+          keyMode: "names",
+          records: [{ id: row!.id, data: { [spec.tableColumn]: userId } }],
+        }),
+      );
+    }
+    return { source, email, userId, tableRowId: row.id, tableUpdated: changed, peopleSynced: false };
+  }
 
   if (!row) {
     const created = await ctx.step("create-table-row", async () =>

@@ -1,5 +1,5 @@
 {
-  "note": "One shared sync.ts deployed as FIVE workflows — one per source system. Each deployment publishes its own workflow.<source>.ts as workflow.ts plus sync.ts verbatim. Republish all five together whenever sync.ts changes.",
+  "note": "One shared sync.ts deployed as one workflow per source system. Each deployment publishes its own workflow.<source>.ts as workflow.ts plus sync.ts verbatim. Republish them all together whenever sync.ts changes (the pipeline does, since sync.ts is shared).",
   "deployments": [
     {
       "name": "internal-user-ids-slack",
@@ -91,6 +91,120 @@
       "created_at": "2026-07-26T02:26:33.799Z",
       "version_created_at": "2026-12-09T04:37:56.424Z",
       "description": "New Zapier team member -> Zapier ID on the User IDs Table + Notion People row."
+    },
+    {
+      "name": "internal-user-ids-lovable",
+      "source": "lovable",
+      "entry_file": "workflow.lovable.ts",
+      "workflow_id": null,
+      "current_version_id": null,
+      "trigger_url": null,
+      "enabled": null,
+      "is_private": false,
+      "deploy": {
+        "state": "pending-create",
+        "workflow_name": "internal-user-ids-lovable",
+        "description": "New Lovable workspace member (API by Zapier poll of GET /v1/workspaces/{id}/members, hourly) -> Lovable User ID on that person's existing row in the Internal User IDs Zapier Table. Table only: no Notion mirror, no new rows, 0 tasks. Source of truth: github.com/work-flowers/zapier-sdk/tree/main/internal-user-ids-to-table-and-notion",
+        "enable_on_publish": true,
+        "source_files": [
+          "workflow.ts",
+          "sync.ts"
+        ]
+      },
+      "trigger": {
+        "selected_api": "App235435CLIAPI@2.2.2",
+        "action": "poll",
+        "authentication_id": "0221d2c9-58a5-8b96-85e4-f40716f9f472",
+        "params": {
+          "method": "GET",
+          "url": "https://api.lovable.dev/v1/workspaces/eVu7HCS8xJgBYNihlzY5/members",
+          "query_params": [
+            "limit=100"
+          ],
+          "response_filter": ".data | map({user_id, email, name, role})",
+          "dedupe_key": ".user_id",
+          "_zap_polling_interval_minutes": 60
+        },
+        "params_note": "API by Zapier 'New Item From API' (polls are free). eVu7HCS8xJgBYNihlzY5 is the workFlowers Lovable workspace (Business plan, which the members endpoint needs). The endpoint returns accepted members with user_id, email, name, role and joined_at; limit max is 100, and the workspace had 3 members on 2026-12-21, so one page covers it. The filter drops joined_at so items carry only what the code reads. Existing members were backfilled by hand on 2026-12-21; if the first poll replays them anyway, each run finds the same id already on the row and writes nothing. `_zap_polling_interval_minutes` is the undocumented durable poll interval (verified 2026-11-04); hourly is plenty for team joins.",
+        "authentication_note": "API by Zapier connection for Lovable (Dennis, 2026-12-21): a workspace API key with workspaces:read, sent as Lovable-API-Key."
+      },
+      "cost": "0 tasks on every path: polls and Table reads/writes are free, and this source never calls Notion.",
+      "description": "New Lovable workspace member -> Lovable User ID on the User IDs Table (table only)."
+    },
+    {
+      "name": "internal-user-ids-supercut",
+      "source": "supercut",
+      "entry_file": "workflow.supercut.ts",
+      "workflow_id": null,
+      "current_version_id": null,
+      "trigger_url": null,
+      "enabled": null,
+      "is_private": false,
+      "deploy": {
+        "state": "pending-create",
+        "workflow_name": "internal-user-ids-supercut",
+        "description": "New Supercut workspace member (API by Zapier poll of GET /v1/workspace/members, hourly) -> Supercut User ID on that person's existing row in the Internal User IDs Zapier Table. Table only: no Notion mirror, no new rows, 0 tasks. Source of truth: github.com/work-flowers/zapier-sdk/tree/main/internal-user-ids-to-table-and-notion",
+        "enable_on_publish": true,
+        "source_files": [
+          "workflow.ts",
+          "sync.ts"
+        ]
+      },
+      "trigger": {
+        "selected_api": "App235435CLIAPI@2.2.2",
+        "action": "poll",
+        "authentication_id": "021ae280-5af3-881e-a573-751b11506c17",
+        "params": {
+          "method": "GET",
+          "url": "https://api.supercut.ai/v1/workspace/members",
+          "response_filter": ".data.members | map({user_id, email, name, role})",
+          "dedupe_key": ".user_id",
+          "_zap_polling_interval_minutes": 60
+        },
+        "params_note": "API by Zapier 'New Item From API' (polls are free). Verified 2026-12-21: the endpoint answers {data:{members:[{user_id, email, name, role, user:{...}}], next_cursor}}, 2 members, one page. Existing members were backfilled by hand on 2026-12-21; a replayed item finds its id already on a row and writes nothing. `_zap_polling_interval_minutes` is the undocumented durable poll interval (verified 2026-11-04).",
+        "authentication_note": "API by Zapier connection 'Supercut' (Dennis's token), the one supercut-to-youtube already uses."
+      },
+      "cost": "0 tasks on every path: polls and Table reads/writes are free, and this source never calls Notion.",
+      "description": "New Supercut workspace member -> Supercut User ID on the User IDs Table (table only)."
+    },
+    {
+      "name": "internal-user-ids-calcom",
+      "source": "calcom",
+      "entry_file": "workflow.calcom.ts",
+      "workflow_id": null,
+      "current_version_id": null,
+      "trigger_url": null,
+      "enabled": null,
+      "is_private": false,
+      "deploy": {
+        "state": "pending-create",
+        "workflow_name": "internal-user-ids-calcom",
+        "description": "New Cal.com member of the workFlowers team (API by Zapier poll of GET /v2/teams/469322/memberships, hourly) -> Cal.com User ID on that person's existing row in the Internal User IDs Zapier Table. Table only: no Notion mirror, no new rows, 0 tasks. Source of truth: github.com/work-flowers/zapier-sdk/tree/main/internal-user-ids-to-table-and-notion",
+        "enable_on_publish": true,
+        "source_files": [
+          "workflow.ts",
+          "sync.ts"
+        ]
+      },
+      "trigger": {
+        "selected_api": "App235435CLIAPI@2.2.2",
+        "action": "poll",
+        "authentication_id": "02da1a93-a8d6-8816-b0ea-c24b506f342c",
+        "params": {
+          "method": "GET",
+          "url": "https://api.cal.com/v2/teams/469322/memberships",
+          "query_params": [
+            "take=250"
+          ],
+          "response_filter": ".data | map({userId, accepted, role, email: .user.email, name: .user.name})",
+          "dedupe_key": "(.userId|tostring) + \"_\" + (.accepted|tostring)",
+          "_zap_polling_interval_minutes": 60
+        },
+        "params_note": "API by Zapier 'New Item From API' (polls are free). 469322 is the workFlowers team (GET /v2/teams, 2026-12-21; the account has no Cal.com organization). The filter flattens each membership and drops the user's bio and Stripe metadata. The dedupe key carries `accepted`, so a pending invite fires again once accepted (the run skips it while pending). Cal.com accounts can use email aliases (Dennis is dchiuten@, Nasri nasri.nasir@), which match no Table row: the three current members were backfilled by hand on 2026-12-21, and a new alias on work.flowers throws so it gets mapped by hand. `_zap_polling_interval_minutes` is the undocumented durable poll interval (verified 2026-11-04).",
+        "authentication_note": "API by Zapier connection 'Cal.com' (Dennis, 2026-12-21)."
+      },
+      "cost": "0 tasks on every path: polls and Table reads/writes are free, and this source never calls Notion.",
+      "description": "New Cal.com team member (workFlowers team 469322) -> Cal.com User ID on the User IDs Table (table only)."
     }
   ],
   "connections": {
@@ -103,11 +217,31 @@
   "table": {
     "id": "01JM3J9SG5X6S8GBSSC8AS28AT",
     "name": "User IDs",
-    "added_field": {
-      "id": "f15",
-      "name": "Notion People Page ID",
-      "type": "string"
-    }
+    "added_fields": [
+      {
+        "id": "f15",
+        "name": "Notion People Page ID",
+        "type": "string"
+      },
+      {
+        "id": "f16",
+        "name": "Lovable User ID",
+        "type": "string",
+        "added": "2026-12-21"
+      },
+      {
+        "id": "f17",
+        "name": "Supercut User ID",
+        "type": "string",
+        "added": "2026-12-21"
+      },
+      {
+        "id": "f18",
+        "name": "Cal.com User ID",
+        "type": "string",
+        "added": "2026-12-21"
+      }
+    ]
   },
   "notion": {
     "people_data_source_id": "a0791b07-11ac-8364-9113-07ea21165718",
