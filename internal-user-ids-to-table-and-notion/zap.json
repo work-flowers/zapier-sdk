@@ -43,7 +43,7 @@
       "current_version_id": "01a297de-aae7-7c44-a806-0cab46a79d93",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/Ae-1Qoz3F34YNq5LHrjKFw",
       "enabled": false,
-      "retired": "2026-12-10 — retired: work.flowers no longer uses Linear (Dennis). Disabled with disable_workflow. Code kept for reference. Only this deployment is retired, so the directory has no top-level retired key: a change to sync.ts still republishes it, and the publisher keeps it disabled.",
+      "retired": "2026-12-10 — retired: work.flowers no longer uses Linear (Dennis). Disabled with disable_workflow. Code kept for reference. Only this deployment is retired, so the directory has no top-level retired key. Since 2026-12-21 detect-changed-zaps.mjs leaves out any deployments[] entry with its own retired key, so a change to sync.ts no longer republishes it.",
       "trigger": {
         "selected_api": "WebHookCLIAPI@1.2.2",
         "action": "hook_v2",

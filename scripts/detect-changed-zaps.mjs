@@ -103,9 +103,15 @@ function affectedDeployments(zap, changedSourceFilesInDir, zapJsonChanged) {
     ? // An entry with no workflow_id and its own `deploy.state: "pending-create"`
       // is a NEW deployment added to an existing dir (a second trigger on the
       // same source): the publisher creates its container and publishes v1.
-      zap.deployments.map((d) =>
-        !d.workflow_id && d?.deploy?.state === "pending-create" ? { ...d, pendingCreate: true } : d,
-      )
+      // A deployment carrying its own `retired` note is left out entirely: a
+      // change to a shared module must not republish a Zap that was switched
+      // off for good (internal-user-ids-linear kept being republished,
+      // disabled, after its retirement on 2026-12-10).
+      zap.deployments
+        .filter((d) => !d.retired)
+        .map((d) =>
+          !d.workflow_id && d?.deploy?.state === "pending-create" ? { ...d, pendingCreate: true } : d,
+        )
     : zap?.workflow_id
       ? [{ name: zap.name || null, workflow_id: zap.workflow_id, enabled: zap.enabled, entry_file: "workflow.ts" }]
       : zap?.deploy?.state === "pending-create"
