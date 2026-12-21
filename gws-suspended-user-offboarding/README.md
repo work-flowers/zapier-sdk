@@ -16,7 +16,9 @@ Suspending someone in Google Workspace is the offboarding signal. This workflow 
    with a to-do per account. Google Workspace and a successful Harvest
    deactivation are ticked. The rest are left to do by hand:
    - Slack, Notion and Zapier, when the row has that system's id;
-   - 1Password and Claude, always, since every team member has both.
+   - a fixed list checked on every offboarding (`ALWAYS_CHECK` in
+     `workflow.ts`): 1Password, Claude and Lovable, which every team member
+     has, plus Bullet.so, BetterContact, Supercut, Scheduled.so and Cal.com.
 4. **Marks the Table row inactive** (`Active` false, plus a timestamp), which is
    also what stops a later edit to the suspended user from offboarding them twice.
 5. **DMs Dennis on Slack** with what was automated, what is left, and the task link.
@@ -60,6 +62,14 @@ Checked 2026-12-21. None of the manual ones has an API we can use on our plans.
 | Zapier | ❌ checkbox | No member-removal action; SCIM needs SSO provisioning |
 | 1Password | ❌ checkbox | Suspension by API needs the SCIM bridge |
 | Claude | ❌ checkbox | Team plan has no member-removal API; the Admin API is Enterprise only |
+| Lovable, Bullet.so, BetterContact, Supercut, Scheduled.so, Cal.com | ❌ checkbox | No member-removal API (Dennis, 2026-12-21) |
+
+The fixed list came from Dennis and from the Notion **Subscriptions** database
+(`23791b07-11ac-8190-8c69-000ba7ab0948`) on 2026-12-21: Lovable is the one
+team-wide subscription there that wasn't already covered. Subscriptions used
+only by Dennis (Apollo, Canva, Descript, Gamma, Smartlead, Xero, SimplePay
+and others) are left off. When a team-wide tool is added or dropped, change
+`ALWAYS_CHECK`.
 
 Signing in with Google to Slack, Notion and Claude stops working once the
 Google account is suspended, but existing sessions stay open until the account

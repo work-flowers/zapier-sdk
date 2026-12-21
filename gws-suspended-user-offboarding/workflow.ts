@@ -9,8 +9,9 @@
 //      one system whose API allows it on our plans.
 //   3. Create ONE Notion task for Dennis with a to-do per account: Harvest and
 //      Google ticked when done; Slack / Notion / Zapier (when the row has an id)
-//      and 1Password / Claude (everyone has them) left to do by hand, since
-//      none of them can remove a member by API on our plans.
+//      plus a fixed list (1Password, Claude, Lovable, Bullet.so, BetterContact,
+//      Supercut, Scheduled.so, Cal.com) left to do by hand, since none of them
+//      can remove a member by API on our plans.
 //   4. Mark the Table row inactive with a timestamp, then DM Dennis on Slack.
 // Linear was dropped: work.flowers no longer uses it.
 import { defineDurable } from "@zapier/zapier-durable";
@@ -121,11 +122,20 @@ export type Offboarding = {
   harvest: HarvestOutcome | null;
 };
 
-/** Accounts every team member is given, so every offboarding covers them
- *  whatever the Table holds. Neither can be done by API on our plans:
- *  1Password suspension needs the SCIM bridge, and Claude Team has no
- *  member-removal API (its Admin API is Enterprise only). */
-const EVERYONE_HAS = ["1Password", "Claude"];
+/** Accounts checked on every offboarding, whatever the Table holds: either
+ *  every team member gets them (1Password, Claude, Lovable) or Dennis listed
+ *  them (2026-12-21). None can remove a member by API on our plans, so each is
+ *  a checkbox. Add or drop a tool here; the order is the checklist's order. */
+const ALWAYS_CHECK: { name: string; how: string }[] = [
+  { name: "1Password", how: "suspend, then remove once their vault items are handed over (Admin console > People)" },
+  { name: "Claude", how: "remove from the team (Organization settings > Members > Remove from team)" },
+  { name: "Lovable", how: "remove from the workspace (Workspace settings > People)" },
+  { name: "Bullet.so", how: "remove their access" },
+  { name: "BetterContact", how: "remove their access" },
+  { name: "Supercut", how: "remove from the workspace" },
+  { name: "Scheduled.so", how: "remove their access" },
+  { name: "Cal.com", how: "remove from the team" },
+];
 
 /** Accounts still to remove by hand. */
 export function manualAccounts(o: Offboarding): string[] {
@@ -134,7 +144,7 @@ export function manualAccounts(o: Offboarding): string[] {
   if (o.notionId) out.push("Notion");
   if (o.zapierId) out.push("Zapier");
   if (o.harvestId && o.harvest?.status !== "deactivated") out.push("Harvest");
-  out.push(...EVERYONE_HAS);
+  out.push(...ALWAYS_CHECK.map((a) => a.name));
   return out;
 }
 
@@ -169,8 +179,7 @@ export function taskBody(o: Offboarding): string {
       "- [ ] Zapier: remove from the team and reassign their Zaps and connections (Settings > Members; no API on our plan)",
     );
   }
-  lines.push("- [ ] 1Password: suspend, then remove once their vault items are handed over (Admin console > People)");
-  lines.push("- [ ] Claude: remove from the team (Organization settings > Members > Remove from team)");
+  for (const a of ALWAYS_CHECK) lines.push(`- [ ] ${a.name}: ${a.how}`);
   return lines.join("\n");
 }
 
