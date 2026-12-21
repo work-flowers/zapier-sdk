@@ -21,7 +21,9 @@ flowchart TD
     B -- yes --> C["Resolve today's date<br/>in Asia/Singapore"]
     C --> D["Table lookup:<br/>Date = today AND Knoxx Notion Page ID = this task"]
     D --> F{"Row with a<br/>Time Entry ID?"}
-    F -- yes --> G["Harvest: Restart Timer<br/>(ae:595873)"] --> Z2(["restarted"])
+    F -- yes --> G["Harvest: Restart Timer<br/>(ae:595873)"]
+    G -- ok --> Z2(["restarted"])
+    G -- "can't restart a running timer" --> Z4(["already-running"])
     F -- no --> H["Harvest: Start Timer<br/>(ae:586042)<br/>project 48185265, task 26909407"]
     H --> I["Write mapping row<br/>(Time Entry ID, Date, Knoxx Notion Page ID)"]
     I --> Z3(["started"])
@@ -70,6 +72,8 @@ Between steps 2 and 3, clicks reach neither Zap, so keep the gap short. On cutov
 - **The Table's `Date` column is pinned to `YYYY-MM-DDT00:00:00Z`, which also changes behaviour from the classic Zap.** The classic Zap wrote a bare date, and Zapier Tables coerces a bare date in the account's timezone. As a result, its 110 Knoxx rows store the previous day at `T16:00:00Z`. Pinning midnight UTC matches the twin and the Linear-era rows. An `exact` search in one form never matches the other form, which is why the cutover-day caveat above exists.
 - **Empty pings are skipped. Any other unreadable payload throws.** Those are `{}`, `""`, `null`, and wrapper-only bodies such as `{"querystring":{}}`. A non-empty payload with no `data.id` raises an error, so a Notion payload change shows up as a red run.
 - **The Notion icon comes from the permalink's host, not from the icon input.** Harvest ignores `externalReferenceService` and `externalReferenceServiceIconUrl`. It sets the service to the permalink's host and looks up the icon in its own platform registry by that host. The registry knows `www.notion.so` but not `app.notion.com`, which is where Notion page URLs moved in 2026. Entries with an `app.notion.com` link got Harvest's "missing service" image, which shows as a broken icon in the timer widget. `harvestPermalink()` rewrites the link to `www.notion.so`, and those links still open the page. Checked 2026-10-28 against every Notion-linked entry since 2025-06: 98 with `www.notion.so` had the icon, and all 71 with `app.notion.com` had the missing image.
+- **Restarting a timer that is already running is a success, not an error (ZAP-101, 2026-12-21).** Harvest answers the Restart Timer action with a partner error, `can't restart a running timer`, when the entry is running. That means the timer the click asked for is already running, so `restart-timer` catches that one message *inside* the step (`isAlreadyRunningError()`) and the run returns `{ action: "already-running" }`. Left to throw, the step retried five times and ended as `StepExhaustedError`, which hides Harvest's message. Any other Harvest error still throws. Harvest allows one running timer per user, so a click on a task whose timer is already running, or a second click shortly after the first, lands here.
+- **A double click can still start two entries.** Two clicks seconds apart each look up the mapping Table before either has written its row, so both start a timer and both write a row for the same task and day (seen 2026-12-21, entries 3070130195 and 3070130430). The next click then restarts whichever row the lookup returns first. This is not fixed here.
 - **The start-timer output contract is inferred.** The Harvest actions are UI-authored custom actions (`ae:` prefix), so their output isn't introspectable. `timeEntryIdFrom()` reads `result.id` first, which is what the classic Zap mapped, then tries a few fallbacks. If none of them match, the run throws with the raw response rather than writing a broken row. The timer keeps running either way.
 
 ## Verified cases
@@ -82,4 +86,4 @@ Between steps 2 and 3, clicks reach neither Zap, so keep the gap short. On cutov
 | `{"foo":1}`, `{"data":{}}`, `{"data":{"id":""}}` | throws `Unrecognized payload (no data.id)` |
 | a real-shaped payload with another user's `source.user_id` | `{ skipped: "other-user" }` |
 
-The **start** and **restart** paths have not run yet, because each one starts a real Harvest timer.
+The **start** path has run for real since 2026-12-18; the **restart** path ran live for the first time on 2026-12-21, and failed (ZAP-101). `npm test` runs offline assertions over `isAlreadyRunningError()` (the real ZAP-101 error, plus Harvest's other errors, which must not match); the already-running branch inside the durable has not been run live.
