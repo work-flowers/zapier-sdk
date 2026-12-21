@@ -6,7 +6,7 @@
       "source": "slack",
       "entry_file": "workflow.slack.ts",
       "workflow_id": "019f9c3e-359d-7dc4-b6ad-16c8eb8565d8",
-      "current_version_id": "01a297de-6a96-7cce-9dac-ff78d05a4b28",
+      "current_version_id": "01a297e9-4d7d-7042-b789-28992d1fcfbf",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AU4bNBCosncaE_KMUIwAAQ",
       "enabled": true,
       "trigger": {
@@ -15,7 +15,7 @@
         "authentication_id": "020cae54-a27c-86d6-93a9-27b012c17e74"
       },
       "created_at": "2026-07-26T02:25:50.496Z",
-      "version_created_at": "2026-12-21T09:11:06.078Z",
+      "version_created_at": "2026-12-21T09:22:59.523Z",
       "description": "New Slack team member -> Slack User ID on the User IDs Table + Notion People row."
     },
     {
@@ -23,7 +23,7 @@
       "source": "harvest",
       "entry_file": "workflow.harvest.ts",
       "workflow_id": "019f9c3e-625d-7fe4-b93d-99487b76a0ae",
-      "current_version_id": "01a297de-8a7f-7c19-b194-dd4db79418f5",
+      "current_version_id": "01a297e9-71e2-7a9b-9b9d-1a63b136ea8c",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AQ9yB-qsVRh9kzpGMYzRHg",
       "enabled": true,
       "trigger": {
@@ -32,7 +32,7 @@
         "authentication_id": "02df9d5d-89ea-8dab-bb40-8ee0c2ac4362"
       },
       "created_at": "2026-07-26T02:26:01.951Z",
-      "version_created_at": "2026-12-21T09:11:14.182Z",
+      "version_created_at": "2026-12-21T09:23:08.843Z",
       "description": "New Harvest user -> Harvest User ID on the User IDs Table + Notion People row."
     },
     {
@@ -61,7 +61,7 @@
       "source": "notion",
       "entry_file": "workflow.notion.ts",
       "workflow_id": "019f9c3e-b565-7a36-8488-4db40d4f579b",
-      "current_version_id": "01a297de-cb65-7b08-8bb0-9e19e96f47c9",
+      "current_version_id": "01a297e9-964b-74f0-b885-e5a665371181",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AREOrKch5DStDiqln7YbXg",
       "enabled": true,
       "trigger": {
@@ -70,7 +70,7 @@
         "authentication_id": "02e68377-e369-8080-8fd5-a169206ab474"
       },
       "created_at": "2026-07-26T02:26:23.206Z",
-      "version_created_at": "2026-12-21T09:11:30.778Z",
+      "version_created_at": "2026-12-21T09:23:18.100Z",
       "description": "New Notion workspace user -> Notion User ID on the User IDs Table + links/backfills the Notion People row."
     },
     {
@@ -78,7 +78,7 @@
       "source": "zapier",
       "entry_file": "workflow.zapier.ts",
       "workflow_id": "019f9c3e-dec5-7d9f-bb70-a38cc7057a0d",
-      "current_version_id": "01a25918-049b-7313-a4bd-c1e8abf465e2",
+      "current_version_id": "01a297e9-b98e-7d96-b0dd-b8fb812aca18",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AUNvt9WmlbszMU0QhB6SyA",
       "enabled": true,
       "trigger": {
@@ -89,7 +89,7 @@
         }
       },
       "created_at": "2026-07-26T02:26:33.799Z",
-      "version_created_at": "2026-12-09T04:37:56.424Z",
+      "version_created_at": "2026-12-21T09:23:27.158Z",
       "description": "New Zapier team member -> Zapier ID on the User IDs Table + Notion People row."
     },
     {
