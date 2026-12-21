@@ -112,7 +112,7 @@
         ]
       },
       "trigger": {
-        "selected_api": "App235435CLIAPI@2.2.2",
+        "selected_api": "App235435CLIAPI@2.2.4",
         "action": "poll",
         "authentication_id": "0221d2c9-58a5-8b96-85e4-f40716f9f472",
         "params": {
@@ -151,7 +151,7 @@
         ]
       },
       "trigger": {
-        "selected_api": "App235435CLIAPI@2.2.2",
+        "selected_api": "App235435CLIAPI@2.2.4",
         "action": "poll",
         "authentication_id": "021ae280-5af3-881e-a573-751b11506c17",
         "params": {
@@ -187,7 +187,7 @@
         ]
       },
       "trigger": {
-        "selected_api": "App235435CLIAPI@2.2.2",
+        "selected_api": "App235435CLIAPI@2.2.4",
         "action": "poll",
         "authentication_id": "02da1a93-a8d6-8816-b0ea-c24b506f342c",
         "params": {
