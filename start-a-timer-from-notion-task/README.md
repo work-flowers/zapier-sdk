@@ -15,7 +15,9 @@ flowchart TD
     B -- yes --> C["Resolve today's date<br/>in Asia/Singapore"]
     C --> D["Table lookup:<br/>Date = today AND Notion Task Page ID = this task"]
     D --> E{"Row with a<br/>Time Entry ID?"}
-    E -- yes --> F["Harvest: Restart Timer<br/>(ae:595873)"] --> Z2(["restarted"])
+    E -- yes --> F["Harvest: Restart Timer<br/>(ae:595873)"] --> F2{"Harvest says<br/>already running?"}
+    F2 -- no --> Z2(["restarted"])
+    F2 -- yes --> Z6(["already-running"])
     E -- no --> G{"Task has a<br/>Project relation?"}
     G -- no --> Z3(["skip — no Project relation"])
     G -- yes --> H["Table lookup:<br/>Project Page ID = project AND is_active = true"]
@@ -35,6 +37,7 @@ flowchart TD
 |---|---|
 | Skip: clicked by someone else, no Project relation, project not mapped | 0 |
 | Restart today's timer | 1 |
+| Repeat click while today's timer is still running (Harvest refuses; a failed action is free) | 0 |
 | Start a new timer (mapping row is free) | 1 |
 
 The task and project lookups are free Table reads, so every click that does something costs

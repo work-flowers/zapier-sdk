@@ -170,6 +170,21 @@ function timeEntryIdFrom(res: unknown): string | null {
   );
 }
 
+/** True when Harvest refused a restart because the entry is already running
+ *  (a repeat click). The timer is then in the state the click asked for, so
+ *  it is not a failure. Matches that one message only: every other Harvest
+ *  error still fails the run. Seen 2026-12-21: the error arrives as
+ *  `Action execution failed: ... {'message': "can't restart a running timer"}`
+ *  with the same text in `errors[].detail`. */
+function isAlreadyRunningError(err: unknown): boolean {
+  const e = err as any;
+  const texts: unknown[] = [
+    e?.message,
+    ...(Array.isArray(e?.errors) ? e.errors.map((x: any) => x?.detail) : []),
+  ];
+  return texts.some((t) => typeof t === "string" && /can't restart a running timer/i.test(t));
+}
+
 // --- Workflow --------------------------------------------------------------
 // Harvest ignores the externalReferenceService / ServiceIconUrl inputs: it sets
 // the service to the permalink's host and looks the icon up in its own platform
@@ -232,18 +247,32 @@ const workflow = defineDurable(
     });
 
     if (existing) {
-      await ctx.step("restart-timer", async () =>
-        sdk.runAction({
-          appKey: HARVEST_APP_KEY,
-          actionType: "write",
-          actionKey: HARVEST_RESTART_TIMER,
-          connection: HARVEST_CONNECTION,
-          inputs: { timeEntryId: existing },
-        }),
+      // A second click while the entry is still running gets "can't restart a
+      // running timer" from Harvest. The timer is already running, which is
+      // what the click asked for, so report that instead of failing the run.
+      // Caught inside the step so it isn't retried; a failed action is free.
+      const outcome = await ctx.step("restart-timer", async () => {
+        try {
+          await sdk.runAction({
+            appKey: HARVEST_APP_KEY,
+            actionType: "write",
+            actionKey: HARVEST_RESTART_TIMER,
+            connection: HARVEST_CONNECTION,
+            inputs: { timeEntryId: existing },
+          });
+          return "restarted";
+        } catch (err) {
+          if (isAlreadyRunningError(err)) return "already-running";
+          throw err;
+        }
+      });
+      console.log(
+        outcome === "already-running"
+          ? `Harvest time entry ${existing} for ${task.taskId} is already running`
+          : `restarted Harvest time entry ${existing} for ${task.taskId}`,
       );
-      console.log(`restarted Harvest time entry ${existing} for ${task.taskId}`);
       return {
-        action: "restarted",
+        action: outcome,
         date,
         taskId: task.taskId,
         pageId: task.pageId,
