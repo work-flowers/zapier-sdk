@@ -82,7 +82,7 @@
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AUNvt9WmlbszMU0QhB6SyA",
       "enabled": true,
       "trigger": {
-        "selected_api": "ZapierManagerCLIAPI@1.5.0",
+        "selected_api": "ZapierManagerCLIAPI@1.8.2",
         "action": "team_member",
         "params": {
           "team": "20491667"

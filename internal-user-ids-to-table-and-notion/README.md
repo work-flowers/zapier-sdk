@@ -19,7 +19,7 @@ for certain which apps a departing person had.
 | `internal-user-ids-harvest` | `HarvestCLIAPI@1.0.14` · `new_user` | Harvest User ID | ✅ Live |
 | `internal-user-ids-linear` | `WebHookCLIAPI@1.1.1` · `hook_v2` (Linear posts its own webhook) | Linear User ID | ⏸️ Retired 2026-12-10 (no longer use Linear) |
 | `internal-user-ids-notion` | `App233228CLIAPI@1.0.1` · `new_user` | Notion User ID | ✅ Live |
-| `internal-user-ids-zapier` | `ZapierManagerCLIAPI@1.5.0` · `team_member` (team `20491667`) | Zapier ID | ✅ Live |
+| `internal-user-ids-zapier` | `ZapierManagerCLIAPI@1.8.2` · `team_member` (team `20491667`) | Zapier ID | ✅ Live |
 | `internal-user-ids-lovable` | `App235435CLIAPI@2.2.2` · `poll` (API by Zapier, `GET /v1/workspaces/{id}/members`, hourly) | Lovable User ID (Table only) | 🆕 Created on merge |
 | `internal-user-ids-supercut` | `App235435CLIAPI@2.2.2` · `poll` (API by Zapier, `GET /v1/workspace/members`, hourly) | Supercut User ID (Table only) | 🆕 Created on merge |
 | `internal-user-ids-calcom` | `App235435CLIAPI@2.2.2` · `poll` (API by Zapier, `GET /v2/teams/469322/memberships`, hourly) | Cal.com User ID (Table only) | 🆕 Created on merge |
