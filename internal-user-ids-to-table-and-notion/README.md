@@ -17,9 +17,9 @@ for certain which apps a departing person had.
 |---|---|---|---|
 | `internal-user-ids-slack` | `SlackCLIAPI@1.39.2` · `team_join` | Slack User ID | ✅ Live |
 | `internal-user-ids-harvest` | `HarvestCLIAPI@1.0.14` · `new_user` | Harvest User ID | ✅ Live |
-| `internal-user-ids-linear` | `WebHookCLIAPI@1.1.1` · `hook_v2` (Linear posts its own webhook) | Linear User ID | ⏸️ Retired 2026-12-10 (no longer use Linear) |
+| `internal-user-ids-linear` | `WebHookCLIAPI@1.1.1` · `hook_v2` (Linear posts its own webhook) | Linear User ID | ⏸️ Retired 2026-12-10 (no longer use Linear); not republished since 2026-12-21 |
 | `internal-user-ids-notion` | `App233228CLIAPI@1.0.1` · `new_user` | Notion User ID | ✅ Live |
-| `internal-user-ids-zapier` | `ZapierManagerCLIAPI@1.5.0` · `team_member` (team `20491667`) | Zapier ID | ✅ Live |
+| `internal-user-ids-zapier` | `ZapierManagerCLIAPI@1.8.2` · `team_member` (team `20491667`) | Zapier ID | ✅ Live |
 | `internal-user-ids-lovable` | `App235435CLIAPI@2.2.2` · `poll` (API by Zapier, `GET /v1/workspaces/{id}/members`, hourly) | Lovable User ID (Table only) | 🆕 Created on merge |
 | `internal-user-ids-supercut` | `App235435CLIAPI@2.2.2` · `poll` (API by Zapier, `GET /v1/workspace/members`, hourly) | Supercut User ID (Table only) | 🆕 Created on merge |
 | `internal-user-ids-calcom` | `App235435CLIAPI@2.2.2` · `poll` (API by Zapier, `GET /v2/teams/469322/memberships`, hourly) | Cal.com User ID (Table only) | 🆕 Created on merge |
@@ -69,12 +69,16 @@ member's id) and sets `tableOnly` in `SOURCES`. Such a run:
   stops. It never creates a row: these lists can hold clients and personal
   accounts, and every team member already has a row from
   [`gws-new-user-provisioning`](../gws-new-user-provisioning/).
-- on an email miss, checks whether the id is already on some row (a replayed
-  poll item, or an alias backfilled by hand) and does nothing if so. Otherwise a
-  member outside `work.flowers` is a logged skip, and one **on** `work.flowers`
-  **throws**: that is a team member signed up under an alias (Cal.com has
-  `dchiuten@` and `nasri.nasir@`), and an unrecorded id would hide the app from
-  their offboarding checklist. Fix it by setting the id on their row by hand.
+- on an email miss, tries the row's **Email Aliases** column (`f19`,
+  comma-separated, kept by hand). Dennis and Nasri sign up to Cal.com as
+  `dchiuten@` and `nasri.nasir@`, because their primary addresses belong to
+  Notion's own Cal.com workspace for Setup Session bookings.
+- failing that, checks whether the id is already on some row (a replayed poll
+  item) and does nothing if so. Otherwise a member outside `work.flowers` is a
+  logged skip, and one **on** `work.flowers` **throws**: a team member under an
+  address the Table doesn't know, whose unrecorded id would hide the app from
+  their offboarding checklist. Fix it by adding the address to their row's
+  Email Aliases.
 - never touches Notion, so every path is 0 tasks.
 - sees only joins. Polling never replays existing members, so a new source needs
   a one-off backfill of the current members when it is added. Removals aren't
@@ -206,7 +210,7 @@ workspace-wide.
 
 Columns added to the Zapier Table: `Notion People Page ID` (`f15`); `Lovable User ID`
 (`f16`), `Supercut User ID` (`f17`) and `Cal.com User ID` (`f18`) on 2026-12-21, for the
-table-only sources.
+table-only sources; `Email Aliases` (`f19`) the same day, read by them.
 
 Column ↔ property mapping — note the one name mismatch:
 

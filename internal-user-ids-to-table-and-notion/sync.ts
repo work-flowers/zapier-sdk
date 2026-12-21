@@ -145,10 +145,10 @@ const SOURCES: Record<Source, SourceSpec> = {
   },
 };
 
-/** The team's own email domain. A table-only source member on it with no Table
- *  row is a team member we failed to match (an alias such as
- *  first.last@ instead of first@), so the run throws rather than skipping:
- *  an unrecorded id would hide that app from their offboarding checklist. */
+/** The team's own email domain. A table-only source member on it whose email
+ *  matches neither a row's Email nor its Email Aliases is a team member we
+ *  failed to match, so the run throws rather than skipping: an unrecorded id
+ *  would hide that app from their offboarding checklist. */
 const TEAM_EMAIL_DOMAIN = "work.flowers";
 
 /** Table column -> People property, for the full-mirror pass. Kept in one place
@@ -158,6 +158,11 @@ const COLUMN_TO_PROPERTY: Record<string, string> = Object.fromEntries(
     .filter((s) => s.peopleProperty)
     .map((s) => [s.tableColumn, s.peopleProperty as string]),
 );
+
+/** Other addresses a person signs up to apps with, comma-separated and
+ *  maintained by hand. Dennis and Nasri use aliases on Cal.com because their
+ *  primary addresses belong to Notion's own Cal.com workspace. */
+const EMAIL_ALIASES_COLUMN = "Email Aliases";
 
 /** Table columns caching the Notion join, written by this workflow. */
 const NOTION_USER_ID_COLUMN = "Notion User ID";
@@ -273,6 +278,24 @@ export async function runUserIdSync(ctx: any, source: Source, rawInput: unknown)
   let row = hit?.data?.[0] ?? null;
 
   if (spec.tableOnly) {
+    if (!row) {
+      // An address listed under Email Aliases. `icontains` can also hit a
+      // longer address that contains this one, so confirm an exact entry.
+      const byAlias = await ctx.step("find-table-row-by-alias", async () =>
+        sdk.listTableRecords({
+          table: USER_ID_TABLE,
+          keyMode: "names",
+          filters: [{ fieldKey: EMAIL_ALIASES_COLUMN, operator: "icontains", value: email }],
+          pageSize: 10,
+        }),
+      );
+      row =
+        (byAlias?.data ?? []).find((r: any) =>
+          String(r?.data?.[EMAIL_ALIASES_COLUMN] ?? "")
+            .split(/[,\s]+/)
+            .some((a) => a.trim().toLowerCase() === email),
+        ) ?? null;
+    }
     if (!row) {
       // Already recorded on some row (backfilled by hand for an alias, or a
       // replayed poll item)? Then there is nothing to do.

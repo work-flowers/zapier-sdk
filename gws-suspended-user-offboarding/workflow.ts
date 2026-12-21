@@ -8,10 +8,10 @@
 //   2. Deactivate them in Harvest (PATCH /v2/users/{id} is_active=false), the
 //      one system whose API allows it on our plans.
 //   3. Create ONE Notion task for Dennis with a to-do per account: Harvest and
-//      Google ticked when done; Slack / Notion / Zapier (when the row has an id)
-//      plus a fixed list (1Password, Claude, Lovable, Bullet.so, BetterContact,
-//      Supercut, Scheduled.so, Cal.com) left to do by hand, since none of them
-//      can remove a member by API on our plans.
+//      Google ticked when done; Slack / Notion / Zapier / Lovable / Supercut /
+//      Cal.com (when the row has an id) plus a fixed list (1Password, Claude,
+//      Bullet.so, BetterContact, Scheduled.so) left to do by hand, since none
+//      of them can remove a member by API on our plans.
 //   4. Mark the Table row inactive with a timestamp, then DM Dennis on Slack.
 // Linear was dropped: work.flowers no longer uses it.
 import { defineDurable } from "@zapier/zapier-durable";
@@ -22,7 +22,9 @@ const sdk = createZapierSdk();
 // --- Bindings --------------------------------------------------------------
 /** Zapier Table "Internal User IDs". keyMode "ids": f2 Email, f3 Slack User ID,
  *  f4 Harvest User ID, f6 Notion User ID, f7 Zapier ID, f10 Active,
- *  f11 deactivation timestamp, f13/f14 First/Last Name. */
+ *  f11 deactivation timestamp, f13/f14 First/Last Name, f16 Lovable User ID,
+ *  f17 Supercut User ID, f18 Cal.com User ID. The last three are filled by the
+ *  table-only polls in internal-user-ids-to-table-and-notion. */
 const USER_ID_TABLE = "01JM3J9SG5X6S8GBSSC8AS28AT";
 
 const NOTION_CONNECTION = "notion_wf";
@@ -119,22 +121,31 @@ export type Offboarding = {
   notionId: string | null;
   zapierId: string | null;
   harvestId: string | null;
+  lovableId: string | null;
+  supercutId: string | null;
+  calcomId: string | null;
   harvest: HarvestOutcome | null;
 };
 
 /** Accounts checked on every offboarding, whatever the Table holds: either
- *  every team member gets them (1Password, Claude, Lovable) or Dennis listed
- *  them (2026-12-21). None can remove a member by API on our plans, so each is
- *  a checkbox. Add or drop a tool here; the order is the checklist's order. */
+ *  every team member gets them (1Password, Claude) or Dennis listed them
+ *  (2026-12-21) and nothing records who has them. None can remove a member by
+ *  API on our plans, so each is a checkbox. Add or drop a tool here; the order
+ *  is the checklist's order. */
 const ALWAYS_CHECK: { name: string; how: string }[] = [
   { name: "1Password", how: "suspend, then remove once their vault items are handed over (Admin console > People)" },
   { name: "Claude", how: "remove from the team (Organization settings > Members > Remove from team)" },
-  { name: "Lovable", how: "remove from the workspace (Workspace settings > People)" },
   { name: "Bullet.so", how: "remove their access" },
   { name: "BetterContact", how: "remove their access" },
-  { name: "Supercut", how: "remove from the workspace" },
   { name: "Scheduled.so", how: "remove their access" },
-  { name: "Cal.com", how: "remove from the team" },
+];
+
+/** Apps whose membership the Table records (free polls fill the ids), so each
+ *  is listed only when the person's row has an id. */
+const ID_CHECK: { name: string; id: (o: Offboarding) => string | null; how: string }[] = [
+  { name: "Lovable", id: (o) => o.lovableId, how: "remove from the workspace (Workspace settings > People)" },
+  { name: "Supercut", id: (o) => o.supercutId, how: "remove from the workspace" },
+  { name: "Cal.com", id: (o) => o.calcomId, how: "remove from the workFlowers team" },
 ];
 
 /** Accounts still to remove by hand. */
@@ -144,6 +155,7 @@ export function manualAccounts(o: Offboarding): string[] {
   if (o.notionId) out.push("Notion");
   if (o.zapierId) out.push("Zapier");
   if (o.harvestId && o.harvest?.status !== "deactivated") out.push("Harvest");
+  out.push(...ID_CHECK.filter((a) => a.id(o)).map((a) => a.name));
   out.push(...ALWAYS_CHECK.map((a) => a.name));
   return out;
 }
@@ -178,6 +190,10 @@ export function taskBody(o: Offboarding): string {
     lines.push(
       "- [ ] Zapier: remove from the team and reassign their Zaps and connections (Settings > Members; no API on our plan)",
     );
+  }
+  for (const a of ID_CHECK) {
+    const id = a.id(o);
+    if (id) lines.push(`- [ ] ${a.name}: ${a.how} (user ${id})`);
   }
   for (const a of ALWAYS_CHECK) lines.push(`- [ ] ${a.name}: ${a.how}`);
   return lines.join("\n");
@@ -256,6 +272,9 @@ const workflow = defineDurable("gws-suspended-user-offboarding", async (ctx, raw
     harvestId: str(d.f4),
     notionId: str(d.f6),
     zapierId: str(d.f7),
+    lovableId: str(d.f16),
+    supercutId: str(d.f17),
+    calcomId: str(d.f18),
     harvest: null,
   };
 
