@@ -1,12 +1,12 @@
 {
   "name": "gws-suspended-user-offboarding",
-  "workflow_id": null,
-  "current_version_id": null,
-  "trigger_url": null,
-  "enabled": false,
+  "workflow_id": "01a297da-ce58-7fe9-a0b3-618cb10264e8",
+  "current_version_id": "01a297da-f5ad-7b8b-b469-05733b935955",
+  "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AikkCBBlGj3ZWe5MesZElJg",
+  "enabled": true,
   "is_private": false,
   "deploy": {
-    "state": "pending-create",
+    "state": "published",
     "workflow_name": "gws-suspended-user-offboarding",
     "description": "Google Workspace user suspended -> active row in the Internal User IDs Table (free) -> deactivate them in Harvest -> one Notion task for Dennis with a to-do per account (Harvest ticked when done; Slack, Notion and Zapier when the row has their id, plus 1Password, Claude, Lovable, Bullet.so, BetterContact, Supercut, Scheduled.so and Cal.com, to remove by hand) -> mark the Table row inactive -> Slack DM to Dennis. Replaces the classic 'Deactivate User Accounts' Zap. Source of truth: github.com/work-flowers/zapier-sdk/tree/main/gws-suspended-user-offboarding",
     "enable_on_publish": true,
