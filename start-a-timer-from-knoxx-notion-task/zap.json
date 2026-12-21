@@ -1,7 +1,7 @@
 {
   "name": "start-a-timer-from-knoxx-notion-task",
   "workflow_id": "01a0f05b-ba10-76f3-9fc1-a596551d4db2",
-  "current_version_id": "01a2591b-7149-7d1f-bf1e-d99cec900063",
+  "current_version_id": "01a296a2-0093-70e5-9fac-ac08069c6ae9",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AYPMY-6P-xJaqT0pIV7JIw",
   "enabled": true,
   "is_private": false,
