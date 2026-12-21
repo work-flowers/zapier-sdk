@@ -8,8 +8,8 @@ onto their row in Notion's native **People** data source
 
 Durable port of five classic Zaps, one per source system. All five were
 `trigger → Table find-or-create → filter → Table update`; the Notion mirror is
-added functionality. A sixth, **table-only** deployment (Lovable, 2026-12-21)
-records an app's user id on the Table and nothing else, so
+added functionality. Three **table-only** deployments (Lovable, Supercut and
+Cal.com, 2026-12-21) record an app's user id on the Table and nothing else, so
 [`gws-suspended-user-offboarding`](../gws-suspended-user-offboarding/) can tell
 for certain which apps a departing person had.
 
@@ -21,6 +21,8 @@ for certain which apps a departing person had.
 | `internal-user-ids-notion` | `App233228CLIAPI@1.0.1` · `new_user` | Notion User ID | ✅ Live |
 | `internal-user-ids-zapier` | `ZapierManagerCLIAPI@1.5.0` · `team_member` (team `20491667`) | Zapier ID | ✅ Live |
 | `internal-user-ids-lovable` | `App235435CLIAPI@2.2.2` · `poll` (API by Zapier, `GET /v1/workspaces/{id}/members`, hourly) | Lovable User ID (Table only) | 🆕 Created on merge |
+| `internal-user-ids-supercut` | `App235435CLIAPI@2.2.2` · `poll` (API by Zapier, `GET /v1/workspace/members`, hourly) | Supercut User ID (Table only) | 🆕 Created on merge |
+| `internal-user-ids-calcom` | `App235435CLIAPI@2.2.2` · `poll` (API by Zapier, `GET /v2/teams/469322/memberships`, hourly) | Cal.com User ID (Table only) | 🆕 Created on merge |
 
 > ⏸️ **Retired 2026-12-10:** work.flowers no longer uses Linear, so the Linear
 > deployment is disabled and nothing below needs doing. Kept for reference.
@@ -66,8 +68,13 @@ member's id) and sets `tableOnly` in `SOURCES`. Such a run:
 - writes the id onto the person's **existing** Table row, matched on email, and
   stops. It never creates a row: these lists can hold clients and personal
   accounts, and every team member already has a row from
-  [`gws-new-user-provisioning`](../gws-new-user-provisioning/). A member with no
-  row is a logged skip.
+  [`gws-new-user-provisioning`](../gws-new-user-provisioning/).
+- on an email miss, checks whether the id is already on some row (a replayed
+  poll item, or an alias backfilled by hand) and does nothing if so. Otherwise a
+  member outside `work.flowers` is a logged skip, and one **on** `work.flowers`
+  **throws**: that is a team member signed up under an alias (Cal.com has
+  `dchiuten@` and `nasri.nasir@`), and an unrecorded id would hide the app from
+  their offboarding checklist. Fix it by setting the id on their row by hand.
 - never touches Notion, so every path is 0 tasks.
 - sees only joins. Polling never replays existing members, so a new source needs
   a one-off backfill of the current members when it is added. Removals aren't
@@ -75,9 +82,12 @@ member's id) and sets `tableOnly` in `SOURCES`. Such a run:
 
 | Source | Endpoint | Skips | Backfill |
 |---|---|---|---|
-| Lovable | `GET https://api.lovable.dev/v1/workspaces/eVu7HCS8xJgBYNihlzY5/members` (Business plan, `workspaces:read` key) | `role: external_collaborator` | 2026-12-21: Dennis, Peter, Nasri (all three members) |
-| Supercut | not yet | | needs an API by Zapier connection |
-| Cal.com | not yet | | needs an API by Zapier connection |
+| Lovable | `GET https://api.lovable.dev/v1/workspaces/eVu7HCS8xJgBYNihlzY5/members` (Business plan, `workspaces:read` key) | `role: external_collaborator` | 2026-12-21: Dennis, Peter, Nasri (all members) |
+| Supercut | `GET https://api.supercut.ai/v1/workspace/members` | none | 2026-12-21: Dennis, Nasri (all members) |
+| Cal.com | `GET https://api.cal.com/v2/teams/469322/memberships` (workFlowers team) | `accepted: false` (the dedupe key includes `accepted`, so acceptance fires again) | 2026-12-21: Dennis, Peter, Nasri (all members; Dennis and Nasri by hand, since their Cal.com emails are aliases) |
+
+Response filters keep only the fields the code reads, so bios and Cal.com's
+Stripe metadata never reach Zapier's run history.
 
 To add one: an `App235435CLIAPI` connection with the app's key, a Table column,
 a `SOURCES` entry with `tableOnly: true`, an entry file, a `pending-create`
@@ -101,10 +111,14 @@ flowchart TD
     T3[Linear webhook] --> X
     T4[Notion new_user] --> X
     T5[Zapier Manager team_member] --> X
-    T6[Lovable member poll] --> L
-    L[["skip external collaborators;<br/>find Table row by Email"]] --> LR{row exists?}
-    LR -- no --> NOOP2([skip: not a tracked team member])
-    LR -- yes --> LU([set Lovable User ID if it changed;<br/>no Notion])
+    T6[Lovable / Supercut / Cal.com member polls] --> L
+    L[["skip external collaborators and pending invites;<br/>find Table row by Email"]] --> LR{row exists?}
+    LR -- yes --> LU([set the app's User ID if it changed;<br/>no Notion])
+    LR -- no --> LI{id already on a row?}
+    LI -- yes --> NOOP3([nothing to do])
+    LI -- no --> LD{work.flowers email?}
+    LD -- no --> NOOP2([skip: not a tracked team member])
+    LD -- yes --> ERR([throw: alias, map by hand])
 
     X[["extract { email, userId }<br/>skip bots / non-person / wrong webhook type"]] --> V{valid email<br/>and user id?}
     V -- no --> NOOP([no-op])
@@ -180,8 +194,8 @@ below are from the code.
 | First link: query People, read, update | 3 |
 
 Table reads and writes are free, so a new hire costs at most about 3 tasks per source
-system, ~15 across all five. The table-only Lovable deployment is 0 tasks on every path
-(free poll, free Table read and write), at about one run per new Lovable member.
+system, ~15 across all five. The three table-only deployments are 0 tasks on every path
+(free poll, free Table reads and writes), at about one run per new member of each app.
 
 ## Schema
 
@@ -192,7 +206,7 @@ workspace-wide.
 
 Columns added to the Zapier Table: `Notion People Page ID` (`f15`); `Lovable User ID`
 (`f16`), `Supercut User ID` (`f17`) and `Cal.com User ID` (`f18`) on 2026-12-21, for the
-table-only sources. Supercut and Cal.com have no deployment yet.
+table-only sources.
 
 Column ↔ property mapping — note the one name mismatch:
 

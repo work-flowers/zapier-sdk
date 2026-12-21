@@ -27,7 +27,15 @@ const USER_ID_TABLE = "01JM3J9SG5X6S8GBSSC8AS28AT";
  *  member, so repo rule 5 (default templates on create) does not apply here. */
 const PEOPLE_DS = "a0791b07-11ac-8364-9113-07ea21165718";
 
-export type Source = "slack" | "harvest" | "linear" | "notion" | "zapier" | "lovable";
+export type Source =
+  | "slack"
+  | "harvest"
+  | "linear"
+  | "notion"
+  | "zapier"
+  | "lovable"
+  | "supercut"
+  | "calcom";
 
 interface SourceSpec {
   /** Column on the Zapier Table. */
@@ -113,7 +121,35 @@ const SOURCES: Record<Source, SourceSpec> = {
       return { email: p?.email, userId: p?.user_id };
     },
   },
+  // Supercut workspace members: GET https://api.supercut.ai/v1/workspace/members
+  // (response filter `.data.members`, dedupe on `.user_id`). Table-only.
+  supercut: {
+    tableColumn: "Supercut User ID",
+    tableOnly: true,
+    extract: (p) => ({
+      email: p?.email ?? p?.user?.email,
+      userId: p?.user_id ?? p?.user?.public_id,
+    }),
+  },
+  // Cal.com team memberships: GET https://api.cal.com/v2/teams/469322/memberships
+  // (response filter flattens each to { userId, accepted, role, email, name }).
+  // A pending invite has accepted=false; the poll's dedupe key carries
+  // `accepted`, so the acceptance fires again and is recorded then.
+  calcom: {
+    tableColumn: "Cal.com User ID",
+    tableOnly: true,
+    extract: (p) => {
+      if (p?.accepted === false) return { skip: "cal.com invite not yet accepted" };
+      return { email: p?.email ?? p?.user?.email, userId: p?.userId ?? p?.user?.id };
+    },
+  },
 };
+
+/** The team's own email domain. A table-only source member on it with no Table
+ *  row is a team member we failed to match (an alias such as
+ *  first.last@ instead of first@), so the run throws rather than skipping:
+ *  an unrecorded id would hide that app from their offboarding checklist. */
+const TEAM_EMAIL_DOMAIN = "work.flowers";
 
 /** Table column -> People property, for the full-mirror pass. Kept in one place
  *  so adding a system means touching `SOURCES` only. */
@@ -238,6 +274,27 @@ export async function runUserIdSync(ctx: any, source: Source, rawInput: unknown)
 
   if (spec.tableOnly) {
     if (!row) {
+      // Already recorded on some row (backfilled by hand for an alias, or a
+      // replayed poll item)? Then there is nothing to do.
+      const byId = await ctx.step("find-table-row-by-id", async () =>
+        sdk.listTableRecords({
+          table: USER_ID_TABLE,
+          keyMode: "names",
+          filters: [{ fieldKey: spec.tableColumn, operator: "exact", value: userId }],
+          pageSize: 1,
+        }),
+      );
+      const known = byId?.data?.[0] ?? null;
+      if (known) {
+        console.log(`id already recorded on row ${known.id}; nothing to do`);
+        return { source, email, userId, tableRowId: known.id, tableUpdated: false, peopleSynced: false };
+      }
+      if (email.endsWith(`@${TEAM_EMAIL_DOMAIN}`)) {
+        throw new Error(
+          `${source} member ${email} (id ${userId}) is on ${TEAM_EMAIL_DOMAIN} but matches no row in the ` +
+            `User IDs Table, probably an email alias. Set "${spec.tableColumn}" on their row by hand.`,
+        );
+      }
       const reason = "no Table row for this email (not a tracked team member)";
       console.log(`skipping: ${reason}`);
       return { skipped: true, reason, source, email };
