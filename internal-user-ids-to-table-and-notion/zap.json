@@ -6,7 +6,7 @@
       "source": "slack",
       "entry_file": "workflow.slack.ts",
       "workflow_id": "019f9c3e-359d-7dc4-b6ad-16c8eb8565d8",
-      "current_version_id": "01a25917-8c69-7576-b268-64b1ce35c699",
+      "current_version_id": "01a297de-6a96-7cce-9dac-ff78d05a4b28",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AU4bNBCosncaE_KMUIwAAQ",
       "enabled": true,
       "trigger": {
@@ -15,7 +15,7 @@
         "authentication_id": "020cae54-a27c-86d6-93a9-27b012c17e74"
       },
       "created_at": "2026-07-26T02:25:50.496Z",
-      "version_created_at": "2026-12-09T04:37:25.577Z",
+      "version_created_at": "2026-12-21T09:11:06.078Z",
       "description": "New Slack team member -> Slack User ID on the User IDs Table + Notion People row."
     },
     {
@@ -23,7 +23,7 @@
       "source": "harvest",
       "entry_file": "workflow.harvest.ts",
       "workflow_id": "019f9c3e-625d-7fe4-b93d-99487b76a0ae",
-      "current_version_id": "01a25917-aa64-7d22-9262-9a4d1f7be4f5",
+      "current_version_id": "01a297de-8a7f-7c19-b194-dd4db79418f5",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AQ9yB-qsVRh9kzpGMYzRHg",
       "enabled": true,
       "trigger": {
@@ -32,7 +32,7 @@
         "authentication_id": "02df9d5d-89ea-8dab-bb40-8ee0c2ac4362"
       },
       "created_at": "2026-07-26T02:26:01.951Z",
-      "version_created_at": "2026-12-09T04:37:33.343Z",
+      "version_created_at": "2026-12-21T09:11:14.182Z",
       "description": "New Harvest user -> Harvest User ID on the User IDs Table + Notion People row."
     },
     {
@@ -40,7 +40,7 @@
       "source": "linear",
       "entry_file": "workflow.linear.ts",
       "workflow_id": "019f9c3e-8c90-7a94-a710-6d86600858e4",
-      "current_version_id": "01a25917-c851-77f5-81cd-7d1ca05a99cf",
+      "current_version_id": "01a297de-aae7-7c44-a806-0cab46a79d93",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/Ae-1Qoz3F34YNq5LHrjKFw",
       "enabled": false,
       "retired": "2026-12-10 — retired: work.flowers no longer uses Linear (Dennis). Disabled with disable_workflow. Code kept for reference. Only this deployment is retired, so the directory has no top-level retired key: a change to sync.ts still republishes it, and the publisher keeps it disabled.",
@@ -53,7 +53,7 @@
         "webhook_url_note": "This is the target for Linear's outgoing webhook (Linear > Settings > API > Webhooks). It is NOT returned by get-workflow's top level — it lives at `triggers[0].details.webhook_url`. The `trigger_url` above is the durable's internal endpoint and requires a JWT; do not point Linear at it."
       },
       "created_at": "2026-07-26T02:26:12.754Z",
-      "version_created_at": "2026-12-09T04:37:40.913Z",
+      "version_created_at": "2026-12-21T09:11:22.502Z",
       "description": "Linear user webhook -> Linear User ID on the User IDs Table + Notion People row."
     },
     {
@@ -61,7 +61,7 @@
       "source": "notion",
       "entry_file": "workflow.notion.ts",
       "workflow_id": "019f9c3e-b565-7a36-8488-4db40d4f579b",
-      "current_version_id": "01a25917-e652-7337-a6a8-307399dd4a7a",
+      "current_version_id": "01a297de-cb65-7b08-8bb0-9e19e96f47c9",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AREOrKch5DStDiqln7YbXg",
       "enabled": true,
       "trigger": {
@@ -70,7 +70,7 @@
         "authentication_id": "02e68377-e369-8080-8fd5-a169206ab474"
       },
       "created_at": "2026-07-26T02:26:23.206Z",
-      "version_created_at": "2026-12-09T04:37:48.621Z",
+      "version_created_at": "2026-12-21T09:11:30.778Z",
       "description": "New Notion workspace user -> Notion User ID on the User IDs Table + links/backfills the Notion People row."
     },
     {
