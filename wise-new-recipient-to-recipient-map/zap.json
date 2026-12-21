@@ -1,7 +1,7 @@
 {
   "name": "wise-new-recipient-to-recipient-map",
   "workflow_id": "01a26dd4-09cf-77b2-be6c-61d96cf3629d",
-  "current_version_id": "01a2772d-b9a7-72da-ab6b-e24ab50b0850",
+  "current_version_id": "01a29800-caa7-7e52-969b-ee9f82ad3375",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AvjcwV7S4OTKjVKvl1XjY_U",
   "enabled": true,
   "is_private": false,
