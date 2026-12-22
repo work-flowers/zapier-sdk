@@ -79,9 +79,9 @@ in 26 days, `sweep` 26 runs and ~40 tasks).
 
 On `calendar-event`, 96% of runs were free skips, 70 runs created one note (1 task), 22 were
 reschedules (2), and one burst of 13 was a new series plus a backlog. The sweep cost 1 to 4
-a day, average 1.5. The 22 reschedules were also paid by
-[`gcal-event-updated-to-meeting-note`](../gcal-event-updated-to-meeting-note/), which runs the
-same logic on the same trigger until it is disabled.
+a day, average 1.5. The 22 reschedules were also paid for by
+[`gcal-event-updated-to-meeting-note`](../gcal-event-updated-to-meeting-note/), which ran the
+same logic on the same trigger until it was disabled on 2026-12-22.
 
 ## What counts as a meeting
 
@@ -163,13 +163,9 @@ Either deployment accepts any of these (the code is the same):
 
 ## Cutover from gcal-event-updated-to-meeting-note
 
-1. Merge. The pipeline creates both deployments, enabled.
-2. Confirm on the `calendar-event` deployment (`list-workflow-runs`):
-   - one real reschedule: output `path: "reschedule", updated: true`;
-   - one real new meeting: output `path: "one-off"` or `"series"`.
-3. `npx zapier-sdk --stability experimental disable-workflow 019fb770-139b-74ca-bf9b-fec7ea0c9c3b`, then mark [`gcal-event-updated-to-meeting-note`](../gcal-event-updated-to-meeting-note/) retired in its README, `zap.json` and the root index.
+Done 2026-12-22. By then the `calendar-event` deployment had handled 15 real reschedules and created 43 new one-off notes since 2026-12-01, so the old Zap (`019fb770-139b-74ca-bf9b-fec7ea0c9c3b`) was disabled and marked retired. Leave it off: with both on, each reschedule is written and paid for twice.
 
-Running both until step 3 is safe: on a reschedule both write the same `Date` and refresh the same row, and only this Zap creates notes.
+**Why the reschedule step stays.** Notion's own calendar sync does not reliably move a note first. Checked 2026-12-22 against Notion's version history: a meeting moved on 2026-12-14 still had the old date on its note about 2 minutes later, and Zapier made the only recorded change. Whether Notion would have caught up later is not known. `titleMentionsMoved: 0` in a run's output is not proof that Notion got there first.
 
 ## Known limits
 
