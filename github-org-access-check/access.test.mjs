@@ -30,6 +30,7 @@ test("active wins over inactive; inactive alone alerts", () => {
 
 test("untracked people alert, worded per list", () => {
   assert.match(alertText("octocat", "member", null), /member of the work-flowers/);
+  assert.match(alertText("octocat", "member", null), /Notion People profile/);
   assert.match(alertText("octocat", "outside_collaborator", null), /outside collaborator/);
 });
 

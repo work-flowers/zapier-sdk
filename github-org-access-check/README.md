@@ -27,12 +27,13 @@ flowchart TD
     L -- yes --> F[find the username in<br/>Internal User IDs, free]
     F -- active row --> OK([tracked, nothing to do])
     F -- inactive row --> D1[Slack DM: offboarded person<br/>has access]
-    F -- no row --> D2[Slack DM: add the username,<br/>or ignore if it's a client]
+    F -- no row --> D2[Slack DM: add the username<br/>in Notion People,<br/>or ignore if it's a client]
 ```
 
 GitHub's lists hold no email address, so nothing can match a username to a
-person automatically. The **GitHub Username** column (`f20`) is filled in by
-hand at onboarding.
+person automatically. Team members enter their own username in Notion
+People, and [`notion-people-github-username-to-org-invite`](../notion-people-github-username-to-org-invite/)
+copies it to the **GitHub Username** column (`f20`).
 
 ## Limits
 
