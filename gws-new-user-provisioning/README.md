@@ -10,7 +10,14 @@ Standard Accounts"**. When a new user is created in Google Workspace
    durable matches on. On create it also seeds `First Name` / `Last Name`
    from the Google payload (an improvement over the classic Zap, which set
    Email only; Google Workspace *is* the identity source, so its names are
-   authoritative). Existing rows are never modified.
+   authoritative). The row is marked **`Active`** (unless the payload says the
+   user is suspended), because
+   [`gws-suspended-user-offboarding`](../gws-suspended-user-offboarding/)
+   skips any row that isn't. An existing row that isn't Active (a returning
+   member, or a row an `internal-user-ids-*` durable created first) gets
+   `Active` set and nothing else: names and the old deactivation date are left
+   alone. Shared accounts created in Google Workspace are marked Active too, so
+   suspending one also produces an offboarding checklist.
 2. **Invites them to the work.flowers Zapier team** (`20491667`, Zapier
    Manager `team_invite`) — but only when the row's `Zapier ID` is empty.
    When they accept, the live `internal-user-ids-zapier` durable (Zapier
@@ -31,8 +38,10 @@ flowchart TD
     T[Google Workspace Admin<br/>new user created] --> V{valid primaryEmail?}
     V -- no --> SKIP([skip — clean no-op])
     V -- yes --> F[find Internal User IDs row by Email<br/>free Table read]
-    F -- miss --> C[create row: Email +<br/>First/Last Name from Google]
-    F -- hit --> Z
+    F -- miss --> C[create row: Email + Active +<br/>First/Last Name from Google]
+    F -- hit, not Active --> A[set Active<br/>free Table write]
+    F -- hit, Active --> Z
+    A --> Z
     C --> Z{row has a<br/>Zapier ID?}
     Z -- no --> I[invite to Zapier team 20491667<br/>Zapier Manager team_invite]
     Z -- yes --> E
@@ -48,7 +57,7 @@ flowchart TD
 | Path | Tasks |
 |---|---|
 | Skip: no valid primary email | 0 |
-| New user: Table find-or-create (free), Zapier team invite, welcome email | 2 |
+| New user: Table find-or-create and Active (free), Zapier team invite, welcome email | 2 |
 | …row already has a Zapier ID | 1 (welcome email) |
 
 An accepted Zapier invite then runs `internal-user-ids-zapier`, which bills its own tasks.
@@ -67,6 +76,13 @@ An accepted Zapier invite then runs `internal-user-ids-zapier`, which bills its 
   when the invite is accepted. Rare race: if the invite is accepted and
   recorded between this workflow's read and a replay, a second invite to an
   existing member is a harmless no-op on Zapier's side.
+
+- **`Active` (f10) is set here and cleared by
+  [`gws-suspended-user-offboarding`](../gws-suspended-user-offboarding/)**,
+  which also stamps the deactivation date (f11). Until 2026-12-22 nothing set
+  it, so a new member would have been skipped on
+  offboarding. A row created first by an `internal-user-ids-*` durable stays
+  inactive unless a new Google user fires this workflow.
 
 ## Provisioning coverage of the other internal systems
 
