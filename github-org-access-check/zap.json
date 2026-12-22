@@ -1,0 +1,83 @@
+{
+  "note": "One workflow.ts published as TWO workflows, one per GitHub list.",
+  "deployments": [
+    {
+      "name": "github-org-member-access-check",
+      "workflow_id": null,
+      "current_version_id": null,
+      "trigger_url": null,
+      "enabled": null,
+      "is_private": false,
+      "deploy": {
+        "state": "pending-create",
+        "workflow_name": "github-org-member-access-check",
+        "description": "New member of the work-flowers GitHub org (free hourly API by Zapier poll) -> look up their username in the Internal User IDs Table (free) -> Slack DM to Dennis when no active row has it, so offboarding never misses a GitHub account. Source of truth: github.com/work-flowers/zapier-sdk/tree/main/github-org-access-check",
+        "enable_on_publish": true
+      },
+      "trigger": {
+        "selected_api": "App235435CLIAPI@2.2.4",
+        "action": "poll",
+        "authentication_id": "TODO_GITHUB_CONNECTION_ID",
+        "params": {
+          "method": "GET",
+          "url": "https://api.github.com/orgs/work-flowers/members",
+          "query_params": [
+            "per_page=100"
+          ],
+          "response_filter": "map({login, id, access: \"member\"})",
+          "dedupe_key": ".login",
+          "_zap_polling_interval_minutes": 60
+        },
+        "params_note": "API by Zapier 'New Item From API' (polls are free). The filter keeps the username and id and adds `access`, which tells the shared workflow.ts which list this is. Deduped on the username, so a renamed account fires again. One page of 100 is enough for this org.",
+        "authentication_note": "API by Zapier connection 'GitHub work-flowers': a fine-grained token owned by the org with only the Members organization permission. It expires, and the polls stop when it does."
+      },
+      "cost": "0 tasks when the person is tracked, 1 (Slack DM) when they are not.",
+      "description": "New member -> alert when untracked."
+    },
+    {
+      "name": "github-outside-collaborator-access-check",
+      "workflow_id": null,
+      "current_version_id": null,
+      "trigger_url": null,
+      "enabled": null,
+      "is_private": false,
+      "deploy": {
+        "state": "pending-create",
+        "workflow_name": "github-outside-collaborator-access-check",
+        "description": "New outside collaborator of the work-flowers GitHub org (free hourly API by Zapier poll) -> look up their username in the Internal User IDs Table (free) -> Slack DM to Dennis when no active row has it, so offboarding never misses a GitHub account. Source of truth: github.com/work-flowers/zapier-sdk/tree/main/github-org-access-check",
+        "enable_on_publish": true
+      },
+      "trigger": {
+        "selected_api": "App235435CLIAPI@2.2.4",
+        "action": "poll",
+        "authentication_id": "TODO_GITHUB_CONNECTION_ID",
+        "params": {
+          "method": "GET",
+          "url": "https://api.github.com/orgs/work-flowers/outside_collaborators",
+          "query_params": [
+            "per_page=100"
+          ],
+          "response_filter": "map({login, id, access: \"outside_collaborator\"})",
+          "dedupe_key": ".login",
+          "_zap_polling_interval_minutes": 60
+        },
+        "params_note": "API by Zapier 'New Item From API' (polls are free). The filter keeps the username and id and adds `access`, which tells the shared workflow.ts which list this is. Deduped on the username, so a renamed account fires again. One page of 100 is enough for this org.",
+        "authentication_note": "API by Zapier connection 'GitHub work-flowers': a fine-grained token owned by the org with only the Members organization permission. It expires, and the polls stop when it does."
+      },
+      "cost": "0 tasks when the person is tracked, 1 (Slack DM) when they are not.",
+      "description": "New outside collaborator -> alert when untracked."
+    }
+  ],
+  "connections": {
+    "slack_wf": "020cae54-a27c-86d6-93a9-27b012c17e74"
+  },
+  "connections_note": "slack_wf = 'Slack @dennis (Work.Flowers)', the DM to Dennis.",
+  "tables": {
+    "01JM3J9SG5X6S8GBSSC8AS28AT": "[Table] Internal User IDs, read only with keyMode ids: f20 GitHub Username (contains, then compared exactly, ignoring case), f10 Active, f2 Email, f13/f14 First/Last Name."
+  },
+  "zapier_durable_version": "0.18.3",
+  "dependencies": {
+    "@zapier/zapier-sdk": "0.130.3"
+  },
+  "created_at": "2026-12-22"
+}

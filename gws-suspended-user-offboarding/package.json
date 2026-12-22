@@ -8,6 +8,7 @@
     "typescript": "latest"
   },
   "scripts": {
-    "build": "tsc --target es2022 --module nodenext --moduleResolution nodenext --skipLibCheck --noEmit workflow.ts"
+    "build": "tsc --target es2022 --module nodenext --moduleResolution nodenext --skipLibCheck --noEmit workflow.ts",
+    "test": "node --experimental-strip-types --test github.test.mjs"
   }
 }
