@@ -1,7 +1,7 @@
 {
   "name": "gws-suspended-user-offboarding",
   "workflow_id": "01a297da-ce58-7fe9-a0b3-618cb10264e8",
-  "current_version_id": "01a297e9-27e8-7469-920b-9b07e2c74446",
+  "current_version_id": "01a29cf2-baaf-7d75-9f48-4241d3db8029",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AikkCBBlGj3ZWe5MesZElJg",
   "enabled": true,
   "is_private": false,
