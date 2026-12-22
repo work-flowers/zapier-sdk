@@ -8,7 +8,7 @@
   "deploy": {
     "state": "published",
     "workflow_name": "gws-suspended-user-offboarding",
-    "description": "Google Workspace user suspended -> active row in the Internal User IDs Table (free) -> deactivate them in Harvest -> one Notion task for Dennis with a to-do per account (Harvest ticked when done; Slack, Notion and Zapier when the row has their id, plus 1Password, Claude, Lovable, Bullet.so, BetterContact, Supercut, Scheduled.so and Cal.com, to remove by hand) -> mark the Table row inactive -> Slack DM to Dennis. Replaces the classic 'Deactivate User Accounts' Zap. Source of truth: github.com/work-flowers/zapier-sdk/tree/main/gws-suspended-user-offboarding",
+    "description": "Google Workspace user suspended -> active row in the Internal User IDs Table (free) -> deactivate them in Harvest and remove them from the work-flowers GitHub org -> one Notion task for Dennis with a to-do per account (Harvest and GitHub ticked when done; Slack, Notion and Zapier when the row has their id, plus 1Password, Claude, Lovable, Bullet.so, BetterContact, Supercut, Scheduled.so and Cal.com, to remove by hand) -> mark the Table row inactive -> Slack DM to Dennis. Replaces the classic 'Deactivate User Accounts' Zap. Source of truth: github.com/work-flowers/zapier-sdk/tree/main/gws-suspended-user-offboarding",
     "enable_on_publish": true,
     "enable_on_publish_note": "Safe to enable straight away: every step after the trigger in the classic Zap is paused, so it writes nothing and there is no double-write window. Turn the classic Zap off once this one is live (Dennis's call)."
   },
@@ -22,11 +22,12 @@
   "connections": {
     "notion_wf": "02b73654-15c8-85c3-b16a-07304d2beb17",
     "harvest_wf": "02df9d5d-89ea-8dab-bb40-8ee0c2ac4362",
+    "github_api": "02497fa0-8b6f-83b3-be7c-3a4bf0c89c85",
     "slack_wf": "020cae54-a27c-86d6-93a9-27b012c17e74"
   },
-  "connections_note": "notion_wf = work.flowers Notion (creates the task). harvest_wf = 'Harvest dennis@work.flowers : Company Flow Pte. Ltd.', used through sdk.fetch to PATCH /v2/users/{id} (the classic Zap's raw request, same connection as gcal-client-meeting-to-harvest-time). slack_wf = 'Slack @dennis (Work.Flowers)', the DM to Dennis.",
+  "connections_note": "notion_wf = work.flowers Notion (creates the task). harvest_wf = 'Harvest dennis@work.flowers : Company Flow Pte. Ltd.', used through sdk.fetch to PATCH /v2/users/{id} (the classic Zap's raw request, same connection as gcal-client-meeting-to-harvest-time). github_api = API by Zapier connection 'GitHub work-flowers', a fine-grained token with only the Members organization permission (read and write), used through sdk.fetch to remove a member or outside collaborator; the token expires and has to be renewed. slack_wf = 'Slack @dennis (Work.Flowers)', the DM to Dennis.",
   "tables": {
-    "01JM3J9SG5X6S8GBSSC8AS28AT": "[Table] Internal User IDs, read and written with keyMode ids. Read: f2 Email (exact, lowercased), f10 Active (must be true), f3 Slack User ID, f4 Harvest User ID, f6 Notion User ID, f7 Zapier ID, f13/f14 First/Last Name. Written at the end: f10 Active = false, f11 = ISO timestamp of the offboarding (the classic Zap wrote the same two fields). f5 Linear User ID is ignored."
+    "01JM3J9SG5X6S8GBSSC8AS28AT": "[Table] Internal User IDs, read and written with keyMode ids. Read: f2 Email (exact, lowercased), f10 Active (must be true), f3 Slack User ID, f4 Harvest User ID, f6 Notion User ID, f7 Zapier ID, f13/f14 First/Last Name, f16 Lovable, f17 Supercut and f18 Cal.com User ID, f20 GitHub Username. Written at the end: f10 Active = false, f11 = ISO timestamp of the offboarding (the classic Zap wrote the same two fields). f5 Linear User ID is ignored."
   },
   "notion": {
     "tasks_data_source": "27a91b07-11ac-81ed-973f-000ba6da1441",

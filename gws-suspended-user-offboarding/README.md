@@ -12,9 +12,15 @@ Suspending someone in Google Workspace is the offboarding signal. This workflow 
    (`PATCH /v2/users/{id}` with `is_active: false`, through the Harvest
    connection). A refusal or a missing user doesn't fail the run: it goes on the
    task as an unticked item with Harvest's message.
-3. **Creates one Notion task** for Dennis in Tasks (default template applied),
-   with a to-do per account. Google Workspace and a successful Harvest
-   deactivation are ticked. The rest are left to do by hand:
+3. **Removes them from the `work-flowers` GitHub org** when the row has a GitHub
+   Username. `DELETE /orgs/work-flowers/memberships/{username}` removes a member
+   or cancels a pending invitation; if they are neither, it removes them as an
+   outside collaborator. A refusal, or a username on neither list, goes on the
+   task as an unticked item. Removal also deletes their private forks of our
+   private repos.
+4. **Creates one Notion task** for Dennis in Tasks (default template applied),
+   with a to-do per account. Google Workspace, a successful Harvest
+   deactivation and a successful GitHub removal are ticked. The rest are left to do by hand:
    - Slack, Notion, Zapier, Lovable, Supercut and Cal.com, when the row has
      that system's id (the last three come from free member-list polls in
      [`internal-user-ids-to-table-and-notion`](../internal-user-ids-to-table-and-notion/),
@@ -22,9 +28,9 @@ Suspending someone in Google Workspace is the offboarding signal. This workflow 
    - a fixed list checked on every offboarding (`ALWAYS_CHECK`): 1Password and
      Claude, which every team member has, plus Bullet.so, BetterContact and
      Scheduled.so, whose members nothing records.
-4. **Marks the Table row inactive** (`Active` false, plus a timestamp), which is
+5. **Marks the Table row inactive** (`Active` false, plus a timestamp), which is
    also what stops a later edit to the suspended user from offboarding them twice.
-5. **DMs Dennis on Slack** with what was automated, what is left, and the task link.
+6. **DMs Dennis on Slack** with what was automated, what is left, and the task link.
 
 The classic Zap made one task per app. Dennis asked (2026-12-21) for a single
 task with a checkbox per account, and for any deactivation that can be
@@ -46,20 +52,24 @@ flowchart TD
     F -- none --> S2([skip, free:<br/>untracked or already offboarded])
     F -- found --> H{Harvest User ID?}
     H -- yes --> HP[PATCH Harvest user is_active=false]
-    H -- no --> N
-    HP --> N[one Notion task for Dennis<br/>default template + checklist]
+    H -- no --> G
+    HP --> G{GitHub Username?}
+    G -- yes --> GD[DELETE org membership,<br/>else outside collaborator]
+    G -- no --> N
+    GD --> N[one Notion task for Dennis<br/>default template + checklist]
     N --> R[Table row: Active=false + timestamp<br/>free]
     R --> D[Slack DM to Dennis<br/>with the task link]
 ```
 
 ## Which accounts are automated
 
-Checked 2026-12-21. None of the manual ones has an API we can use on our plans.
+Checked 2026-12-21 (GitHub 2026-12-22). None of the manual ones has an API we can use on our plans.
 
 | Account | Automated? | Why |
 | --- | --- | --- |
 | Google Workspace | ✅ (the trigger) | Suspension is the event |
 | Harvest | ✅ | Harvest API v2 `PATCH /users/{id}` |
+| GitHub | ✅, only when the row has a username | Organization members API |
 | Slack | ❌ checkbox | Deactivation needs SCIM (Business+ or Enterprise Grid) or `admin.users.remove` (Enterprise Grid) |
 | Notion | ❌ checkbox | Removing a member needs SCIM, Enterprise plan only |
 | Zapier | ❌ checkbox | No member-removal action; SCIM needs SSO provisioning |
@@ -91,6 +101,7 @@ for free on the `suspended` check. Offboardings are rare (a few a year).
 | Skip: empty, not suspended, or no active Table row | 0 |
 | Offboarding with a Harvest id: Harvest PATCH, task create, checklist, Slack DM | 4 |
 | …without a Harvest id | 3 |
+| …with a GitHub username | 1 more (a 404 on the first list is a failed call, so free) |
 
 Table reads and writes are free.
 
@@ -107,6 +118,10 @@ skipped as `not-suspended`. Never suspend a real user to test this.
 
 ## Notes
 
+- **GitHub Username is entered by hand** at onboarding: GitHub's member lists
+  hold no email to match on. [`github-org-access-check`](../github-org-access-check/)
+  sends a Slack DM when someone gets access and no active row has their username.
+  A row without one gets no GitHub line on the checklist.
 - Reactivating a user does nothing here, and re-suspending them later is
   skipped because their row is already inactive. Set `Active` back to true on
   the row if they really do need offboarding again. (A newly created Google

@@ -5,10 +5,11 @@
 // suspended:
 //   1. Look up their ACTIVE row in the "Internal User IDs" Zapier Table (free).
 //      No active row = not tracked or already offboarded: skip for free.
-//   2. Deactivate them in Harvest (PATCH /v2/users/{id} is_active=false), the
-//      one system whose API allows it on our plans.
-//   3. Create ONE Notion task for Dennis with a to-do per account: Harvest and
-//      Google ticked when done; Slack / Notion / Zapier / Lovable / Supercut /
+//   2. Deactivate them in Harvest (PATCH /v2/users/{id} is_active=false) and
+//      remove them from the work-flowers GitHub org, the two systems whose API
+//      allows it on our plans.
+//   3. Create ONE Notion task for Dennis with a to-do per account: Harvest,
+//      GitHub and Google ticked when done; Slack / Notion / Zapier / Lovable / Supercut /
 //      Cal.com (when the row has an id) plus a fixed list (1Password, Claude,
 //      Bullet.so, BetterContact, Scheduled.so) left to do by hand, since none
 //      of them can remove a member by API on our plans.
@@ -23,8 +24,10 @@ const sdk = createZapierSdk();
 /** Zapier Table "Internal User IDs". keyMode "ids": f2 Email, f3 Slack User ID,
  *  f4 Harvest User ID, f6 Notion User ID, f7 Zapier ID, f10 Active,
  *  f11 deactivation timestamp, f13/f14 First/Last Name, f16 Lovable User ID,
- *  f17 Supercut User ID, f18 Cal.com User ID. The last three are filled by the
- *  table-only polls in internal-user-ids-to-table-and-notion. */
+ *  f17 Supercut User ID, f18 Cal.com User ID, f20 GitHub Username.
+ *  f16-f18 are filled by the table-only polls in
+ *  internal-user-ids-to-table-and-notion; f20 is entered by hand at onboarding
+ *  and policed by github-org-access-check. */
 const USER_ID_TABLE = "01JM3J9SG5X6S8GBSSC8AS28AT";
 
 const NOTION_CONNECTION = "notion_wf";
@@ -35,6 +38,10 @@ const DENNIS_NOTION_USER = "121d872b-594c-810b-ba5a-000206eeef1e";
 
 const HARVEST_CONNECTION = "harvest_wf";
 const HARVEST_API = "https://api.harvestapp.com/v2";
+
+const GITHUB_CONNECTION = "github_api";
+const GITHUB_ORG = "work-flowers";
+const GITHUB_ORG_API = `https://api.github.com/orgs/${GITHUB_ORG}`;
 
 const SLACK_CONNECTION = "slack_wf";
 /** Dennis's Slack user id (a DM, not a channel). */
@@ -114,6 +121,31 @@ export type HarvestOutcome =
   | { status: "not-found" }
   | { status: "refused"; detail: string };
 
+export type GithubOutcome =
+  | { status: "removed" }
+  | { status: "not-found" }
+  | { status: "refused"; detail: string };
+
+/** What a GitHub removal response means. 404 = not on that list, 4xx = refused
+ *  and nothing changed; anything else is worth a retry. */
+export function classifyGithubDelete(status: number): "removed" | "not-found" | "refused" | "retry" {
+  if (status === 204) return "removed";
+  if (status === 404) return "not-found";
+  if (status >= 400 && status < 500 && status !== 429) return "refused";
+  return "retry";
+}
+
+/** GitHub usernames: letters, digits and hyphens, at most 39. Accepts a pasted
+ *  "@name" or profile URL. Null when the cell holds something else, so a typo
+ *  never reaches a DELETE. */
+export function cleanGithubUsername(v: unknown): string | null {
+  const s = str(v)
+    ?.replace(/^(https?:\/\/)?(www\.)?github\.com\//i, "")
+    .replace(/^@/, "")
+    .replace(/\/$/, "");
+  return s && /^[a-z\d](?:[a-z\d-]{0,38})$/i.test(s) ? s : null;
+}
+
 export type Offboarding = {
   email: string;
   name: string;
@@ -124,7 +156,10 @@ export type Offboarding = {
   lovableId: string | null;
   supercutId: string | null;
   calcomId: string | null;
+  /** Raw cell value, so an unusable one still shows on the checklist. */
+  githubUsername: string | null;
   harvest: HarvestOutcome | null;
+  github: GithubOutcome | null;
 };
 
 /** Accounts checked on every offboarding, whatever the Table holds: either
@@ -155,6 +190,7 @@ export function manualAccounts(o: Offboarding): string[] {
   if (o.notionId) out.push("Notion");
   if (o.zapierId) out.push("Zapier");
   if (o.harvestId && o.harvest?.status !== "deactivated") out.push("Harvest");
+  if (o.githubUsername && o.github?.status !== "removed") out.push("GitHub");
   out.push(...ID_CHECK.filter((a) => a.id(o)).map((a) => a.name));
   out.push(...ALWAYS_CHECK.map((a) => a.name));
   return out;
@@ -176,6 +212,20 @@ export function taskBody(o: Offboarding): string {
     } else {
       const why = h && h.status === "refused" ? `: ${h.detail}` : "";
       lines.push(`- [ ] Harvest: automatic deactivation failed${why}. Archive the person in Harvest > Team`);
+    }
+  }
+  if (o.githubUsername) {
+    const g = o.github;
+    const people = `https://github.com/orgs/${GITHUB_ORG}/people`;
+    if (g?.status === "removed") {
+      lines.push(`- [x] GitHub: ${o.githubUsername} removed from the ${GITHUB_ORG} org automatically`);
+    } else if (g?.status === "not-found") {
+      lines.push(
+        `- [ ] GitHub: ${o.githubUsername} is neither a member nor an outside collaborator of ${GITHUB_ORG}. Check they haven't been renamed: ${people}`,
+      );
+    } else {
+      const why = g && g.status === "refused" ? `: ${g.detail}` : "";
+      lines.push(`- [ ] GitHub: automatic removal of ${o.githubUsername} failed${why}. Remove them at ${people}`);
     }
   }
   if (o.slackId) {
@@ -201,13 +251,15 @@ export function taskBody(o: Offboarding): string {
 
 export function slackText(o: Offboarding, taskUrl: string | null): string {
   const todo = manualAccounts(o);
-  const harvest =
-    o.harvest?.status === "deactivated" ? " Harvest was deactivated automatically." : "";
+  const auto = [
+    o.harvest?.status === "deactivated" ? " Harvest was deactivated automatically." : "",
+    o.github?.status === "removed" ? " GitHub access was removed automatically." : "",
+  ].join("");
   const rest = todo.length
     ? ` Still to do by hand: ${todo.join(", ")}.`
     : " Nothing left to do by hand.";
   const link = taskUrl ? ` <${taskUrl}|Offboarding task>` : "";
-  return `Automated offboarding ran for ${o.name} (${o.email}).${harvest}${rest}${link}`;
+  return `Automated offboarding ran for ${o.name} (${o.email}).${auto}${rest}${link}`;
 }
 
 function notionPageUrl(page: any): string | null {
@@ -275,7 +327,9 @@ const workflow = defineDurable("gws-suspended-user-offboarding", async (ctx, raw
     lovableId: str(d.f16),
     supercutId: str(d.f17),
     calcomId: str(d.f18),
+    githubUsername: str(d.f20),
     harvest: null,
+    github: null,
   };
 
   // --- 2. Harvest: deactivate (1 task) -----------------------------------------
@@ -297,6 +351,35 @@ const workflow = defineDurable("gws-suspended-user-offboarding", async (ctx, raw
       if (res.status >= 400 && res.status < 500) return { status: "refused", detail: `${res.status} ${text}` };
       throw new Error(`[Harvest] PATCH /users/${harvestId} -> ${res.status}: ${text}`);
     });
+  }
+
+  // --- 2b. GitHub: remove from the org (1 task) --------------------------------
+  // DELETE memberships removes a member and also cancels a pending invitation.
+  // 404 means neither, so try the outside collaborators list. A failed call is
+  // free, so this is 1 task whichever one lands. A 4xx goes on the checklist
+  // rather than failing the run: the rest of the offboarding still has to happen.
+  if (o.githubUsername) {
+    const username = cleanGithubUsername(o.githubUsername);
+    if (!username) {
+      o.github = { status: "refused", detail: "the Table value is not a valid GitHub username" };
+    } else {
+      o.github = await ctx.step("github-remove", async (): Promise<GithubOutcome> => {
+        for (const list of ["memberships", "outside_collaborators"]) {
+          const res = await sdk.fetch(`${GITHUB_ORG_API}/${list}/${encodeURIComponent(username)}`, {
+            method: "DELETE",
+            connection: GITHUB_CONNECTION,
+            headers: { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
+          });
+          const verdict = classifyGithubDelete(res.status);
+          if (verdict === "removed") return { status: "removed" };
+          if (verdict === "not-found") continue;
+          const text = (await res.text()).slice(0, 300);
+          if (verdict === "refused") return { status: "refused", detail: `${res.status} ${text}` };
+          throw new Error(`[GitHub] DELETE ${list}/${username} -> ${res.status}: ${text}`);
+        }
+        return { status: "not-found" };
+      });
+    }
   }
 
   // --- 3. One Notion task with the checklist ------------------------------------
@@ -387,11 +470,12 @@ const workflow = defineDurable("gws-suspended-user-offboarding", async (ctx, raw
     }),
   );
 
-  console.log(`offboarded ${email}: harvest=${o.harvest?.status ?? "n/a"}, manual=${todo.join(",") || "none"}`);
+  console.log(`offboarded ${email}: harvest=${o.harvest?.status ?? "n/a"}, github=${o.github?.status ?? "n/a"}, manual=${todo.join(",") || "none"}`);
   return {
     email,
     tableRowId: rowId,
     harvest: o.harvest?.status ?? "no-harvest-id",
+    github: o.github?.status ?? "no-github-username",
     manual: todo,
     taskPageId: pageId,
     taskUrl,
