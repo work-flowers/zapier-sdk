@@ -295,6 +295,24 @@ function extractPageId(raw: unknown): string {
 }
 
 /**
+ * The Notion user who pressed the button, or "" when the payload doesn't say
+ * (a replay by page id). Only `source.user_id`: the page's last_edited_by is
+ * whoever touched the row last, not necessarily who clicked.
+ */
+function extractClickerId(raw: unknown): string {
+  return firstString((raw as any)?.source?.user_id);
+}
+
+/** A comment's rich text: "@Person <text>", or just the text with no person. */
+function commentRichText(text: string, clickerId: string): unknown[] {
+  if (!clickerId) return [{ type: "text", text: { content: text } }];
+  return [
+    { type: "mention", mention: { type: "user", user: { id: clickerId } } },
+    { type: "text", text: { content: ` ${text}` } },
+  ];
+}
+
+/**
  * The page the button posted, when it is complete enough to use instead of a
  * paid `GET /v1/pages/{id}`. A Notion button or automation's "Send webhook"
  * posts `{ data: { object: "page", id, parent, properties } }` with every
@@ -957,17 +975,30 @@ function existingContractComment(cfg: DocTypeConfig, contractId: string, status:
 }
 
 /**
- * Post a comment on the page. Never throws: a failed comment must not turn a
- * clean skip into a red run. Called as the BODY of a ctx.step with a literal id.
+ * Post a comment on the page, opening with an @mention of whoever pressed the
+ * button when we know who that was. Never throws: a failed comment must not
+ * turn a clean skip into a red run. Called as the BODY of a ctx.step with a
+ * literal id.
+ *
+ * If Notion rejects the mention (a 400 or 404: someone removed from the
+ * workspace, say), the comment is posted again without it, since the reason
+ * matters more than the tag. Only those two statuses: they mean nothing was
+ * written, so the second POST can't leave two comments.
  */
-async function postPageComment(pageId: string, text: string): Promise<void> {
-  try {
-    const res = await sdk.fetch(`${NOTION_API}/comments`, {
+async function postPageComment(pageId: string, text: string, clickerId: string): Promise<void> {
+  const post = (richText: unknown[]) =>
+    sdk.fetch(`${NOTION_API}/comments`, {
       connection: NOTION_CONNECTION,
       method: "POST",
       headers: { "Notion-Version": NOTION_VERSION, "Content-Type": "application/json" },
-      body: JSON.stringify({ parent: { page_id: pageId }, rich_text: [{ text: { content: text } }] }),
+      body: JSON.stringify({ parent: { page_id: pageId }, rich_text: richText }),
     });
+  try {
+    let res = await post(commentRichText(text, clickerId));
+    if (clickerId && (res.status === 400 || res.status === 404)) {
+      console.log(`Comment with a mention was rejected (${res.status}), posting it without: ${await res.text()}`);
+      res = await post(commentRichText(text, ""));
+    }
     if (!res.ok) console.log(`Failed to add page comment (${res.status}): ${await res.text()}`);
   } catch (err) {
     console.log(`Failed to add page comment: ${String((err as Error)?.message ?? err)}`);
@@ -999,6 +1030,7 @@ export default defineDurable("agreement-send-for-signing", async (ctx, rawInput)
   }
 
   const pageId = extractPageId(payload);
+  const clickerId = extractClickerId(payload);
 
   // 1. The row's properties. The button posts the whole page, so use that and
   //    save a task; read the page only when the payload lacks a property we
@@ -1038,7 +1070,7 @@ export default defineDurable("agreement-send-for-signing", async (ctx, rawInput)
   const propRefused = propertyRefusal(snap);
   if (propRefused || !snap.cfg) {
     const refused = propRefused ?? { reason: "missing-document-type", comment: "" };
-    await ctx.step("comment-not-drafted", async () => postPageComment(snap.pageId, refused.comment));
+    await ctx.step("comment-not-drafted", async () => postPageComment(snap.pageId, refused.comment, clickerId));
     console.log(`not drafted: ${refused.reason}`);
     return { skipped: refused.reason, pageId: snap.pageId, docType: snap.docType, missing: snap.missing };
   }
@@ -1072,7 +1104,7 @@ export default defineDurable("agreement-send-for-signing", async (ctx, rawInput)
 
   if (action === "refuse") {
     const text = existingContractComment(cfg, existingId, existing.status);
-    await ctx.step("comment-existing-contract", async () => postPageComment(snap.pageId, text));
+    await ctx.step("comment-existing-contract", async () => postPageComment(snap.pageId, text, clickerId));
     console.log(`not redrafting: existing contract ${existingId} is ${existing.status}`);
     return { skipped: "existing-contract", pageId: snap.pageId, contractId: existingId, contractStatus: existing.status };
   }
@@ -1111,7 +1143,7 @@ export default defineDurable("agreement-send-for-signing", async (ctx, rawInput)
   const body = unwrapInlineCode(raw);
   const bodyRefused = bodyRefusal(body, unfilled);
   if (bodyRefused) {
-    await ctx.step("comment-body-not-ready", async () => postPageComment(snap.pageId, bodyRefused.comment));
+    await ctx.step("comment-body-not-ready", async () => postPageComment(snap.pageId, bodyRefused.comment, clickerId));
     console.log(`not drafted: ${bodyRefused.reason}`);
     return { skipped: bodyRefused.reason, pageId: snap.pageId, unfilled };
   }

@@ -75,7 +75,7 @@ flowchart TD
     D --> E
     E -- no --> Z2[throw: wrong database]
     E -- yes --> F{Document type set,<br/>Status not done,<br/>required properties set?}
-    F -- no --> K[Comment on the page<br/>saying why] --> Z3[skip]
+    F -- no --> K[Comment on the page<br/>@mentioning the clicker,<br/>saying why] --> Z3[skip]
     F -- yes --> G[Mapping Table: Contract ID for this page<br/>free]
     G --> H{Contract on the row<br/>or in the Table?}
     H -- no --> M
@@ -114,6 +114,10 @@ flowchart TD
 
 A user mistake never throws; it gets a comment on the page and a clean skip. The comment call
 never throws either.
+
+**Every comment opens with an @mention of whoever pressed the button** (since 2026-12-22), taken from
+`source.user_id` in the button payload. A replay by page id has no clicker, so its comment has no
+mention. If Notion rejects the mention (400 or 404), the same comment is posted without it.
 
 ## Maintainer notes
 
@@ -172,6 +176,7 @@ Every Notion read, Notion comment and eSignatures call is 1 task; Table reads an
 | Refused on properties (comment) | 1 |
 | Refused on an existing signed or sent contract (query, comment) | 2 |
 | Refused on the body (body, comment) | 2, or 3 on a resend |
+| Comment re-posted because its @mention was rejected | no extra: the rejected call is free |
 | Empty ping | 0 |
 
 Add 1 task to any row when the page has to be read: a replay by page id, or a payload missing a
@@ -193,6 +198,7 @@ reviewed. That is roughly 10–20 runs and 30–80 tasks a month.
 | Placeholders, local harness | Bracketed span reported; one inside a fence ignored; filled values printed without backticks; tables and nested lists survive |
 | 2026-12-10, `payload.test.mjs` on the AGR-30 payload shape | Payload used, same title and signer as a read; dropping any one property, a bare id, `{pageId}`, another page's id or no parent data source each fall back to the read |
 | Agreement Pipeline read with `notion_wf`, 2026-11-27 | 200; every property name matches the live schema |
+| 2026-12-22, `comment.test.mjs`: clicker from the button payload, none on a replay; rejected mention, 5xx and network error | Mention first, then the text; one plain retry on 400/404 only; never throws |
 | **End to end** | **Not yet run** — needs the merge, the catch URL in the button, and a test NDA row addressed to Dennis |
 
 ## Setup
