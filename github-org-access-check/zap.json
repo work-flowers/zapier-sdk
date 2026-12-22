@@ -17,7 +17,7 @@
       "trigger": {
         "selected_api": "App235435CLIAPI@2.2.4",
         "action": "poll",
-        "authentication_id": "TODO_GITHUB_CONNECTION_ID",
+        "authentication_id": "02497fa0-8b6f-83b3-be7c-3a4bf0c89c85",
         "params": {
           "method": "GET",
           "url": "https://api.github.com/orgs/work-flowers/members",
@@ -50,7 +50,7 @@
       "trigger": {
         "selected_api": "App235435CLIAPI@2.2.4",
         "action": "poll",
-        "authentication_id": "TODO_GITHUB_CONNECTION_ID",
+        "authentication_id": "02497fa0-8b6f-83b3-be7c-3a4bf0c89c85",
         "params": {
           "method": "GET",
           "url": "https://api.github.com/orgs/work-flowers/outside_collaborators",

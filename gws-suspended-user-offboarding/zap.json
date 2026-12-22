@@ -22,7 +22,7 @@
   "connections": {
     "notion_wf": "02b73654-15c8-85c3-b16a-07304d2beb17",
     "harvest_wf": "02df9d5d-89ea-8dab-bb40-8ee0c2ac4362",
-    "github_api": "TODO_GITHUB_CONNECTION_ID",
+    "github_api": "02497fa0-8b6f-83b3-be7c-3a4bf0c89c85",
     "slack_wf": "020cae54-a27c-86d6-93a9-27b012c17e74"
   },
   "connections_note": "notion_wf = work.flowers Notion (creates the task). harvest_wf = 'Harvest dennis@work.flowers : Company Flow Pte. Ltd.', used through sdk.fetch to PATCH /v2/users/{id} (the classic Zap's raw request, same connection as gcal-client-meeting-to-harvest-time). github_api = API by Zapier connection 'GitHub work-flowers', a fine-grained token with only the Members organization permission (read and write), used through sdk.fetch to remove a member or outside collaborator; the token expires and has to be renewed. slack_wf = 'Slack @dennis (Work.Flowers)', the DM to Dennis.",
