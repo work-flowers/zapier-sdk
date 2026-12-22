@@ -141,10 +141,11 @@ About 10 invoices a month (Nov–Dec 2026 run history). Tasks per run, Table rea
 | No vendor extracted | 1 (AI call 1) |
 | Already paid, attached | 4 (2 AI, rename, attach) |
 | Bill already in Xero | 3 (AI call 1, rename, bill lookup) |
-| Draft bill, existing contact | 6–8 (2 AI, rename, bill lookup, contact list, bill; +1 to read the contact when the invoice carries vendor details, +1 more to fill an empty field) |
+| Draft bill, existing contact | 6–7 (2 AI, rename, bill lookup, contact list, bill; +1 to fill an empty contact field) |
 | Draft bill, new contact | 7 (2 AI, rename, bill lookup, contact list, contact create, bill) |
 
 So roughly 60–70 tasks a month. Before 2026-12-10 a repeat copy cost 4 and a re-sent invoice 4.
+Before 2026-12-23 an existing contact usually cost one more, for a second read of that contact.
 
 ## Matching
 
@@ -215,8 +216,8 @@ matches exactly. That is how the ledger acquired four duplicate pairs — `Aspir
 `Aspire FT Pte. Ltd.`, and the same for `Linear Orbit`, `N9 Offices` and `Private Venue Management`
 — and why contacts this Zap created carry no address, bank details or email at all.
 
-Before raising a bill the workflow now pulls the contact list (one `GET /Contacts`, 130 rows in a
-single page) and resolves the vendor with the **same** `normalizeVendor` / `vendorMatches` pair used
+Before raising a bill the workflow now pulls the contact list (one `GET /Contacts`, 184 full
+records in a single page on 2026-12-23) and resolves the vendor with the **same** `normalizeVendor` / `vendorMatches` pair used
 for bank transactions:
 
 | Resolution | Contact action | Name used on the bill |
@@ -268,7 +269,7 @@ Per run, on top of what this Zap already spends. The attach branch is unchanged 
 | Case | Added tasks |
 | --- | --- |
 | Contact matched, nothing to add | +1 |
-| Contact matched, fields to fill | +3 (list, full read, write) |
+| Contact matched, fields to fill | +2 (list, write) |
 | No match, details extracted | +2 (list, create) |
 | No match, nothing extracted | +1 — the create is skipped, since `new_bill` would make the same bare contact for free |
 
@@ -819,10 +820,12 @@ current enabled state — pass it only to change that. Afterwards, refresh `zap.
   outcome. Confirm it against a throwaway contact before relaxing that.
 - **`where=IsSupplier==true` is rejected** by this org: *"Due to the high number of contacts being
   processed, this filter cannot be used"*. The full list comes back instead and is filtered in code.
-- **`summaryOnly=true` omits `Addresses`, `Phones` and `TaxNumber`** but does return `EmailAddress`
-  and `BankAccountDetails`. That's why a matched contact is re-read in full before enrichment.
-- **A second page suppresses contact creation.** At 130 contacts one page covers it; if the ledger
-  outgrows `CONTACT_PAGE_SIZE`, "no match" stops being evidence that a contact is absent, so the
+- **The contact list is read in full, not with `summaryOnly=true`**, which omits `Addresses`,
+  `Phones` and `TaxNumber` and used to force a second paid read of the matched contact. The step
+  trims the response to `CONTACT_FIELDS` before returning it, so the run history doesn't store every
+  full record. To add a field to enrichment, add it there too.
+- **A second page suppresses contact creation.** One page holds 1,000 contacts (raised from 200 on
+  2026-12-23, when the org had 184); if the ledger outgrows `CONTACT_PAGE_SIZE`, "no match" stops being evidence that a contact is absent, so the
   workflow declines to create rather than risk a duplicate.
 - **The Drive connection is bound twice** — on the trigger (which polls the folder) *and* as the
   `gdrive` alias, because the code renames the file. Both are the same connection id.

@@ -142,14 +142,15 @@ const VENDOR_SUFFIXES = [
 const MIN_VENDOR_TOKEN_LENGTH = 3;
 
 /**
- * Contacts pulled per page when resolving a vendor. The org holds 130 today, so
- * one page covers it. Xero refuses `where=IsSupplier==true` here outright
- * ("Due to the high number of contacts being processed, this filter cannot be
- * used"), which is why the whole list comes back and the filtering happens in
- * code. If this ever paginates, `contactsTruncated` suppresses contact creation
- * rather than risk a duplicate — see the design note.
+ * Contacts pulled per page when resolving a vendor. Xero accepts 1000,
+ * and the org held 184 on 2026-12-23, so one page covers it. Xero refuses
+ * `where=IsSupplier==true` here outright ("Due to the high number of contacts
+ * being processed, this filter cannot be used"), which is why the whole list
+ * comes back and the filtering happens in code. If this ever paginates,
+ * `contactsTruncated` suppresses contact creation rather than risk a duplicate
+ * (see the design note).
  */
-const CONTACT_PAGE_SIZE = 200;
+const CONTACT_PAGE_SIZE = 1000;
 
 // The Google Drive "New File in Folder" trigger delivers a file object.
 // Accept anything and extract defensively.
@@ -458,6 +459,8 @@ interface ContactSummary {
   name: string;
   normalized: string;
   email: string | null;
+  /** The Xero record itself, which enrichment reads its existing values from. */
+  record: any;
 }
 
 type ContactResolution =
@@ -503,7 +506,38 @@ function normalizeAccountNumber(v: unknown): string | null {
   return cleaned === "" ? null : cleaned;
 }
 
-/** Contacts out of a raw `GET /Contacts` response body. */
+/** The parts of a Xero contact this workflow reads or re-sends. */
+const CONTACT_FIELDS = [
+  "ContactID",
+  "Name",
+  "EmailAddress",
+  "TaxNumber",
+  "BankAccountDetails",
+  "Addresses",
+  "Phones",
+] as const;
+
+/**
+ * Trim a `GET /Contacts` response to what gets used. This runs INSIDE the step,
+ * so the run journals a few fields per contact rather than Xero's full records
+ * (twice over: raw body and parsed copy). Returns null if it can't be read.
+ */
+function trimContactList(response: unknown): { Contacts: any[]; pagination: any } | null {
+  try {
+    const body = JSON.parse(firstResult(response)?.response?.body ?? "{}");
+    if (!Array.isArray(body?.Contacts)) return null;
+    return {
+      Contacts: body.Contacts.map((c: any) =>
+        Object.fromEntries(CONTACT_FIELDS.filter((f) => c?.[f] != null).map((f) => [f, c[f]])),
+      ),
+      pagination: body.pagination ?? null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Matchable contacts out of a trimmed contact list. */
 function parseContactSummaries(body: unknown): ContactSummary[] {
   const rows = (body as any)?.Contacts;
   if (!Array.isArray(rows)) return [];
@@ -514,7 +548,7 @@ function parseContactSummaries(body: unknown): ContactSummary[] {
     if (!contactId || !name) continue;
     // An ARCHIVED contact still blocks a same-name create in Xero, so it has to
     // stay in the candidate set rather than being filtered out here.
-    out.push({ contactId, name, normalized: normalizeVendor(name), email: firstString(row?.EmailAddress) });
+    out.push({ contactId, name, normalized: normalizeVendor(name), email: firstString(row?.EmailAddress), record: row });
   }
   return out;
 }
@@ -2042,8 +2076,10 @@ const workflow = defineDurable<Record<string, unknown>, unknown>(
     //     was resolved, not the invoice's spelling of it. Passing the invoice's
     //     spelling is what produced the duplicate contact pairs already in the
     //     ledger.
-    const contactsResponse = await ctx.step("list-xero-contacts", async () =>
-      sdk.runAction({
+    // Full records, not `summaryOnly`: the summary drops Addresses, Phones and
+    // TaxNumber, which used to force a second paid read of the matched contact.
+    const contactsBody = await ctx.step("list-xero-contacts", async () => {
+      const response = await sdk.runAction({
         appKey: XERO_APP_KEY,
         actionType: "write",
         actionKey: "_zap_raw_request",
@@ -2053,17 +2089,12 @@ const workflow = defineDurable<Record<string, unknown>, unknown>(
           url: `${XERO_API}/Contacts`,
           fail_on_errors: true,
           headers: { "Xero-Tenant-Id": XERO_ORGANIZATION, Accept: "application/json" },
-          // summaryOnly keeps the payload small; it drops Addresses, Phones and
-          // TaxNumber, which is why a matched contact is re-read in full below.
-          querystring: { summaryOnly: "true", pageSize: String(CONTACT_PAGE_SIZE), order: "Name" },
+          querystring: { page: "1", pageSize: String(CONTACT_PAGE_SIZE), order: "Name" },
         },
-      }),
-    );
-
-    let contactsBody: any = null;
-    try {
-      contactsBody = JSON.parse(firstResult(contactsResponse)?.response?.body ?? "{}");
-    } catch {
+      });
+      return trimContactList(response);
+    });
+    if (contactsBody == null) {
       console.log("WARNING: could not parse the contact list; leaving the vendor contact alone");
     }
     const contacts = parseContactSummaries(contactsBody);
@@ -2075,7 +2106,7 @@ const workflow = defineDurable<Record<string, unknown>, unknown>(
       console.log(
         `WARNING: Xero returned ${contactsBody?.pagination?.itemCount} contacts across ` +
           `${contactsBody?.pagination?.pageCount} pages; only the first ${CONTACT_PAGE_SIZE} were matched. ` +
-          `Skipping contact creation so this can't mint a duplicate — raise CONTACT_PAGE_SIZE or paginate.`,
+          `Skipping contact creation so this can't mint a duplicate — read the remaining pages too.`,
       );
     }
 
@@ -2100,73 +2131,41 @@ const workflow = defineDurable<Record<string, unknown>, unknown>(
       }
 
       if (hasVendorDetails(vendorDetails)) {
-        // summaryOnly omitted the fields we might fill, so read this one in full.
-        const fullResponse = await ctx.step("read-xero-contact", async () =>
-          sdk.runAction({
-            appKey: XERO_APP_KEY,
-            actionType: "write",
-            actionKey: "_zap_raw_request",
-            connection: XERO_CONNECTION,
-            inputs: {
-              method: "GET",
-              url: `${XERO_API}/Contacts/${resolution.contact.contactId}`,
-              fail_on_errors: true,
-              headers: { "Xero-Tenant-Id": XERO_ORGANIZATION, Accept: "application/json" },
-            },
-          }),
-        );
-        let existingContact: any = null;
-        try {
-          existingContact = JSON.parse(firstResult(fullResponse)?.response?.body ?? "{}")?.Contacts?.[0] ?? null;
-        } catch {
-          existingContact = null;
-        }
-
-        // Without the existing record there is no way to tell an empty field
-        // from a populated one, and a payload with no ContactID would CREATE a
-        // duplicate rather than update. Skip rather than guess.
-        if (!firstString(existingContact?.ContactID)) {
+        const write = buildContactWrite(resolution.contact.name, vendorDetails, resolution.contact.record);
+        if (write.bankConflict) {
+          // Never auto-applied. An emailed invoice asking to be paid somewhere
+          // new is what invoice-redirection fraud looks like.
           console.log(
-            `WARNING: could not re-read contact ${resolution.contact.contactId}; skipping enrichment`,
+            `WARNING: ${resolution.contact.name} has bank account "${write.bankConflict.stored}" in Xero but ` +
+              `${file.title} asks for "${write.bankConflict.invoice}". Left unchanged — verify before paying.`,
           );
-          contactReport.enrichment = "skipped-unreadable";
+          contactReport.bankConflict = write.bankConflict;
+        }
+        if (write.filled.length === 0) {
+          contactReport.enrichment = "nothing-to-add";
         } else {
-          const write = buildContactWrite(resolution.contact.name, vendorDetails, existingContact);
-          if (write.bankConflict) {
-            // Never auto-applied. An emailed invoice asking to be paid somewhere
-            // new is what invoice-redirection fraud looks like.
-            console.log(
-              `WARNING: ${resolution.contact.name} has bank account "${write.bankConflict.stored}" in Xero but ` +
-                `${file.title} asks for "${write.bankConflict.invoice}". Left unchanged — verify before paying.`,
-            );
-            contactReport.bankConflict = write.bankConflict;
-          }
-          if (write.filled.length === 0) {
-            contactReport.enrichment = "nothing-to-add";
-          } else {
-            await ctx.step("update-xero-contact", async () =>
-              sdk.runAction({
-                appKey: XERO_APP_KEY,
-                actionType: "write",
-                actionKey: "_zap_raw_request",
-                connection: XERO_CONNECTION,
-                inputs: {
-                  method: "POST",
-                  url: `${XERO_API}/Contacts`,
-                  fail_on_errors: true,
-                  headers: {
-                    "Xero-Tenant-Id": XERO_ORGANIZATION,
-                    Accept: "application/json",
-                    "Content-Type": "application/json",
-                  },
-                  body: JSON.stringify(write.payload),
+          await ctx.step("update-xero-contact", async () =>
+            sdk.runAction({
+              appKey: XERO_APP_KEY,
+              actionType: "write",
+              actionKey: "_zap_raw_request",
+              connection: XERO_CONNECTION,
+              inputs: {
+                method: "POST",
+                url: `${XERO_API}/Contacts`,
+                fail_on_errors: true,
+                headers: {
+                  "Xero-Tenant-Id": XERO_ORGANIZATION,
+                  Accept: "application/json",
+                  "Content-Type": "application/json",
                 },
-              }),
-            );
-            console.log(`filled ${write.filled.join(", ")} on existing contact ${resolution.contact.name}`);
-            contactReport.enrichment = "updated";
-            contactReport.filled = write.filled;
-          }
+                body: JSON.stringify(write.payload),
+              },
+            }),
+          );
+          console.log(`filled ${write.filled.join(", ")} on existing contact ${resolution.contact.name}`);
+          contactReport.enrichment = "updated";
+          contactReport.filled = write.filled;
         }
       } else {
         contactReport.enrichment = "no-details-extracted";
