@@ -1,5 +1,12 @@
 {
   "name": "gcal-event-updated-to-meeting-note",
+  "retired": {
+    "disabled_at": "2026-12-22",
+    "superseded_by": "gcal-meetings-to-meeting-notes, calendar-event deployment (01a1e771-7b79-792a-b8e8-fb57ea4430fc)",
+    "reason": "The successor runs the same reschedule logic on the same Google Calendar trigger, so while both were on every reschedule was written, and paid for, twice (2 extra tasks each). Cutover checks met before disabling: 15 real reschedules and 43 new one-off notes on the successor between 2026-12-01 and 2026-12-22.",
+    "not_because_notion_syncs": "Notion's calendar sync does not reliably move a note's date first. On 2026-12-14 a note was still on the old time about 2 minutes after the calendar edit, and Zapier made the only recorded change. The reschedule step stays in the successor.",
+    "how_to_revive": "`enable-workflow 019fb770-139b-74ca-bf9b-fec7ea0c9c3b`; the version is intact. Only do so if the successor's calendar-event deployment is off, or every reschedule is paid twice again."
+  },
   "revival": {
     "revived_on": "2026-11-11",
     "why": "The 2026-10-20 retirement assumed a Notion Meetings database moves a note when its linked calendar event is rescheduled. It does not. Found on the Neha Hebbar note (event m9hfa9ru0a3gv89nsptu9ltrco): moved 11 Nov 09:30 -> 12 Nov 10:00 SGT, note still on the old time hours later.",
@@ -15,7 +22,7 @@
   "workflow_id": "019fb770-139b-74ca-bf9b-fec7ea0c9c3b",
   "current_version_id": "01a25916-cd94-7c78-b923-a5778c15a49f",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/Aer77C2EnpxTXUZysGSaog",
-  "enabled": true,
+  "enabled": false,
   "is_private": false,
   "trigger": {
     "selected_api": "GoogleCalendarCLIAPI@1.15.0",

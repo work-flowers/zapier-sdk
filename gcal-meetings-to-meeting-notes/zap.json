@@ -90,7 +90,7 @@
       "workflow_id": "019fb770-139b-74ca-bf9b-fec7ea0c9c3b",
       "why": "Its trigger (New or Updated Event) already delivers every new event, so one deployment can create notes and move them. Merged 2026-11-17 before either part shipped separately.",
       "cutover": "After this PR merges: confirm one real reschedule (path reschedule, updated true) and one real new meeting (path one-off/series) on the calendar-event deployment, then `disable-workflow 019fb770-139b-74ca-bf9b-fec7ea0c9c3b` and mark it retired. Running both meanwhile is safe: both write the same Date to a rescheduled note, and only this one creates.",
-      "status": "pending cutover"
+      "status": "done 2026-12-22: old workflow disabled after 15 real reschedules and 43 new one-off notes on calendar-event since 2026-12-01"
     }
   }
 }

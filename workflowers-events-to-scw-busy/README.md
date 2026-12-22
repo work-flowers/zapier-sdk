@@ -91,7 +91,7 @@ Same three layers as the sibling — structural (one direction per Zap), the sha
 - Task cost: 0 for every skip path (including an unchanged series master, since 2026-12-07), 1 for a series expansion's instances call, 1 per create, move or delete (the trigger re-fires on edits since Zapier's 2026-10-28 dedupe fix). Renames and description edits on the source change nothing on a bare Busy block, so the sweep's reconcile pass compares times only in this direction.
 - Skip-worthy transitions (declined later, changed to all-day, changed to Free) delete an existing block.
 - **RSVP filter (2026-10-14):** only invites Dennis has accepted or marked tentative ("maybe") are mirrored. A declined or not-yet-answered (`needsAction`) invite is skipped, and an existing mirror is deleted. An event with no self attendee (his own event, no guests) has no RSVP and is mirrored. Accepting an invite later re-fires the trigger and creates the mirror then (since the W6ZE93 fix); `gcal-block-sweep`'s daily reconcile is the backstop.
-- This Zap polls the same calendar as [`gcal-event-updated-to-meeting-note`](../gcal-event-updated-to-meeting-note/); they coexist (separate workflows, separate dedupe).
+- This Zap polls the same calendar as [`gcal-event-updated-to-meeting-note`](../gcal-event-updated-to-meeting-note/) (retired 2026-12-22); they coexisted (separate workflows, separate dedupe).
 
 ## Verified cases — series expansion (draft runs, 2026-10-31, every write stubbed)
 
