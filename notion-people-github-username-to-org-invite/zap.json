@@ -1,0 +1,47 @@
+{
+  "name": "notion-people-github-username-to-org-invite",
+  "workflow_id": null,
+  "current_version_id": null,
+  "trigger_url": null,
+  "enabled": true,
+  "is_private": false,
+  "deploy": {
+    "state": "pending-create",
+    "workflow_name": "notion-people-github-username-to-org-invite",
+    "description": "New GitHub Username in Notion's People database (free 15-min API by Zapier poll) -> wait 2 min and re-read the page -> the person's active row in the Internal User IDs Table (free) -> check the account and its membership on GitHub -> save the username on the row -> invite them to the work-flowers GitHub org and its team -> Slack DM to Dennis, also when no invite could be sent. Never touches an existing member. Source of truth: github.com/work-flowers/zapier-sdk/tree/main/notion-people-github-username-to-org-invite",
+    "enable_on_publish": true
+  },
+  "trigger": {
+    "selected_api": "App235435CLIAPI@2.2.4",
+    "action": "poll",
+    "authentication_id": "020e5f35-d301-811a-ade5-db41827c330c",
+    "params": {
+      "method": "POST",
+      "url": "https://api.notion.com/v1/data_sources/a0791b07-11ac-8364-9113-07ea21165718/query",
+      "headers": {
+        "Notion-Version": "2026-12-01"
+      },
+      "body": "{\"page_size\":100,\"filter\":{\"property\":\"GitHub Username\",\"rich_text\":{\"is_not_empty\":true}}}",
+      "response_filter": ".results | map({id, username: ([.properties[\"GitHub Username\"].rich_text[].plain_text] | join(\"\"))})",
+      "dedupe_key": ".id + \"_\" + (.username | ascii_downcase)",
+      "_zap_polling_interval_minutes": 15
+    },
+    "params_note": "API by Zapier 'New Item From API' (polls are free). Lists the rows of Notion's native People data source that have a GitHub Username, and fires for each new page + username pair. One page of 100 is enough while only team members fill it in.",
+    "why_not_native_trigger": "Notion's Updated Properties in Data Source Item offers People and its properties, and subscribes without error, but never fired for five API edits to People rows on 2026-12-22 (the same trigger on Companies fires within a minute, also for API edits).",
+    "authentication_note": "API by Zapier connection 'notion-dennis-pat', a work.flowers Notion personal access token, also used by gcal-meetings-to-meeting-notes."
+  },
+  "connections": {
+    "notion_wf": "02b73654-15c8-85c3-b16a-07304d2beb17",
+    "github_api": "02497fa0-8b6f-83b3-be7c-3a4bf0c89c85",
+    "slack_wf": "020cae54-a27c-86d6-93a9-27b012c17e74"
+  },
+  "connections_note": "notion_wf = work.flowers Notion (reads the People page). github_api = API by Zapier connection 'GitHub work-flowers', a fine-grained token with only the Members organization permission (read and write); it expires and has to be renewed. slack_wf = 'Slack @dennis (Work.Flowers)', the DM to Dennis.",
+  "tables": {
+    "01JM3J9SG5X6S8GBSSC8AS28AT": "[Table] Internal User IDs, keyMode ids. Read: f2 Email, f6 Notion User ID, f10 Active, f13/f14 First/Last Name, f15 Notion People Page ID, f20 GitHub Username. Written: f20."
+  },
+  "zapier_durable_version": "0.18.3",
+  "dependencies": {
+    "@zapier/zapier-sdk": "0.130.3"
+  },
+  "created_at": "2026-12-22"
+}

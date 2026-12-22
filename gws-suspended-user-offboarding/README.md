@@ -118,8 +118,9 @@ skipped as `not-suspended`. Never suspend a real user to test this.
 
 ## Notes
 
-- **GitHub Username is entered by hand** at onboarding: GitHub's member lists
-  hold no email to match on. [`github-org-access-check`](../github-org-access-check/)
+- **GitHub Username comes from Notion People**, where each person enters their
+  own; [`notion-people-github-username-to-org-invite`](../notion-people-github-username-to-org-invite/)
+  copies it to the Table. GitHub's member lists hold no email to match on. [`github-org-access-check`](../github-org-access-check/)
   sends a Slack DM when someone gets access and no active row has their username.
   A row without one gets no GitHub line on the checklist.
 - Reactivating a user does nothing here, and re-suspending them later is

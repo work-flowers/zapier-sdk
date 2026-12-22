@@ -105,7 +105,7 @@ export function alertText(login: string, access: string, match: ReturnType<typeo
   }
   return (
     `${what}, and no row in <${TABLE_URL}|Internal User IDs> has that username. ` +
-    `If they're on the team, add it to their row's GitHub Username so offboarding removes them. ` +
+    `If they're on the team, enter it as the GitHub Username on their Notion People profile so offboarding removes them. ` +
     `If they're a client, there's nothing to do. Otherwise, <${page}|check their access>.`
   );
 }
