@@ -109,7 +109,9 @@ skipped as `not-suspended`. Never suspend a real user to test this.
 
 - Reactivating a user does nothing here, and re-suspending them later is
   skipped because their row is already inactive. Set `Active` back to true on
-  the row if they really do need offboarding again.
+  the row if they really do need offboarding again. (A newly created Google
+  account does get `Active` set, by
+  [`gws-new-user-provisioning`](../gws-new-user-provisioning/).)
 - Nothing else watches Tasks for new items (checked 2026-12-21: no Zap in this
   repo or Worker in notion-workers triggers on it), so the task costs nothing
   downstream. Notion database automations on Tasks can't be listed from here.

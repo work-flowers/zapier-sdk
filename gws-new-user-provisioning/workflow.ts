@@ -4,7 +4,8 @@
 // Standard Accounts". A new Google Workspace user gets:
 //   1. A row in the "Internal User IDs" Zapier Table (find-or-create by email).
 //      The five internal-user-ids-* durables key on the same Email column, so
-//      this row is the anchor the whole identity map hangs off.
+//      this row is the anchor the whole identity map hangs off. The row is
+//      marked Active, which gws-suspended-user-offboarding requires.
 //   2. A Zapier team invite (team 20495893's work.flowers team 20491667) —
 //      only if the row has no Zapier ID yet. When they accept, the live
 //      internal-user-ids-zapier durable writes the ID back onto this row.
@@ -72,6 +73,11 @@ Welcome to the team! You'll automatically be sent an invite for our Zapier works
 If you have any questions, please reach out to Dennis!`;
 }
 
+/** Table checkboxes read back as booleans; accept the string form too. */
+function isTrue(v: unknown): boolean {
+  return v === true || (typeof v === "string" && v.trim().toLowerCase() === "true");
+}
+
 // --- Workflow -----------------------------------------------------------------
 
 // The durable's input generic requires Record<string, unknown>; the payload is
@@ -106,16 +112,21 @@ const workflow = defineDurable<Record<string, unknown>, unknown>(
     );
     let row = hit?.data?.[0] ?? null;
     const created = !row;
+    // Active means "has a live Google account". gws-suspended-user-offboarding
+    // skips any row without it, so a row left unset would never be offboarded.
+    const live = !isTrue(payload?.suspended);
+    let activated = false;
 
     if (!row) {
       // Google Workspace is the identity source, so its names are
       // authoritative — seed them on create (the classic Zap set Email only).
       // Never written on an existing row; those are curated by hand.
-      const data: Record<string, string> = { Email: email };
+      const data: Record<string, string | boolean> = { Email: email };
       const first = str(payload?.name?.givenName);
       const last = str(payload?.name?.familyName);
       if (first) data["First Name"] = first;
       if (last) data["Last Name"] = last;
+      if (live) data["Active"] = true;
 
       const made = await ctx.step("create-table-row", async () =>
         sdk.createTableRecords({
@@ -125,6 +136,20 @@ const workflow = defineDurable<Record<string, unknown>, unknown>(
         }),
       );
       row = firstResult(made);
+      activated = live;
+    } else if (live && !isTrue(row.data?.["Active"])) {
+      // The row can predate this run: an internal-user-ids durable got there
+      // first, or a former member is back. Only Active is written; the old
+      // deactivation date stays as history.
+      const rowId = String(row.id);
+      await ctx.step("mark-row-active", async () =>
+        sdk.updateTableRecords({
+          table: USER_ID_TABLE,
+          keyMode: "names",
+          records: [{ id: rowId, data: { Active: true } }],
+        }),
+      );
+      activated = true;
     }
 
     // --- 2. Invite to the Zapier team, unless they already have a Zapier ID.
@@ -167,6 +192,7 @@ const workflow = defineDurable<Record<string, unknown>, unknown>(
       email,
       tableRowId: row?.id ?? null,
       tableRowCreated: created,
+      markedActive: activated,
       zapierInviteSent: invited,
       welcomeEmailSent: true,
     };
