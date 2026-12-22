@@ -1,12 +1,12 @@
 {
   "name": "notion-people-github-username-to-org-invite",
-  "workflow_id": null,
-  "current_version_id": null,
-  "trigger_url": null,
+  "workflow_id": "01a29d07-d1c1-7ed9-8973-8d56ecde322f",
+  "current_version_id": "01a29d07-e24c-7f3c-8610-5b16c19c73a0",
+  "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AqOlBvIdYnmsfCWOviJrlGs",
   "enabled": true,
   "is_private": false,
   "deploy": {
-    "state": "pending-create",
+    "state": "published",
     "workflow_name": "notion-people-github-username-to-org-invite",
     "description": "New GitHub Username in Notion's People database (free 15-min API by Zapier poll) -> wait 2 min and re-read the page -> the person's active row in the Internal User IDs Table (free) -> check the account and its membership on GitHub -> save the username on the row -> invite them to the work-flowers GitHub org and its team -> Slack DM to Dennis, also when no invite could be sent. Never touches an existing member. Source of truth: github.com/work-flowers/zapier-sdk/tree/main/notion-people-github-username-to-org-invite",
     "enable_on_publish": true

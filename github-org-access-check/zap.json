@@ -4,7 +4,7 @@
     {
       "name": "github-org-member-access-check",
       "workflow_id": "01a29cf2-4048-76e1-9080-afabc546e635",
-      "current_version_id": "01a29cf2-73be-737a-b9e5-34618bc99644",
+      "current_version_id": "01a29d07-a23b-775c-8545-17eb5fbdf79c",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/Ang7D-BX6-fgkFUsXtLgoEw",
       "enabled": true,
       "is_private": false,
@@ -37,7 +37,7 @@
     {
       "name": "github-outside-collaborator-access-check",
       "workflow_id": "01a29cf2-825c-7989-9e03-7aaead4e11b4",
-      "current_version_id": "01a29cf2-948e-7203-aa64-d51128d2633d",
+      "current_version_id": "01a29d07-c29c-727d-9a81-40b2c0c59e8c",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/ApMpP4_TmLHw4N355YF9Evw",
       "enabled": true,
       "is_private": false,
