@@ -303,13 +303,24 @@ function extractClickerId(raw: unknown): string {
   return firstString((raw as any)?.source?.user_id);
 }
 
-/** A comment's rich text: "@Person <text>", or just the text with no person. */
-function commentRichText(text: string, clickerId: string): unknown[] {
-  if (!clickerId) return [{ type: "text", text: { content: text } }];
-  return [
-    { type: "mention", mention: { type: "user", user: { id: clickerId } } },
-    { type: "text", text: { content: ` ${text}` } },
-  ];
+interface CommentLink {
+  text: string;
+  url: string;
+}
+
+/** A comment's rich text: "@Person <text> <link>"; the person and link are optional. */
+function commentRichText(text: string, clickerId: string, link?: CommentLink): unknown[] {
+  const rich: unknown[] = clickerId
+    ? [
+        { type: "mention", mention: { type: "user", user: { id: clickerId } } },
+        { type: "text", text: { content: ` ${text}` } },
+      ]
+    : [{ type: "text", text: { content: text } }];
+  if (link) {
+    rich.push({ type: "text", text: { content: " " } });
+    rich.push({ type: "text", text: { content: link.text, link: { url: link.url } } });
+  }
+  return rich;
 }
 
 /**
@@ -977,7 +988,7 @@ function existingContractComment(cfg: DocTypeConfig, contractId: string, status:
 /**
  * Post a comment on the page, opening with an @mention of whoever pressed the
  * button when we know who that was. Never throws: a failed comment must not
- * turn a clean skip into a red run. Called as the BODY of a ctx.step with a
+ * turn a clean skip, or a finished draft, into a red run. Called as the BODY of a ctx.step with a
  * literal id.
  *
  * If Notion rejects the mention (a 400 or 404: someone removed from the
@@ -985,7 +996,12 @@ function existingContractComment(cfg: DocTypeConfig, contractId: string, status:
  * matters more than the tag. Only those two statuses: they mean nothing was
  * written, so the second POST can't leave two comments.
  */
-async function postPageComment(pageId: string, text: string, clickerId: string): Promise<void> {
+async function postPageComment(
+  pageId: string,
+  text: string,
+  clickerId: string,
+  link?: CommentLink,
+): Promise<void> {
   const post = (richText: unknown[]) =>
     sdk.fetch(`${NOTION_API}/comments`, {
       connection: NOTION_CONNECTION,
@@ -994,10 +1010,10 @@ async function postPageComment(pageId: string, text: string, clickerId: string):
       body: JSON.stringify({ parent: { page_id: pageId }, rich_text: richText }),
     });
   try {
-    let res = await post(commentRichText(text, clickerId));
+    let res = await post(commentRichText(text, clickerId, link));
     if (clickerId && (res.status === 400 || res.status === 404)) {
       console.log(`Comment with a mention was rejected (${res.status}), posting it without: ${await res.text()}`);
-      res = await post(commentRichText(text, ""));
+      res = await post(commentRichText(text, "", link));
     }
     if (!res.ok) console.log(`Failed to add page comment (${res.status}): ${await res.text()}`);
   } catch (err) {
@@ -1294,6 +1310,16 @@ export default defineDurable("agreement-send-for-signing", async (ctx, rawInput)
     if (!id) throw new Error("Zapier Table create returned no record id");
     return { id, created: true };
   });
+
+  // 8. Tell whoever pressed the button (2026-12-22). Last, so the comment only
+  //    ever announces a draft that is linked on the row and mapped.
+  const outcome =
+    action === "update-draft"
+      ? "Draft updated in eSignatures. Review and send it from there:"
+      : "Draft created in eSignatures. Review and send it from there:";
+  await ctx.step("comment-drafted", async () =>
+    postPageComment(snap.pageId, outcome, clickerId, { text: "open the draft", url: contractUrl }),
+  );
 
   console.log(
     `${action === "update-draft" ? "updated" : "drafted"} ${contractId} (${snap.docType}) for ` +

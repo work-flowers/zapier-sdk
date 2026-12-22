@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 const here = dirname(fileURLToPath(import.meta.url));
 let src = readFileSync(join(here, "workflow.ts"), "utf8");
 src = src
-  .replace('import { createZapierSdk } from "@zapier/zapier-sdk";', "const createZapierSdk = (..._a: any[]) => ({ fetch: (...a: any[]) => (globalThis as any).fakeFetch(...a) } as any);")
+  .replace('import { createZapierSdk } from "@zapier/zapier-sdk";', "const createZapierSdk = (..._a: any[]) => ((globalThis as any).fakeSdkRef = { fetch: (...a: any[]) => (globalThis as any).fakeFetch(...a) } as any);")
   .replace('import { defineDurable } from "@zapier/zapier-durable";', "const defineDurable = (_n: string, run: any) => run;");
 src += "\nexport { extractClickerId, normalizeInput, postPageComment };\n";
 const dir = mkdtempSync(join(tmpdir(), "comment-test-"));
@@ -109,6 +109,84 @@ await test("whole workflow: a button press on a row with no Document type", asyn
   assert.equal(sent.length, 1);
   assert.deepEqual(sent[0].rich_text[0], mention);
   assert.match(sent[0].rich_text[1].text.content, /^ No draft was created: Document type is empty/);
+});
+
+// --- A finished draft ------------------------------------------------------
+const CONTRACT = "1be95b54-e6be-4fe9-a388-420dd8205841";
+const DRAFT = `https://esignatures.com/draft_contracts/${CONTRACT}/edit`;
+const rt = (t) => [{ type: "text", text: { content: t }, plain_text: t }];
+const rollup = (item) => ({ type: "rollup", rollup: { type: "array", array: [item] } });
+
+/** Run a button press on a complete row; returns the output, calls in order, and comments. */
+async function draftRun({ existing, commentStatus = 200 }) {
+  const calls = [];
+  const comments = [];
+  globalThis.fakeFetch = async (url, init = {}) => {
+    if (url.endsWith("/comments")) {
+      calls.push("comment");
+      comments.push(JSON.parse(init.body));
+      return new Response("{}", { status: commentStatus });
+    }
+    if (url.includes("/markdown")) return Response.json({ markdown: "Contract text.", unknown_block_ids: [] });
+    assert.equal(init.method, "PATCH");
+    calls.push("patch");
+    return Response.json({});
+  };
+  Object.assign(globalThis.fakeSdkRef, {
+    runAction: async ({ actionKey }) => {
+      calls.push(actionKey);
+      return { data: [{ id: CONTRACT, status: "draft", data: { contract: { id: CONTRACT, status: "draft", signers: [{ id: "s1", signing_order: "1", name: "Ann", email: "ann@example.com", company_name: "Acme" }] } } }] };
+    },
+    listTableRecords: async () => ({ data: [] }),
+    createTableRecords: async () => {
+      calls.push("table");
+      return { data: [{ id: "row1" }] };
+    },
+  });
+  const payload = {
+    data: {
+      object: "page", id: PAGE,
+      parent: { type: "data_source_id", data_source_id: "42491b07-11ac-8198-b685-000bf23f6e17" },
+      properties: {
+        "Agreement Name": { title: rt("SOW") },
+        "ID": { unique_id: { number: 1, prefix: "AGR" } },
+        "Document type": { select: { name: "Resolution" } },
+        "Status": { status: { name: "Draft" } },
+        "Signatory": { relation: [{ id: PAGE }] },
+        "Signer name": rollup({ type: "title", title: rt("Ann") }),
+        "Signer email": rollup({ type: "email", email: "ann@example.com" }),
+        "Override email": { email: null },
+        "Consultant": { people: [] },
+        "Parent agreement": { relation: [] },
+        "Counterparty": { rich_text: rt("Acme") },
+        "eSignatures contract": { url: existing ? DRAFT : null },
+      },
+    },
+    source: { type: "automation", user_id: USER },
+  };
+  const step = async (a, fn) => (typeof a === "object" ? a.run() : fn());
+  return { out: await run({ step }, payload), calls, comments };
+}
+
+for (const [existing, word, mode] of [[false, "created", "created"], [true, "updated", "updated-draft"]]) {
+  await test(`a draft ${word}: one linked comment, posted last`, async () => {
+    const { out, calls, comments } = await draftRun({ existing });
+    assert.equal(out.mode, mode);
+    assert.equal(comments.length, 1);
+    assert.deepEqual(calls.slice(-3), ["patch", "table", "comment"]);
+    const [who, text, , link] = comments[0].rich_text;
+    assert.deepEqual(who, mention);
+    assert.match(text.text.content, new RegExp(`^ Draft ${word} in eSignatures`));
+    assert.equal(link.text.link.url, out.contractUrl);
+    assert.ok(out.contractUrl.includes(CONTRACT));
+  });
+}
+
+await test("a rejected success comment doesn't fail the run", async () => {
+  const { out, comments } = await draftRun({ existing: false, commentStatus: 400 });
+  assert.equal(out.mode, "created");
+  assert.equal(comments.length, 2);
+  assert.ok(comments[1].rich_text.at(-1).text.link.url.includes(CONTRACT));
 });
 
 console.log(`${passed} passed`);
