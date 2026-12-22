@@ -3,7 +3,8 @@
   "workflow_id": "01a04796-b7fa-7fa5-ab0b-df9a59724bbf",
   "current_version_id": "01a2591a-f926-70c1-9114-c3fa6fc98f0d",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/ASlBn_lZLnJpJoJGV9z0Aw",
-  "enabled": true,
+  "enabled": false,
+  "disabled_note": "Disabled 2026-12-22 with disable_workflow, together with the other three calendar-blocking Zaps: the SCW engagement ends 2026-12-31. Existing mirrors stay as they are; later moves and cancellations are not synced. Re-enable with enable-workflow if needed.",
   "is_private": false,
   "deploy": {
     "state": "published",

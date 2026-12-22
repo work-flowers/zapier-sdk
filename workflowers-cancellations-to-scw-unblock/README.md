@@ -1,5 +1,7 @@
 # workflowers-cancellations-to-scw-unblock
 
+> **Disabled 2026-12-22**, together with the other three calendar-blocking Zaps. The SCW engagement ends 2026-12-31 and few new meetings are expected before then. Mirrors already on the calendars stay, but later moves, renames and cancellations no longer reach them. Re-enable with `enable-workflow 01a0558a-8cca-7df3-af2b-bdb2b2dcf323`.
+
 Deletion propagation for the two-way calendar-blocking pair. Triggers on **`event_cancelled`** for `dennis@work.flowers`, looks the cancelled event up in the shared **GCal Sync Map** Table (`01M13QPJ5GRJV33096MBNSN1Q5`), deletes its private Busy block on `dchiuten@securecodewarrior.com`, and marks the row `deleted`. Creates and updates stay with [`workflowers-events-to-scw-busy`](../workflowers-events-to-scw-busy/); this Zap does nothing else.
 
 ## Why this exists
