@@ -49,7 +49,7 @@
           "_zap_polling_interval_minutes": 15
         },
         "params_note": "Same trigger as xero-bank-transactions-to-zapier-table's poller. 15-minute polls (~96 Xero calls a day, no tasks). Fires for every new bank transaction; anything without a 620 line, and anything but an AUTHORISED SPEND, is a free skip on the payload.",
-        "version_note": "Zapier republished this trigger on XeroCLIAPI@2.23.0 by itself on 2026-12-21 12:05Z; no 2.23.0 Xero trigger fired after that (missed the Slack bill approved 2026-12-23 and the 22 Dec bank transfers). Republished on 2.22.1 on 2026-12-23, the version xero-invoice-alerts was put back on that morning, whose pollers fire."
+        "version_note": "Zapier republished this trigger on XeroCLIAPI@2.23.0 by itself on 2026-12-21 12:05Z; no 2.23.0 Xero trigger fired after that (missed the Slack bill approved 2026-12-23 and the 22 Dec bank transfers). Republished on 2.22.1 on 2026-12-23, the version xero-invoice-alerts was put back on that morning, whose pollers fire (PR #469 skipped this one: the publisher compared against the version zap.json recorded, not the live 2.23.0 one; fixed in the follow-up)."
       },
       "deploy": {
         "state": "published",
@@ -74,7 +74,7 @@
           "_zap_polling_interval_minutes": 15
         },
         "params_note": "Same trigger as xero-bill-approved-to-wise-transfer. Fires on the DRAFT -> AUTHORISED transition, so it catches bills and expense claims (bills from contact 'Dennis Chiuten') once approved.",
-        "version_note": "Zapier republished this trigger on XeroCLIAPI@2.23.0 by itself on 2026-12-21 12:05Z; no 2.23.0 Xero trigger fired after that (missed the Slack bill approved 2026-12-23 and the 22 Dec bank transfers). Republished on 2.22.1 on 2026-12-23, the version xero-invoice-alerts was put back on that morning, whose pollers fire."
+        "version_note": "Zapier republished this trigger on XeroCLIAPI@2.23.0 by itself on 2026-12-21 12:05Z; no 2.23.0 Xero trigger fired after that (missed the Slack bill approved 2026-12-23 and the 22 Dec bank transfers). Republished on 2.22.1 on 2026-12-23, the version xero-invoice-alerts was put back on that morning, whose pollers fire (PR #469 skipped this one: the publisher compared against the version zap.json recorded, not the live 2.23.0 one; fixed in the follow-up)."
       },
       "deploy": {
         "state": "published",
