@@ -7,7 +7,7 @@ Logs Nasri's Cal.com bookings in Notion. When a booking appears on the `nasri@wo
 
 When a booking that is already logged changes, the Zap updates the name and call time on its existing page.
 
-**Status:** ✅ Enabled, live since 2026-12-21. It replaces the classic Zap `342346038`, which was off when checked on 2026-12-23. The Zap was built and published in the Zapier editor, then added to this repo with two fixes (see [History](#history)).
+**Status:** ✅ Enabled, live since 2026-12-21, on v3 since 2026-12-23. It replaces the classic Zap `342346038`, which was off when checked on 2026-12-23. The Zap was built and published in the Zapier editor, then added to this repo with two fixes (see [History](#history)).
 
 [Open in the Zapier editor](https://zapier.com/workflow/01a0e72f-2767-7f55-84eb-9e99d42553ec)
 
@@ -54,10 +54,15 @@ Google Calendar `event_updated` (`GoogleCalendarCLIAPI@1.16.0`) on `nasri@work.f
 
 **This Zap uses Nasri's Notion connection on purpose**, not the shared one named in `CLAUDE.md`. Nasri asked to keep it off Dennis's connection.
 
-## Before a merge republishes this Zap
+## Publishing a change
 
-- **Check for open drafts.** The publisher refuses any Zap with an open draft in the editor. The last one, "Proposed fix", was discarded on 2026-12-23.
-- **Check sharing.** The pipeline publishes as the CI identity, not as Nasri. On 2026-12-23 Nasri's Google Calendar connection was not shared, and the Notion one was shared but not with everyone. Whether CI can use them, and the Table, has not been tested. [`gcal-block-sweep-peter`](../gcal-block-sweep-peter/) needed the same step.
+**The merge pipeline can't publish this Zap; Nasri has to.** Zapier lets [only a workflow's owner edit or publish it](https://docs.zapier.com/zaps/zap-limitations), and sharing gives view access only. Nasri owns this one, and the pipeline runs as a different Zapier user. On 2026-12-23 the publish run for PR #471 failed at `list-workflow-drafts` with `Workflow not found`, which is what Zapier answers when a non-owner asks for drafts.
+
+1. Merge the pull request. Its publish run fails if `workflow.ts`, the trigger, the connections or a version pin changed; that is expected.
+2. From Nasri's Zapier login, put the merged `workflow.ts` in a draft, check it matches `main`, and publish it.
+3. Record the new `current_version_id` and `version_created_at` in `zap.json` straight away. A pull request that changes only those is a no-op for the pipeline.
+
+To put it on the pipeline, the Zap has to be recreated under the pipeline's account, with Nasri's two connections and the event map Table shared with that account.
 
 ## Expected cost
 
@@ -94,4 +99,4 @@ Run on 2026-12-23 against the real handler with Zapier's calls stubbed, so nothi
 ## History
 
 - **2026-12-21:** v1, then v2, published from the Zapier editor.
-- **2026-12-23:** added to this repo with two fixes. In v2 the already-logged check looked for a field Table results don't have, so every change to a booking created another page (four bookings in two days). It also looked for discovery calls by the booking page's address, which isn't in the event, so they would have gone to Setup Calls.
+- **2026-12-23:** added to this repo with two fixes. In v2 the already-logged check looked for a field Table results don't have, so every change to a booking created another page (four bookings in two days). It also looked for discovery calls by the booking page's address, which isn't in the event, so they would have gone to Setup Calls. Published as v3 from Nasri's account, because the pipeline can't publish this Zap (see [Publishing a change](#publishing-a-change)).

@@ -1,13 +1,13 @@
 {
   "name": "nasri-setup-sessions-call-logs",
   "workflow_id": "01a0e72f-2767-7f55-84eb-9e99d42553ec",
-  "current_version_id": "01a29746-a8af-7b51-84b5-a485955c70ed",
+  "current_version_id": "01a2a0f5-1489-7012-be20-02529e54ddb7",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AarbsLAhLv6d7OQ6ZhBacA",
   "enabled": true,
   "is_private": false,
   "created_at": "2026-09-28T08:43:42.313Z",
-  "version_created_at": "2026-12-21T06:25:20.500Z",
-  "publish_note": "Built and published from the Zapier editor by Nasri (v1 and v2, 2026-12-21) and added to this repo on 2026-12-23 with two fixes on top of v2 (see README.md, History).",
+  "version_created_at": "2026-12-23T03:32:26.299Z",
+  "publish_note": "v1 and v2 were built and published from the Zapier editor by Nasri (2026-12-21). v3 is the source merged in PR #471, published directly from Nasri's account on 2026-12-23: only a workflow's owner can publish it, so the merge pipeline can't. See README.md, Publishing a change.",
   "replaces_classic_zap": "342346038 (Nasri Setup Sessions Call Logs), seen switched off on 2026-12-23",
   "trigger": {
     "selected_api": "GoogleCalendarCLIAPI@1.16.0",
@@ -23,7 +23,7 @@
     "notion_wf": "02b5ab57-87c7-857d-9590-7fe75e56afbc"
   },
   "connections_note": "Deliberate exception to the CLAUDE.md Notion rule: `notion_wf` here is \"work.flowers | Nasri Nasir\", not Dennis's 02b73654-… connection. Nasri asked for this Zap to stay off Dennis's connection (2026-09-28). It is the same work.flowers workspace.",
-  "sharing_note": "On 2026-12-23 the Google Calendar connection 020be7ad-… was not shared, and the Notion connection was shared but not with everyone. The publish pipeline runs as the CI identity, so check that it can use both, and the event map Table, before a merge republishes this Zap. See README.md.",
+  "sharing_note": "Sharing does not let the pipeline publish this Zap, because Zapier shares workflows as view-only. Both connections showed as shared on 2026-12-23; that, and sharing the event map Table, only matters if the Zap is recreated under the pipeline's account.",
   "connectionless_apps": {
     "TableCLIAPI": "find_record and create_record on the event map Table: no connection, no task cost"
   },
@@ -40,7 +40,7 @@
       "version": "1.26.0"
     }
   },
-  "app_versions_note": "Mirrors the live version. The 1.26.0 Table pin is not what runs: Zapier retired that version, which failed both booking runs on v1, so v2 names TableCLIAPI@1.27.1 in the code instead.",
+  "app_versions_note": "Mirrors the live version. The 1.26.0 Table pin is not what runs: Zapier retired that version, which failed both booking runs on v1, so the code since v2 names TableCLIAPI@1.27.1 instead.",
   "zapier_durable_version": "0.16.0",
   "dependencies": {
     "@zapier/zapier-sdk": "0.119.3",
