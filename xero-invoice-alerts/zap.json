@@ -184,7 +184,7 @@
   },
   "xero_api_usage": {
     "before": "~4,320 calls/day across the three pollers (3 x ~1,440 at the account default interval).",
-    "after": "~1/weekday since 2026-10-31 (~24/day while hourly) — one `GET /Invoices` per fire, filtered on UpdatedDateUTC — plus one `GET /Invoices/{id}` per alert actually sent, which is a handful a week.",
+    "after": "~1/weekday since 2026-10-31 (~24/day while hourly) — one `GET /Invoices` per fire, filtered on UpdatedDateUTC — plus one `GET /Invoices/{id}` per alert the sweep sends, or per poller alert whose payload was incomplete (since 2026-12-23; before that, one per alert).",
     "account_total_after": "With this Zap plus the converted xero-bank-transactions-to-zapier-table, the whole tenant now runs at roughly 75-120 Xero calls/day against the 5,000 ceiling, down from ~7,200 (144% of cap). Zero Xero POLLING triggers remain in the account; the only active Xero trigger is xero-invoice-paid-to-gmail-confirmation's `updated_invoice_v2`, which is a REST hook and does not poll."
   },
   "window": {
