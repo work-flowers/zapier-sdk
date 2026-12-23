@@ -7,7 +7,7 @@
   "is_private": false,
   "created_at": "2026-09-28T08:43:42.313Z",
   "version_created_at": "2026-12-21T06:25:20.500Z",
-  "publish_note": "Built and published from the Zapier editor by Nasri (v1 and v2, 2026-12-21) and added to this repo on 2026-12-23. workflow.ts is the live v2 source, unchanged.",
+  "publish_note": "Built and published from the Zapier editor by Nasri (v1 and v2, 2026-12-21) and added to this repo on 2026-12-23 with two fixes on top of v2 (see README.md, History).",
   "replaces_classic_zap": "342346038 (Nasri Setup Sessions Call Logs), seen switched off on 2026-12-23",
   "trigger": {
     "selected_api": "GoogleCalendarCLIAPI@1.16.0",

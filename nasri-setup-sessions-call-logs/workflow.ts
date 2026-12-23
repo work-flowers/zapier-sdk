@@ -19,9 +19,12 @@ const EVENT_MAP_TABLE = "01KEH005N86DYJF1J9A0C8WY9Y";
 
 const NASRI_NOTION_USER = "2a1d872b-594c-81b3-8b20-0002c9c6f363";
 
-// Cal.com URL markers for routing.
+// Every Cal.com booking links back here from its description.
 const CAL_COM_MARKER = "notionpartners.cal.com";
-const DISCOVERY_CALL_MARKER = "nasri-work/30mins-workflowers";
+
+// Discovery calls are recognised by event title. The description only carries a
+// generic /booking/<uid> link, never the address of the page that was booked.
+const DISCOVERY_CALL_TITLE = "discovery call with nasri";
 
 const NO_DEFAULT_TEMPLATE_MESSAGE = "No default template is configured";
 
@@ -54,7 +57,11 @@ const InputSchema = z
   })
   .loose();
 
-type Input = z.infer<typeof InputSchema>;
+// What a Zapier Tables find_record hit looks like: the row sits under `old`.
+// A miss is an empty `data` array.
+type TableHit = {
+  old?: { data?: { f1?: string | null; f2?: string | null } | null } | null;
+};
 
 function normalizeInput(raw: unknown): unknown {
   if (typeof raw === "string") return JSON.parse(raw);
@@ -76,7 +83,9 @@ export default defineDurable(
       return { skipped: true, reason: "missing-event-id" };
     }
 
-    const isDiscoveryCall = desc.includes(DISCOVERY_CALL_MARKER);
+    const isDiscoveryCall = (input.summary ?? "")
+      .toLowerCase()
+      .includes(DISCOVERY_CALL_TITLE);
 
     // The invitee is the first attendee who is not the calendar owner.
     const inviteeEmail =
@@ -100,32 +109,28 @@ export default defineDurable(
       }),
     );
 
-    const record = lookup.data[0] as Record<string, unknown> | undefined;
-    const found = record?._zap_search_was_found_status === true;
+    const hit = lookup.data[0] as TableHit | undefined;
 
-    if (found) {
-      if (isDiscoveryCall) {
-        return { skipped: true, reason: "discovery-call-already-logged" };
-      }
-
-      const notionPageId = String(record?.data__f2 ?? "");
+    if (hit) {
+      const notionPageId = hit.old?.data?.f2;
       if (!notionPageId) {
         throw new Error(
-          `Table record for event ${eventId} has no Notion page ID in data__f2`,
+          `Table record for event ${eventId} has no Notion page ID in f2`,
         );
       }
 
-      await ctx.step("update-setup-call", async () =>
+      // Call Status is left alone on purpose: by the time a booking is edited it
+      // may already say Completed or No-show, and that must not be reset.
+      await ctx.step("update-logged-call", async () =>
         sdk.runAction({
           appKey: NOTION_APP,
           actionType: "write",
           actionKey: "update_database_item",
           connection: NOTION_CONNECTION,
           inputs: {
-            datasource: SETUP_CALLS_DS,
+            datasource: isDiscoveryCall ? DISCOVERY_CALLS_DS : SETUP_CALLS_DS,
             page: notionPageId,
             "properties|||Name|||title": input.summary ?? "",
-            "properties|||Call Status|||select": "Upcoming",
             use_zapier_datetime_fields: true,
             "Call Date": [
               {
@@ -139,7 +144,12 @@ export default defineDurable(
         }),
       );
 
-      return { updated: true, eventId, notionPageId };
+      return {
+        updated: true,
+        type: isDiscoveryCall ? "discovery-call" : "setup-session",
+        eventId,
+        notionPageId,
+      };
     }
 
     // --- New event ---
