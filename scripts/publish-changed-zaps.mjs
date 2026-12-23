@@ -770,12 +770,21 @@ function publishDeployment(dir, dep, currentVersionId, execute) {
 
   // 1. Read back the deployed version's metadata (the authoritative source of
   //    what to carry forward — everything except the trigger).
-  const version = unwrap(sdk(["get-workflow-version", id, currentVersionId]));
+  //    Read the version that is LIVE, not the one zap.json last recorded:
+  //    Zapier republishes deployments itself (app-version moves), and comparing
+  //    against the recorded version then reports "trigger matches what is live"
+  //    while the live trigger differs. That skipped three stuck Xero pollers on
+  //    2026-12-23 (PR #469). The sync-back still keys on the recorded id.
   const wf = unwrap(sdk(["get-workflow", id]));
+  const liveVersionId = wf?.current_version?.id || wf?.current_version_id || currentVersionId;
+  if (liveVersionId !== currentVersionId) {
+    log(`- ⚠️ live version \`${liveVersionId}\` is newer than zap.json's \`${currentVersionId}\` (published outside this repo); comparing against the live one`);
+  }
+  const version = unwrap(sdk(["get-workflow-version", id, liveVersionId]));
 
   const deployedSources = version?.source_files || {};
   const deployedKeys = Object.keys(deployedSources);
-  if (deployedKeys.length === 0) fail(`${dir}: deployed version ${currentVersionId} reported no source_files`);
+  if (deployedKeys.length === 0) fail(`${dir}: deployed version ${liveVersionId} reported no source_files`);
 
   const deployedDependencies = version?.dependencies ?? null;
   const deployedDurableVersion = version?.zapier_durable_version ?? null;

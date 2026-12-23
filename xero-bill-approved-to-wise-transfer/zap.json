@@ -22,7 +22,7 @@
     },
     "params_note": "Same trigger as xero-invoice-alerts' poll-bill-authorised. `_zap_polling_interval_minutes: 15` (undocumented, verified 2026-11-04) keeps it to ~96 Xero calls a day; polls cost no tasks. Fires on the DRAFT -> AUTHORISED transition (measured 2026-07-30, payment-details-design.md).",
     "authentication_note": "Xero work.flowers (tenant 62699a8c-3351-40e8-9265-bdca5e037b03), the same connection as xero-invoice-alerts. Never a Knoxx connection.",
-    "version_note": "Zapier republished this trigger on XeroCLIAPI@2.23.0 by itself on 2026-12-21 12:05Z; no 2.23.0 Xero trigger fired after that (missed the Slack bill approved 2026-12-23 and the 22 Dec bank transfers). Republished on 2.22.1 on 2026-12-23, the version xero-invoice-alerts was put back on that morning, whose pollers fire."
+    "version_note": "Zapier republished this trigger on XeroCLIAPI@2.23.0 by itself on 2026-12-21 12:05Z; no 2.23.0 Xero trigger fired after that (missed the Slack bill approved 2026-12-23 and the 22 Dec bank transfers). Republished on 2.22.1 on 2026-12-23, the version xero-invoice-alerts was put back on that morning, whose pollers fire (PR #469 skipped this one: the publisher compared against the version zap.json recorded, not the live 2.23.0 one; fixed in the follow-up)."
   },
   "connections": {
     "wise_wf": "023b4433-c4cc-8857-9613-4637679d35b0"
