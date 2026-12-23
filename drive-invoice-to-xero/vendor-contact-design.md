@@ -44,8 +44,8 @@ edit distance especially — merges them. `Name.Contains(…)` has the same prob
 `where=IsSupplier==true` is refused outright by this org: *"Due to the high number of contacts being
 processed, this filter cannot be used"*.
 
-So: **fetch the contacts and decide locally.** One `GET /Contacts?summaryOnly=true&pageSize=200`
-returns all 130 in a single page for one task — the same cost as a search call, with semantics we
+So: **fetch the contacts and decide locally.** One `GET /Contacts?page=1&pageSize=1000`
+returns them all in a single page for one task (184 on 2026-12-23) — the same cost as a search call, with semantics we
 control.
 
 ## The matcher
@@ -166,12 +166,13 @@ Per run, on top of what the workflow spends today:
 | --- | --- |
 | Already paid → attach to transaction | **0** (unchanged, see below) |
 | Draft bill, contact matched, nothing to add | +1 (the contact list) |
-| Draft bill, contact matched, fields to fill | +3 (list, full read of the one contact, write) |
+| Draft bill, contact matched, fields to fill | +2 (list, write) |
 | Draft bill, no match, details extracted | +2 (list, create) |
 | Draft bill, no match, nothing extracted | +1 — the create is skipped, since a bare contact is exactly what `new_bill` would have made anyway |
 
-The full read of the matched contact is needed because `summaryOnly=true` omits `Addresses`,
-`Phones` and `TaxNumber` — it does return `EmailAddress` and `BankAccountDetails`.
+Until 2026-12-23 the list used `summaryOnly=true`, which omits `Addresses`, `Phones` and
+`TaxNumber`, so a matched contact cost another task to read in full. The list now returns full
+records and that read is gone.
 
 ## Deliberately out of scope
 
@@ -198,7 +199,7 @@ The full read of the matched contact is needed because `summaryOnly=true` omits 
    on an invoice with no remittance block. Two defects were found and fixed: non-required output
    fields are dropped by AI by Zapier entirely (so every field is now `isRequired: true`), and the
    currency came back as `US$` on one run (now normalised in code by `toCurrencyCode`).
-3. **Pagination.** 130 contacts fit one page at `pageSize=200`. Past ~1000 this needs a loop.
+3. **Pagination.** 184 contacts (2026-12-23) fit one page at `pageSize=1000`. Past 1,000 this needs a loop.
 4. **The "no remittance block" control has not been run on a representative invoice.** It was
    demonstrated on Anthropic's, which was already card-paid and does not belong in this Zap's
    population at all. Re-run it on an outstanding invoice that offers only a portal or card link —
