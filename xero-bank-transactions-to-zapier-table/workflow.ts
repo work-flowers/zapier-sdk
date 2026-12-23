@@ -23,7 +23,6 @@ const sdk = createZapierSdk();
 //
 // A schedule trigger costs Xero nothing, so moving the read into the body puts
 // the interval back under our control: ~24-48 calls/day instead of ~1,440.
-const XERO_APP_KEY = "XeroCLIAPI";
 const XERO_CONNECTION = "xero_wf";
 
 /** Xero organisation ("tenant") — work.flowers. `_zap_raw_request` has NO
@@ -384,7 +383,7 @@ async function findRows(id: string): Promise<any[]> {
 /** One page of bank transactions dated on or after `sinceIso`. */
 async function fetchPage(sinceIso: string, page: number): Promise<any[]> {
   const res = await sdk.runAction({
-    appKey: XERO_APP_KEY,
+    appKey: "XeroCLIAPI",
     actionType: "write",
     actionKey: "_zap_raw_request",
     connection: XERO_CONNECTION,

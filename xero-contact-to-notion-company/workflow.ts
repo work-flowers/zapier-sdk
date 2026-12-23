@@ -45,7 +45,6 @@ const sdk = createZapierSdk();
 //     per run; the old sweep survives as a manual `{"sweep":true}` recovery mode.
 
 // --- Bindings --------------------------------------------------------------
-const XERO_APP_KEY = "XeroCLIAPI";
 const XERO_CONNECTION = "xero_wf";
 
 /** Xero organisation ("tenant") — work.flowers. `_zap_raw_request` has NO
@@ -205,7 +204,7 @@ interface XeroContact {
  */
 async function fetchContactPage(sinceIso: string, page: number): Promise<any[]> {
   const res = await sdk.runAction({
-    appKey: XERO_APP_KEY,
+    appKey: "XeroCLIAPI",
     actionType: "write",
     actionKey: "_zap_raw_request",
     connection: XERO_CONNECTION,
