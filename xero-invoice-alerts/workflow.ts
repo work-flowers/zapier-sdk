@@ -408,6 +408,57 @@ function readInvoice(inv: any): Invoice {
   };
 }
 
+/**
+ * What this alert needs that the invoice in hand does not have. Empty means
+ * the alert can be built as is; anything listed is a reason to pay for
+ * `fetchInvoiceDetail`.
+ *
+ * Applied to POLLER payloads only. A poller hands over the full invoice, so
+ * re-reading it bought nothing (checked 2026-12-23 against every poller run
+ * since 2026-11-04: the payload rendered the same alert as the one sent). The
+ * test is per field, not "is it a poller", so a payload that ever arrives
+ * thinner falls back to the read instead of sending an "(unknown)". A field
+ * that is genuinely blank in Xero also triggers the read, which then changes
+ * nothing: one task, never a wrong alert.
+ */
+export function missingForAlert(inv: Invoice, channel: Channel): string[] {
+  const missing: string[] = [];
+  const need = (name: string, value: string | null) => {
+    if (value === null) missing.push(name);
+  };
+
+  if (channel === "email-subcontractor") {
+    if (!hasSubcontractorLineItem(inv.lineItems)) {
+      // "Not subcontractor work" is only a safe conclusion when every line
+      // says which account it is coded to.
+      if (inv.lineItems.length === 0) missing.push("line items");
+      else if (inv.lineItems.some((li) => li.accountCode === null)) missing.push("line item account code");
+      return missing;
+    }
+    if (!isEmail(inv.contactEmail)) missing.push("contact email");
+    // Falls back to the full contact name, so it is null only when both are.
+    need("contact name", inv.contactFirstName);
+    need("total", inv.total);
+  } else {
+    need("contact name", inv.contactName);
+    if (channel === "slack-bill-draft") {
+      need("total", inv.total);
+    } else {
+      need("date", inv.date);
+      need("amount due", inv.amountDue);
+      need("total tax", inv.totalTax);
+      if (inv.lineItems.length === 0) missing.push("line items");
+      else if (inv.lineItems.some((li) => !li.description || !li.quantity || !li.lineAmount)) {
+        missing.push("line item details");
+      }
+    }
+  }
+  need("invoice number", inv.invoiceNumber);
+  need("due date", inv.dueDate);
+  need("currency", inv.currencyCode);
+  return missing;
+}
+
 // --- Message building — ported verbatim from the three retired Zaps --------
 
 function buildBillSlackText(inv: Invoice): string {
@@ -607,9 +658,9 @@ async function fetchInvoicePage(sinceIso: string, page: number): Promise<any[]> 
  * contact's `EmailAddress`, and both are load-bearing here — line items drive
  * the Subcontractor Fees filter and the sales-invoice alert body, and the
  * email address is the subcontractor's address. Rather than depend on what the
- * list happens to include, every invoice we are actually going to alert on is
- * re-read in full. Alerts are rare (a handful a week), so this costs almost
- * nothing, and it cannot silently degrade.
+ * list happens to include, every invoice the SWEEP is going to alert on is
+ * re-read in full. A POLLER payload is already the full invoice, so a poll run
+ * calls this only when `missingForAlert` finds a gap. Each call is one task.
  */
 async function fetchInvoiceDetail(invoiceId: string): Promise<any> {
   const res = await sdk.runAction({
@@ -783,6 +834,7 @@ const workflow = defineDurable<Record<string, unknown>, unknown>(
     const skipped: any[] = [];
     let alertsSent = 0;
     let stateWritten = 0;
+    let detailReads = 0;
     let alertCapHit = false;
 
     for (let i = 0; i < batch.length; i++) {
@@ -838,8 +890,9 @@ const workflow = defineDurable<Record<string, unknown>, unknown>(
         continue;
       }
 
-      // 3a. Re-read the invoice in full before alerting — the list response is
-      //     not guaranteed to carry LineItems or the contact's email.
+      // 3a. Re-read the invoice in full before alerting, unless a poller handed
+      //     over everything this alert needs. The sweep always re-reads: its
+      //     list response is not guaranteed to carry LineItems or the email.
       let full = inv;
       let sendOutcome: string | null = null;
       let skipReason: string | null = null;
@@ -851,8 +904,13 @@ const workflow = defineDurable<Record<string, unknown>, unknown>(
       }
 
       if (shouldAlert && !skipReason) {
-        const detail = await indexedStep(ctx, `fetch-detail-${tag}`, async () => fetchInvoiceDetail(invoiceId));
-        if (detail) full = readInvoice(detail);
+        const missing = polled ? missingForAlert(inv, channel) : ["sweep list row"];
+        if (missing.length > 0) {
+          console.log(`re-reading ${inv.invoiceNumber ?? invoiceId} from Xero (${missing.join(", ")})`);
+          const detail = await indexedStep(ctx, `fetch-detail-${tag}`, async () => fetchInvoiceDetail(invoiceId));
+          if (detail) full = readInvoice(detail);
+          detailReads++;
+        }
       }
 
       if (shouldAlert && !skipReason && channel === "email-subcontractor") {
@@ -1096,6 +1154,7 @@ const workflow = defineDurable<Record<string, unknown>, unknown>(
       priming,
       invoicesRead: fetched.rows.length,
       xeroPagesRead: fetched.pages,
+      xeroDetailReads: detailReads,
       coverageIncomplete: fetched.truncated || overInvoiceCap,
       qualifying: candidates.length,
       considered: batch.length,

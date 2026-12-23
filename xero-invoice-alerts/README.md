@@ -45,7 +45,9 @@ separate Zaps, deduped through its own state Table, and marks paid expense claim
    the large majority: `PAID`, `VOIDED`, `DELETED`, `SUBMITTED`, and authorised *sales* invoices.
 4. **Dedupe** against the [state Table](#dedupe-the-part-that-replaced-zapiers-polling-dedupe): an
    alert fires only if the invoice's current qualifying status differs from the one we last alerted on.
-5. **Re-read the invoice in full** before alerting, then send it and record the new state.
+5. **Re-read the invoice in full** before alerting, but only when it is needed: always on the sweep, and on
+   a poll run only if the payload lacks something that alert uses. Then send it and record the new state.
+   See [When an invoice is re-read](#when-an-invoice-is-re-read).
 6. **Mark paid expense claims.** Read the `pending` rows of the **Expense Claim Bills** Table (free). Any of their bills that this pass read as `ACCPAY` + `PAID` moves its Notion expense claim to **Paid**, and its row to `paid`. This reuses the invoices already fetched, so it costs **no extra Xero calls**. See [Expense claims](#expense-claims-marking-paid).
 
 | Type + status | Channel | Destination |
@@ -74,8 +76,10 @@ flowchart TD
     CAP -- yes --> HOLD["⏸ leave state UNRECORDED<br/><i>next fire retries · drains gradually</i>"]
     CAP -- no --> SSQ{"authorised bill<br/>numbered SS-YYYY-MM-…?"}
     SSQ -- yes --> SK0["⏹ skip — setup-session bill<br/><i>its consultant already gets<br/>a payout email · no Xero read</i>"]
-    SSQ -- no --> F["🏦 Xero · GET /Invoices/{id}<br/><i>full read — list may omit<br/>LineItems and contact email</i>"]
-    F --> R{"which channel?"}
+    SSQ -- no --> HAVE{"poller payload with<br/>everything this alert uses?"}
+    HAVE -- "yes · 0 tasks" --> R{"which channel?"}
+    HAVE -- "no, or the sweep" --> F["🏦 Xero · GET /Invoices/{id}<br/><i>full read · 1 task</i>"]
+    F --> R
 
     R -- "ACCPAY DRAFT" --> SB["💬 Slack #finance<br/>New Bill Alert"]
     R -- "ACCREC DRAFT" --> SS["💬 Slack #finance<br/>Invoice Details + line items"]
@@ -123,9 +127,42 @@ Of Xero's 47 triggers, only `updated_invoice_v2` supports push delivery (it's th
 [`xero-invoice-paid-to-gmail-confirmation`](../xero-invoice-paid-to-gmail-confirmation/). Webhooks
 were not an option for any of these three.
 
+### When an invoice is re-read
+
+A detail read (`GET /Invoices/{id}`) costs 1 task. Until 2026-12-23 every alert paid for one. The pollers
+already deliver the full invoice, so a poll run now builds the alert from its payload, and
+`missingForAlert` decides per alert whether anything is missing:
+
+| Alert | Re-read when any of these is missing |
+| --- | --- |
+| New Bill Alert | vendor, total, currency, due date, invoice number |
+| Sales invoice details | customer, date, due date, currency, amount due, total tax, invoice number, line items, or a line's description, quantity or amount |
+| Subcontractor email | line items, or a line's account code when no line is on `490`; then email, name, total, currency, due date, invoice number |
+
+A field that is genuinely blank in Xero also causes the read, which costs a task and changes nothing.
+**The sweep always re-reads**, because Xero's list response is not guaranteed to carry line items or
+the contact's email.
+
+Checked by replaying all 38 poller runs from 2026-11-04 to 2026-12-18: none would have needed the
+re-read, and all 29 Slack alerts came out identical to the ones posted. **The trade:** the alert shows
+the invoice as the poller saw it, not as it was a few seconds later.
+
+`npm test` covers the decision offline.
+
 ### Cadence and cost
 
-Each fire here makes at least one Xero read (`runAction`, 1 task per page), plus one detail read and
+**Tasks per run** (Tables, triggers and skips are free):
+
+| Run | Tasks |
+| --- | --- |
+| Poll run that alerts | **1** (the Slack post or Gmail draft); 2 if the payload was incomplete |
+| Poll run that skips (already alerted, stale, no `490` line, setup-session bill) | **0** |
+| Poll run on a paid bill | 0, or 1 when it marks an expense claim Paid |
+| Sweep | 1 per page read, normally 1, plus 2 for any alert the pollers missed |
+
+Dropping the re-read saves about 27 tasks a month (27 detail reads from 2026-11-23 to 2026-12-22).
+
+Each sweep fire makes at least one Xero read (`runAction`, 1 task per page), plus one detail read and
 one send per alert. The read is an app action, so every fire costs at least 1 task from 2026-12-01,
 even though Zapier dropped its planned 1-task floor for runs with no app action on 2026-11-12.
 Hourly was ~720+ tasks a month, almost all of it fires that found nothing to alert on. Since
@@ -247,10 +284,9 @@ no state. It is the safe way to inspect this Zap.
   `triggers[0].status == "active"` after every publish.
 - **`details.webhook_url` on this trigger is Zapier's own plumbing** for the schedule subscription,
   not a catch URL. Nothing external should ever POST to it.
-- **Every alerted invoice is re-read in full.** Xero's invoice *list* response is not guaranteed to
-  carry `LineItems` or the contact's `EmailAddress`, and both are load-bearing — line items drive the
-  `490` filter and the sales-invoice body, the email address is the recipient. Re-reading costs ~1
-  call per alert (rare) and cannot silently degrade, which depending on the list's contents would.
+- **A new field in an alert must also go into `missingForAlert`**, or a poller payload without it would
+  alert as "(unknown)" instead of falling back to the
+  [detail read](#when-an-invoice-is-re-read).
 - **Never write `new Date` (or `Date.now()`) in the workflow body outside a `ctx.step`.** The durable
   runtime's `Date` Proxy throws `DeterminismViolation` before inspecting its arguments, so a
   deterministic `new Date(Date.UTC(...))` fails as hard as a clock read. The only clock read here is
@@ -270,7 +306,7 @@ no state. It is the safe way to inspect this Zap.
   `SS-YYYY-MM-NAME` are the consultant payout bills raised by
   [`drive-screenshot-to-xero-sales-invoice`](../drive-screenshot-to-xero-sales-invoice/), which already
   drafts a payout-breakdown email to the consultant. `isSetupSessionBill` matches the number
-  (case-insensitive) on the list response, before the detail read, so the skip costs no Xero call or
+  (case-insensitive) on the poller payload or list response, before any detail read, so the skip costs no Xero call or
   task; it is checked again on the full read in case the list left the number out. The skip records
   state with `last_skip_reason`, like the other filters.
 - **Reviving any of the three retired Zaps would double-alert** *and* put ~1,440 Xero calls/day back
