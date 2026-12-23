@@ -56,7 +56,7 @@ Google Calendar `event_updated` (`GoogleCalendarCLIAPI@1.16.0`) on `nasri@work.f
 
 ## Before a merge republishes this Zap
 
-- **Clear the open draft.** The editor holds a draft called "Proposed fix" (`01a29745-c262-7c1a-8dbd-a148529c7cd6`). It holds the old code, without the fixes, and the publisher refuses any Zap with an open draft.
+- **Check for open drafts.** The publisher refuses any Zap with an open draft in the editor. The last one, "Proposed fix", was discarded on 2026-12-23.
 - **Check sharing.** The pipeline publishes as the CI identity, not as Nasri. On 2026-12-23 Nasri's Google Calendar connection was not shared, and the Notion one was shared but not with everyone. Whether CI can use them, and the Table, has not been tested. [`gcal-block-sweep-peter`](../gcal-block-sweep-peter/) needed the same step.
 
 ## Expected cost
