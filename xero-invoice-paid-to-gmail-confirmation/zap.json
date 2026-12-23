@@ -6,7 +6,8 @@
   "enabled": true,
   "is_private": false,
   "trigger": {
-    "selected_api": "XeroCLIAPI@2.20.5",
+    "selected_api": "XeroCLIAPI@2.22.1",
+    "version_note": "Zapier republished this trigger on XeroCLIAPI@2.23.0 by itself on 2026-12-21 12:05Z; no 2.23.0 Xero trigger fired after that (missed the Slack bill approved 2026-12-23 and the 22 Dec bank transfers). Republished on 2.22.1 on 2026-12-23, the version xero-invoice-alerts was put back on that morning, whose pollers fire.",
     "action": "updated_invoice_v2",
     "authentication_id": "02336808-1736-878b-a0a8-87e02bb0aec3",
     "authentication_note": "Xero work.flowers. The same credential is ALSO bound as the `xero_wf` connection alias, because the workflow body re-reads the invoice.",
