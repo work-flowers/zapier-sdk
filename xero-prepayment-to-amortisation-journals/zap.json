@@ -37,7 +37,7 @@
     {
       "name": "poll-bank-transactions",
       "workflow_id": "01a2829c-9960-7c56-be54-ac1e3fbf975a",
-      "current_version_id": "01a2829c-c59e-7bbf-a736-8f79c2cb0028",
+      "current_version_id": "01a2a0aa-e175-7be8-8bd9-b5f8bb2a242a",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AvEyTK3Q_CEWQoql0_GBdOA",
       "enabled": true,
       "trigger": {
@@ -61,7 +61,7 @@
     {
       "name": "poll-bills-authorised",
       "workflow_id": "01a2829c-d750-7dbc-b438-919890b3d214",
-      "current_version_id": "01a2829c-e9e9-7d6c-8396-c532690085d0",
+      "current_version_id": "01a2a0ab-0a0e-7c59-acc4-7703699d1801",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AtQ33F0Y6Ph7eq13euml2vI",
       "enabled": true,
       "trigger": {
