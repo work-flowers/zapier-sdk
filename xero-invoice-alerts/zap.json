@@ -31,11 +31,11 @@
     {
       "name": "poll-bill-draft",
       "workflow_id": "01a1a4ec-bb09-7d01-9de5-84c1ecf739fc",
-      "current_version_id": "01a2a037-d889-7fc3-be91-631a09d9827d",
+      "current_version_id": "01a2a481-6e81-74d9-a1ec-2a8480515f2c",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AWfiBQuTVwzq-TAeOs2rqA",
       "enabled": true,
       "trigger": {
-        "selected_api": "XeroCLIAPI@2.22.1",
+        "selected_api": "XeroCLIAPI@2.23.1",
         "action": "bill",
         "authentication_id": "02336808-1736-878b-a0a8-87e02bb0aec3",
         "params": {
@@ -45,7 +45,7 @@
         },
         "params_note": "`_zap_polling_interval_minutes: 15` — undocumented Zapier key (support's 'temporary workaround', verified 2026-11-04); without it a durable poller runs ~1/min (~1,440 Xero calls/day). Must be a number; publish-changed-zaps.mjs refuses a Xero poller without it."
       },
-      "version_created_at": "2026-12-23T00:05:44.709Z",
+      "version_created_at": "2026-12-23T20:04:36.075Z",
       "description": "Xero New Bill (status=draft), polled every 15 min → Slack #finance alert, via the shared per-invoice loop and alert-state Table.",
       "deploy": {
         "state": "published",
@@ -57,11 +57,11 @@
     {
       "name": "poll-bill-authorised",
       "workflow_id": "01a1a4ec-e96b-76e1-ad2d-63d956bc8034",
-      "current_version_id": "01a2a037-fe81-7e60-a723-f32dc1b5c75c",
+      "current_version_id": "01a2a481-6e8e-77c0-a109-ebc1d8aec58a",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AVjhtSIaFvHIT2nIRwk3dg",
       "enabled": true,
       "trigger": {
-        "selected_api": "XeroCLIAPI@2.22.1",
+        "selected_api": "XeroCLIAPI@2.23.1",
         "action": "bill",
         "authentication_id": "02336808-1736-878b-a0a8-87e02bb0aec3",
         "params": {
@@ -71,7 +71,7 @@
         },
         "params_note": "`_zap_polling_interval_minutes: 15` — undocumented Zapier key (support's 'temporary workaround', verified 2026-11-04); without it a durable poller runs ~1/min (~1,440 Xero calls/day). Must be a number; publish-changed-zaps.mjs refuses a Xero poller without it."
       },
-      "version_created_at": "2026-12-23T00:05:54.464Z",
+      "version_created_at": "2026-12-23T20:04:36.074Z",
       "description": "Xero New Bill (status=authorised), polled every 15 min → approval email to the subcontractor (bills with a line on account 490 only).",
       "deploy": {
         "state": "published",
@@ -83,11 +83,11 @@
     {
       "name": "poll-sales-invoice-draft",
       "workflow_id": "01a1a4ed-1600-7a3d-b5fa-3ee36d6befd2",
-      "current_version_id": "01a2a038-287b-7949-90f1-d516465c4b62",
+      "current_version_id": "01a2a481-6e9d-7baf-ba17-675598e55a89",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AXYSTLesUD1cC78ZjpH2jA",
       "enabled": true,
       "trigger": {
-        "selected_api": "XeroCLIAPI@2.22.1",
+        "selected_api": "XeroCLIAPI@2.23.1",
         "action": "sales_invoice_v2",
         "authentication_id": "02336808-1736-878b-a0a8-87e02bb0aec3",
         "params": {
@@ -97,7 +97,7 @@
         },
         "params_note": "`_zap_polling_interval_minutes: 15` — undocumented Zapier key (support's 'temporary workaround', verified 2026-11-04); without it a durable poller runs ~1/min (~1,440 Xero calls/day). Must be a number; publish-changed-zaps.mjs refuses a Xero poller without it."
       },
-      "version_created_at": "2026-12-23T00:06:05.179Z",
+      "version_created_at": "2026-12-23T20:04:36.090Z",
       "description": "Xero New Sales Invoice (status=draft), polled every 15 min → Slack #finance alert.",
       "deploy": {
         "state": "published",
@@ -109,11 +109,11 @@
     {
       "name": "poll-bill-paid",
       "workflow_id": "01a1ca0a-5d96-7208-ae97-d43e36f73e68",
-      "current_version_id": "01a2a038-4f95-7108-b12b-b2b7e0a844f2",
+      "current_version_id": "01a2a481-6ea9-7ccd-977a-4ef1574dc894",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AQ7riNyzfqvNFkZa2TMYtg",
       "enabled": true,
       "trigger": {
-        "selected_api": "XeroCLIAPI@2.22.1",
+        "selected_api": "XeroCLIAPI@2.23.1",
         "action": "bill",
         "authentication_id": "02336808-1736-878b-a0a8-87e02bb0aec3",
         "params": {

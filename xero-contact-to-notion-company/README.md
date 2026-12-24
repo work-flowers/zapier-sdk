@@ -1,6 +1,6 @@
 # Xero Contact → Notion Company
 
-Durable workflow (trigger **`updated_contact`** — Xero "New or Updated Contact", polled every 15 minutes — `XeroCLIAPI@2.22.1`) that completes the
+Durable workflow (trigger **`updated_contact`** — Xero "New or Updated Contact", polled every 15 minutes — `XeroCLIAPI@2.23.1`) that completes the
 company/contact link in the **Xero → Notion** direction: a Xero contact carrying a Notion Company ID
 in its **Account Number** gets its `ContactID` written onto the matching Notion Company page.
 

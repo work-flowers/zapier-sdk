@@ -1,6 +1,6 @@
 # Xero Invoice Paid → Gmail Payment Confirmation
 
-Durable workflow (trigger **`read`** — "Updated Sales Invoice" — `XeroCLIAPI@2.20.5`, filtered to
+Durable workflow (trigger **`read`** — "Updated Sales Invoice" — `XeroCLIAPI@2.23.1`, filtered to
 `change: paid`) that drafts a payment confirmation to the customer in Gmail when one of our sales
 invoices is settled. Migrated from the classic Zap *"Send Gmail payment confirmation when invoice paid in
 Xero"*.

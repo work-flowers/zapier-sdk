@@ -1,13 +1,13 @@
 {
   "name": "xero-invoice-paid-to-gmail-confirmation",
   "workflow_id": "019fa8bc-1af5-7e65-a948-210c3e4319e3",
-  "current_version_id": "01a2a09f-f0e4-739e-b1e8-1779bcb7083e",
+  "current_version_id": "01a2a481-6e43-7e8f-bcc7-fe580328d177",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AbZ0tBGWjaIPwaZw35rX7A",
   "enabled": true,
   "is_private": false,
   "trigger": {
-    "selected_api": "XeroCLIAPI@2.22.1",
-    "version_note": "Zapier republished this trigger on XeroCLIAPI@2.23.0 by itself on 2026-12-21 12:05Z; no 2.23.0 Xero trigger fired after that (missed the Slack bill approved 2026-12-23 and the 22 Dec bank transfers). Republished on 2.22.1 on 2026-12-23, the version xero-invoice-alerts was put back on that morning, whose pollers fire.",
+    "selected_api": "XeroCLIAPI@2.23.1",
+    "version_note": "Zapier moved this trigger to XeroCLIAPI@2.23.1 by itself on 2026-12-23 20:04Z, and this file was synced to match on 2026-12-24. It had been put back on 2.22.1 on 2026-12-23 after Zapier withdrew 2.23.0 and triggers on it stopped firing. See the Xero notes in CLAUDE.md.",
     "action": "updated_invoice_v2",
     "authentication_id": "02336808-1736-878b-a0a8-87e02bb0aec3",
     "authentication_note": "Xero work.flowers. The same credential is ALSO bound as the `xero_wf` connection alias, because the workflow body re-reads the invoice.",
@@ -97,6 +97,6 @@
     "no_backfill": "Enabling this does not confirm invoices paid before now — this is a REST hook subscription (see trigger.trigger_note), so it only receives events from the moment it's claimed onward, with no backlog delivered. That is the intended behaviour here: the classic Zap never sent anything, so there is no gap to make up, and back-mailing historical payments would be worse than silence."
   },
   "created_at": "2026-07-28T12:38:47.799Z",
-  "version_created_at": "2026-12-23T01:59:26.728Z",
+  "version_created_at": "2026-12-23T20:04:36.026Z",
   "excluded_contacts_note": "Since 2026-12-18 (Dennis): invoices to Xero contact Notion Labs, Inc. (ContactID aff36f3e-ab8b-4277-ae8e-6317c761a331) get no confirmation. Checked on the trigger payload's invoice.Contact.ContactID before the Xero re-read (0 tasks), and again after it for payloads that lack the contact. List lives in EXCLUDED_CONTACTS in workflow.ts."
 }
