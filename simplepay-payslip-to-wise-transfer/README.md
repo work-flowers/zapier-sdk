@@ -45,7 +45,7 @@ never matched.
 
 1. Create the employee's SGD recipient in Wise.
    [`wise-new-recipient-to-recipient-map`](../wise-new-recipient-to-recipient-map/) adds its row within
-   about 15 minutes. Wise-to-Wise recipients aren't listed by Wise, so add those rows by hand.
+   a couple of minutes. Wise-to-Wise recipients aren't listed by Wise, so add those rows by hand.
 2. Put the employee's SimplePay ID (the number in their SimplePay URL, or from
    `GET /clients/302508/employees`) in that row.
 

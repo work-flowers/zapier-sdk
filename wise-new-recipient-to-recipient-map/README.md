@@ -22,7 +22,7 @@ writes to Wise or Xero.
 
 ```mermaid
 flowchart TD
-    T["⚡ API by Zapier · New Item From API<br/>GET /v2/accounts every 15 min · new id · free"] --> E{"empty ping?"}
+    T["⚡ API by Zapier · New Item From API<br/>GET /v2/accounts every minute · new id · free"] --> E{"empty ping?"}
     E -- yes --> S0["⏹ skip"]
     E -- no --> P{"a recipient?"}
     P -- "no numeric id / no currency" --> X1["❌ throw"]
@@ -77,7 +77,7 @@ API by Zapier's *New Item From API* poller on the `Wise - workFlowers` connectio
   addresses are dropped before they reach Zapier's run history; the email is kept for the match. If Zapier ever refuses the filter,
   `.content` works too: the code also reads Wise's raw shape.
 - **Dedupe key** `.id`, so each recipient fires once.
-- `_zap_polling_interval_minutes: 15`.
+- Polls at the default of about once a minute; Wise allows 1,000 requests a minute.
 
 ## The #finance alert
 

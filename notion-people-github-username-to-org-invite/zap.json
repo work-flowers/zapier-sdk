@@ -8,7 +8,7 @@
   "deploy": {
     "state": "published",
     "workflow_name": "notion-people-github-username-to-org-invite",
-    "description": "New GitHub Username in Notion's People database (free 15-min API by Zapier poll) -> wait 2 min and re-read the page -> the person's active row in the Internal User IDs Table (free) -> check the account and its membership on GitHub -> save the username on the row -> invite them to the work-flowers GitHub org and its team -> Slack DM to Dennis, also when no invite could be sent. Never touches an existing member. Source of truth: github.com/work-flowers/zapier-sdk/tree/main/notion-people-github-username-to-org-invite",
+    "description": "New GitHub Username in Notion's People database (free 1-min API by Zapier poll) -> wait 2 min and re-read the page -> the person's active row in the Internal User IDs Table (free) -> check the account and its membership on GitHub -> save the username on the row -> invite them to the work-flowers GitHub org and its team -> Slack DM to Dennis, also when no invite could be sent. Never touches an existing member. Source of truth: github.com/work-flowers/zapier-sdk/tree/main/notion-people-github-username-to-org-invite",
     "enable_on_publish": true
   },
   "trigger": {
@@ -23,8 +23,7 @@
       },
       "body": "{\"page_size\":100,\"filter\":{\"property\":\"GitHub Username\",\"rich_text\":{\"is_not_empty\":true}}}",
       "response_filter": ".results | map({id, username: ([.properties[\"GitHub Username\"].rich_text[].plain_text] | join(\"\"))})",
-      "dedupe_key": ".id + \"_\" + (.username | ascii_downcase)",
-      "_zap_polling_interval_minutes": 15
+      "dedupe_key": ".id + \"_\" + (.username | ascii_downcase)"
     },
     "params_note": "API by Zapier 'New Item From API' (polls are free). Lists the rows of Notion's native People data source that have a GitHub Username, and fires for each new page + username pair. One page of 100 is enough while only team members fill it in.",
     "why_not_native_trigger": "Notion's Updated Properties in Data Source Item offers People and its properties, and subscribes without error, but never fired for five API edits to People rows on 2026-12-22 (the same trigger on Companies fires within a minute, also for API edits).",
