@@ -59,11 +59,11 @@
       "name": "slack-reply-to-whatsapp",
       "entry_file": "workflow.outbound.ts",
       "workflow_id": "019fad12-a4d6-7a4e-bb4a-cfdc65a148a8",
-      "current_version_id": "01a2591c-23ee-75ec-b016-ce4eb35bf3b3",
+      "current_version_id": "01a2a367-272b-7747-bb2c-948dea16b5d2",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AR5n77hHpWvLlf4Xfcbumw",
       "enabled": true,
       "trigger": {
-        "selected_api": "SlackCLIAPI@1.39.2",
+        "selected_api": "SlackCLIAPI@1.46.1",
         "action": "anywhere_message",
         "authentication_id": "020cae54-a27c-86d6-93a9-27b012c17e74",
         "params": {
@@ -75,7 +75,7 @@
         "trigger_status": "active"
       },
       "created_at": "2026-07-29T08:51:48.056Z",
-      "version_created_at": "2026-12-09T04:42:26.611Z",
+      "version_created_at": "2026-12-23T14:56:16.686Z",
       "replaces_classic_zap": "Slack Replies -> WhatsApp",
       "description": "Reply in a whatsapp-* Slack channel -> WhatsApp message to the customer, with all attachments, a 24-hour-window guard, and unsigned delivery when the replier is not in the User IDs Table."
     },
@@ -103,7 +103,7 @@
       "created_at": "2026-07-29T08:51:52.227Z",
       "version_created_at": "2026-12-09T04:42:34.177Z",
       "replaces_classic_zap": "Message Delivery",
-      "description": "WhatsApp status update -> monotonic status on the message log, plus a failure notice threaded onto the Slack message that caused it."
+      "description": "WhatsApp status update -> monotonic status on the message log, plus a failure notice threaded onto the Slack message that caused it, plus a note in the contact's channel when a message was sent from the WhatsApp Business app."
     }
   ],
   "no_external_webhook_note": "Unlike several other Zaps in this repo, there is NOTHING to repoint at cutover. All three triggers are Zapier-managed app triggers; the `hooks.zapier.com/hooks/standard/...` URLs on `triggers[0].details.webhook_url` are the REST-hook subscription endpoints Zapier registers with Meta and Slack itself, not catch URLs an external system should call. Cutover is purely: turn the classic Zaps off, then `enable-workflow` these three.",
