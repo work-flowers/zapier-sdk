@@ -1,5 +1,7 @@
 # multi-wavy-whatsapp-forwarder
 
+> **Both durables were retired 2026-12-24**, after their test WhatsApp numbers and Meta accounts were deleted. This directory is kept for reference.
+
 > **Superseded plan. The build is now two DURABLE Zaps, not four classic ones.** On 2026-10-17 Dennis decided: one durable per WhatsApp connection (two total), `new_message` only (status events are ignored; the dedupe bug is not important), and **no webhook secret** sent. The durables are [`multi-wavy-whatsapp-branch-a`](../multi-wavy-whatsapp-branch-a/) (+1 929-762-2048) and [`multi-wavy-whatsapp-branch-b`](../multi-wavy-whatsapp-branch-b/), and they publish and **enable on merge** on the two throwaway test connections. The classic-Zap spec in [`forwarder-spec.json`](forwarder-spec.json) and the "Why classic Zaps" / "Build spec" / "End-to-end test" sections below are kept as a **historical record only**; do not build from them. This directory itself has no `zap.json` and is never published; it holds the shared, tested logic.
 
 Spike **TKT-996**. Lovable allows only **one** WhatsApp connection per project, so the Lovable app [`multi-wavy-numbers`](https://github.com/work-flowers/multi-wavy-numbers) uses Zapier as the WhatsApp provider for **every** number. Outbound is already built (the app calls the SDK `runAction` with the branch's connection id). This directory covers **inbound**: forwarding each number's WhatsApp events to the app's webhook.

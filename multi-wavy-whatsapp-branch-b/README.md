@@ -1,11 +1,13 @@
 # multi-wavy-whatsapp-branch-b
 
+> **Retired 2026-12-24.** The test number this Zap listened to (+1 711-607-2838) and its Meta account were deleted, so the trigger can't fire again. The workflow (`01a14a19-8746-79b5-8bfa-a3c9363debdf`) is disabled on Zapier, and the `retired` note in `zap.json` keeps the publisher from ever republishing it. The rest of this page describes it as it was.
+
 Durable Zap for the Lovable WhatsApp multi-number spike (TKT-996). Every new inbound WhatsApp message on **Branch B (+1 711-607-2838)** is forwarded to the [`multi-wavy-numbers`](https://github.com/work-flowers/multi-wavy-numbers) app's inbound webhook, `https://multi-wavy-numbers.lovable.app/api/public/zapier/whatsapp`. Lovable allows only one WhatsApp connection per project, so the app uses Zapier as the provider for every number; outbound is already built in the app, and this is the inbound half. The sibling Zap [`multi-wavy-whatsapp-a`](../multi-wavy-whatsapp-a/) does the same for the other number; the two differ only in the constants at the top of `workflow.ts`. Shared logic lives in [`multi-wavy-whatsapp-forwarder/forwarder-core.ts`](../multi-wavy-whatsapp-forwarder/forwarder-core.ts).
 
 - **Trigger:** WhatsApp Business (`App228834CLIAPI@1.4.6`) **New Message Received** (`new_message`), `only_replies: false`, `message_types` left unset (setting it silently drops `unsupported`, `location`, `sticker`, `contacts`, `reaction`). Bound to the Branch B test connection `025a64f5-1887-8d0a-8f36-f08c0183487b` through `trigger.authentication_id`.
 - **Status events are not forwarded** (Dennis, 2026-10-17: the dedupe bug is not important), so there is no `message_status_updated` Zap.
 - **Never the live line.** Connection `0240f561-4036-869d-bd75-4f2f28101022` (+65, the production [`whatsapp-slack-bridge`](../whatsapp-slack-bridge/) line) is refused in code, twice: the branch's connection id and display number are checked on every run before anything else, and a payload whose `display_phone_number` is the live number, or is not this branch's number, throws instead of forwarding.
-- **State:** created and **enabled on merge** (`deploy.enable_on_publish: true`; Dennis, 2026-10-17: both connections are throwaway test numbers).
+- **State:** retired and disabled since 2026-12-24. Originally created and enabled on merge (`deploy.enable_on_publish: true`; Dennis, 2026-10-17: both connections are throwaway test numbers).
 
 ```mermaid
 flowchart TD

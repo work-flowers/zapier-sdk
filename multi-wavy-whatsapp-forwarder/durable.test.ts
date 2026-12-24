@@ -256,15 +256,17 @@ test("workflow.ts constants match the branch, and zap.json agrees with them", ()
     assert.match(zap.current_version_id, /^[0-9a-f-]{36}$/);
     assert.equal(zap.is_private, false);
     assert.equal(zap.deploy.enable_on_publish, true);
-    assert.equal(zap.enabled, true);
+    // Retired 2026-12-24: must stay disabled, and `retired` keeps the publisher away.
+    assert.equal(zap.enabled, false);
+    assert.ok(zap.retired);
     assert.deepEqual(zap.deploy.source_files, ["workflow.ts", "forwarder-core.ts"]);
     assert.equal(zap.trigger.selected_api, "App228834CLIAPI@1.4.6");
     assert.equal(zap.trigger.action, "new_message");
     assert.equal(zap.trigger.authentication_id, branch.connectionId);
     assert.deepEqual(zap.trigger.params, { only_replies: false });
     assert.deepEqual(zap.connections, { [alias]: branch.connectionId });
-    assert.equal(zap.zapier_durable_version, "0.14.1");
-    assert.deepEqual(zap.dependencies, { "@zapier/zapier-sdk": "0.115.1" });
+    assert.equal(zap.zapier_durable_version, "0.18.3");
+    assert.deepEqual(zap.dependencies, { "@zapier/zapier-sdk": "0.130.3" });
     assert.equal(zap.target.url, FORWARD_URL);
     assert.equal(zap.target.branch_label, branch.label);
     // the live connection id may appear only inside the "NEVER" note
