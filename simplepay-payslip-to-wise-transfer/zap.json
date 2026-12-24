@@ -9,7 +9,7 @@
   "deploy": {
     "state": "published",
     "workflow_name": "simplepay-payslip-to-wise-transfer",
-    "description": "Payslip added to a SimplePay pay run (API by Zapier poll, every 5 min) -> an UNFUNDED Wise transfer of the net pay to that employee's existing Wise recipient, reference = Salary <payslip date>. Recipient picked from the Wise Recipient Map Zapier Table by SimplePay Employee ID. One run per payslip. A person funds it in Wise. Source of truth: github.com/work-flowers/zapier-sdk/tree/main/simplepay-payslip-to-wise-transfer",
+    "description": "Payslip added to a SimplePay pay run (API by Zapier poll, every minute) -> an UNFUNDED Wise transfer of the net pay to that employee's existing Wise recipient, reference = Salary <payslip date>. Recipient picked from the Wise Recipient Map Zapier Table by SimplePay Employee ID. One run per payslip. A person funds it in Wise. Source of truth: github.com/work-flowers/zapier-sdk/tree/main/simplepay-payslip-to-wise-transfer",
     "enable_on_publish": true
   },
   "trigger": {
@@ -23,10 +23,9 @@
         "include=recent_payslips"
       ],
       "response_filter": "[.[].employee | . as $e | .recent_payslips[]?.payslip | select(.finalised and .payment_run_id != null and (.dirty | not)) | {payslip_id: .id, payment_run_id, date, special, nett_pay, employee_id: $e.id, employee_name: ($e.first_name + \" \" + $e.last_name), payment_method: $e.payment_method}]",
-      "dedupe_key": "\"\\(.payslip_id)-\\(.payment_run_id)\"",
-      "_zap_polling_interval_minutes": 5
+      "dedupe_key": "\"\\(.payslip_id)-\\(.payment_run_id)\""
     },
-    "params_note": "API by Zapier 'New Item From API' (polls are free). One call returns every employee with their last 12 payslips; the filter emits one item per payslip that is finalised, in a pay run, and not awaiting recalculation (dirty). It drops identity numbers, bank details, birth dates and addresses, so they never reach Zapier's run history. The dedupe key includes the pay run id, so recreating a pay run fires again. Checked against the live API 2026-12-24 by running this poll as a read action. `_zap_polling_interval_minutes` is the undocumented durable poll interval; 5 minutes is 12 calls an hour against SimplePay's 1,000.",
+    "params_note": "API by Zapier 'New Item From API' (polls are free). One call returns every employee with their last 12 payslips; the filter emits one item per payslip that is finalised, in a pay run, and not awaiting recalculation (dirty). It drops identity numbers, bank details, birth dates and addresses, so they never reach Zapier's run history. The dedupe key includes the pay run id, so recreating a pay run fires again. Checked against the live API 2026-12-24 by running this poll as a read action. No `_zap_polling_interval_minutes`, so it polls at the default of about once a minute: 60 calls an hour against SimplePay's limit of 1,000.",
     "authentication_note": "API by Zapier connection 'SimplePay' (SimplePay API key, sent as the Authorization header)."
   },
   "connections": {
