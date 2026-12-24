@@ -19,9 +19,12 @@ import {
   M_MESSAGE_TS,
   M_STATUS,
   M_TO,
+  dropHeldReplies,
   findContactRows,
   findMessageRowsById,
   firstString,
+  heldRepliesFor,
+  isPromptLogRow,
   isoFromEpochMs,
   normalizeInput,
   normalizePhone,
@@ -203,13 +206,38 @@ const workflow = defineDurable<Record<string, unknown>, unknown>(
     );
     const detail = [errTitle, errDetail].filter(Boolean).join(" — ") || "no error detail supplied";
 
+    // The template asking to continue didn't arrive, so nothing held behind it
+    // ever will. Its failure can beat the outbound Zap's own note of having
+    // sent it, so look twice while something is held and unexplained.
+    let prompt = isPromptLogRow(row);
+    if (recipient && !prompt) {
+      let holds = await ctx.step("find-held-replies", async () => heldRepliesFor(recipient));
+      if (holds.some((h) => h.status === "held") && !holds.some((h) => h.promptId === messageId)) {
+        await ctx.wait("held-settle", 30);
+        holds = await ctx.step("recheck-held-replies", async () => heldRepliesFor(recipient));
+      }
+      prompt = holds.some((h) => h.promptId === messageId);
+    }
+    let heldFailed = 0;
+    if (recipient && prompt) {
+      heldFailed = await dropHeldReplies(
+        ctx,
+        "prompt-failed",
+        recipient,
+        "failed",
+        `:x: *Not sent.* WhatsApp didn't deliver the message asking if it's OK to continue, ` +
+          `so what was on hold here has been dropped.\n${detail}\n` +
+          `You can reply once they write to us, or reach them another way.`,
+      );
+    }
+
     // Thread the failure onto the Slack message that caused it, so the person
     // who typed it finds out. The classic Zap only posted a message id into
     // #zap-alerts, which nobody could trace back to a conversation.
     const slackTs = firstString((row?.data ?? {})[M_MESSAGE_TS]);
-    let notifiedInChannel = false;
+    let notifiedInChannel = heldFailed > 0;
 
-    if (recipient && slackTs) {
+    if (recipient && slackTs && !prompt) {
       const contactRows = await ctx.step("find-contact", async () => findContactRows(recipient));
       const channelId = firstString((contactRows[0]?.data ?? {})[C_CHANNEL]);
       if (channelId) {
@@ -217,8 +245,8 @@ const workflow = defineDurable<Record<string, unknown>, unknown>(
           channel: channelId,
           text:
             `:x: *This message was not delivered.*\n${detail}\n\n` +
-            `If WhatsApp's 24-hour reply window has closed, react to one of the ` +
-            `customer's messages with :whatsapp: to re-open it with the approved template.`,
+            `If that's because WhatsApp's 24-hour reply window has closed, send it again: ` +
+            `it will be put on hold while the customer is asked if it's OK to continue.`,
           threadTs: slackTs,
         });
         notifiedInChannel = true;
@@ -236,7 +264,7 @@ const workflow = defineDurable<Record<string, unknown>, unknown>(
         (notifiedInChannel
           ? ""
           : `\n_Could not notify the sender in their channel — no Slack message ts or channel ` +
-            `on record for this message (a template send, or a send that predates this workflow)._`),
+            `on record for this message, or it was a template with nothing left on hold._`),
     });
 
     console.log(`failed ${messageId}: ${detail} (in-channel notice: ${notifiedInChannel})`);
