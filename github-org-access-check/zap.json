@@ -11,7 +11,7 @@
       "deploy": {
         "state": "published",
         "workflow_name": "github-org-member-access-check",
-        "description": "New member of the work-flowers GitHub org (free hourly API by Zapier poll) -> look up their username in the Internal User IDs Table (free) -> Slack DM to Dennis when no active row has it, so offboarding never misses a GitHub account. Source of truth: github.com/work-flowers/zapier-sdk/tree/main/github-org-access-check",
+        "description": "New member of the work-flowers GitHub org (free 1-min API by Zapier poll) -> look up their username in the Internal User IDs Table (free) -> Slack DM to Dennis when no active row has it, so offboarding never misses a GitHub account. Source of truth: github.com/work-flowers/zapier-sdk/tree/main/github-org-access-check",
         "enable_on_publish": true
       },
       "trigger": {
@@ -25,8 +25,7 @@
             "per_page=100"
           ],
           "response_filter": "map({login, id, access: \"member\"})",
-          "dedupe_key": ".login",
-          "_zap_polling_interval_minutes": 60
+          "dedupe_key": ".login"
         },
         "params_note": "API by Zapier 'New Item From API' (polls are free). The filter keeps the username and id and adds `access`, which tells the shared workflow.ts which list this is. Deduped on the username, so a renamed account fires again. One page of 100 is enough for this org.",
         "authentication_note": "API by Zapier connection 'GitHub work-flowers': a fine-grained token owned by the org with only the Members organization permission. It expires, and the polls stop when it does."
@@ -44,7 +43,7 @@
       "deploy": {
         "state": "published",
         "workflow_name": "github-outside-collaborator-access-check",
-        "description": "New outside collaborator of the work-flowers GitHub org (free hourly API by Zapier poll) -> look up their username in the Internal User IDs Table (free) -> Slack DM to Dennis when no active row has it, so offboarding never misses a GitHub account. Source of truth: github.com/work-flowers/zapier-sdk/tree/main/github-org-access-check",
+        "description": "New outside collaborator of the work-flowers GitHub org (free 1-min API by Zapier poll) -> look up their username in the Internal User IDs Table (free) -> Slack DM to Dennis when no active row has it, so offboarding never misses a GitHub account. Source of truth: github.com/work-flowers/zapier-sdk/tree/main/github-org-access-check",
         "enable_on_publish": true
       },
       "trigger": {
@@ -58,8 +57,7 @@
             "per_page=100"
           ],
           "response_filter": "map({login, id, access: \"outside_collaborator\"})",
-          "dedupe_key": ".login",
-          "_zap_polling_interval_minutes": 60
+          "dedupe_key": ".login"
         },
         "params_note": "API by Zapier 'New Item From API' (polls are free). The filter keeps the username and id and adds `access`, which tells the shared workflow.ts which list this is. Deduped on the username, so a renamed account fires again. One page of 100 is enough for this org.",
         "authentication_note": "API by Zapier connection 'GitHub work-flowers': a fine-grained token owned by the org with only the Members organization permission. It expires, and the polls stop when it does."

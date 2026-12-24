@@ -13,14 +13,14 @@ remove them from GitHub, so a missing one would leave their access in place.
 | `github-org-member-access-check` | `GET /orgs/work-flowers/members` |
 | `github-outside-collaborator-access-check` | `GET /orgs/work-flowers/outside_collaborators` |
 
-**Trigger:** API by Zapier *New Item From API*, hourly and free, on the
+**Trigger:** API by Zapier *New Item From API*, every minute and free, on the
 "GitHub work-flowers" connection. Each poll's response filter adds `access`,
 which tells the workflow which list the person is on.
 
 ```mermaid
 flowchart TD
-    M[New org member<br/>hourly poll] --> E
-    C[New outside collaborator<br/>hourly poll] --> E{empty payload?}
+    M[New org member<br/>1-min poll] --> E
+    C[New outside collaborator<br/>1-min poll] --> E{empty payload?}
     E -- yes --> S0([skip])
     E -- no --> L{username and list?}
     L -- no --> X([throw: unrecognized payload])
