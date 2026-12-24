@@ -1,7 +1,7 @@
 {
   "name": "simplepay-payslip-to-wise-transfer",
   "workflow_id": "01a2a6a7-07fb-740e-b09e-35950719c7e7",
-  "current_version_id": "01a2a6a7-34b5-7e11-b5bd-24ff185412a7",
+  "current_version_id": "01a2a6af-3d36-70bd-8f35-33fcb6da2eaa",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/ArG1SPyVH6Q_GORqRi_iS8I",
   "enabled": true,
   "is_private": true,
