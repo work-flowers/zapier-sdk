@@ -1,0 +1,57 @@
+{
+  "name": "simplepay-payslip-to-wise-transfer",
+  "workflow_id": null,
+  "current_version_id": null,
+  "trigger_url": null,
+  "enabled": true,
+  "is_private": true,
+  "is_private_note": "Deliberate exception to repo rule 7: every run's input holds an employee's net pay, and an account-visible Zap shows its run history to the whole Zapier account. Visibility can't be changed after creation.",
+  "deploy": {
+    "state": "pending-create",
+    "workflow_name": "simplepay-payslip-to-wise-transfer",
+    "description": "Payslip added to a SimplePay pay run (API by Zapier poll, every 5 min) -> an UNFUNDED Wise transfer of the net pay to that employee's existing Wise recipient, reference = Salary <payslip date>. Recipient picked from the Wise Recipient Map Zapier Table by SimplePay Employee ID. One run per payslip. A person funds it in Wise. Source of truth: github.com/work-flowers/zapier-sdk/tree/main/simplepay-payslip-to-wise-transfer",
+    "enable_on_publish": true
+  },
+  "trigger": {
+    "selected_api": "App235435CLIAPI@2.2.4",
+    "action": "poll",
+    "authentication_id": "021b83ca-472f-81f5-af29-391092cfc386",
+    "params": {
+      "method": "GET",
+      "url": "https://api.payroll.simplepay.cloud/v1/clients/302508/employees",
+      "query_params": [
+        "include=recent_payslips"
+      ],
+      "response_filter": "[.[].employee | . as $e | .recent_payslips[]?.payslip | select(.finalised and .payment_run_id != null and (.dirty | not)) | {payslip_id: .id, payment_run_id, date, special, nett_pay, employee_id: $e.id, employee_name: ($e.first_name + \" \" + $e.last_name), payment_method: $e.payment_method}]",
+      "dedupe_key": "\"\\(.payslip_id)-\\(.payment_run_id)\"",
+      "_zap_polling_interval_minutes": 5
+    },
+    "params_note": "API by Zapier 'New Item From API' (polls are free). One call returns every employee with their last 12 payslips; the filter emits one item per payslip that is finalised, in a pay run, and not awaiting recalculation (dirty). It drops identity numbers, bank details, birth dates and addresses, so they never reach Zapier's run history. The dedupe key includes the pay run id, so recreating a pay run fires again. Checked against the live API 2026-12-24 by running this poll as a read action. `_zap_polling_interval_minutes` is the undocumented durable poll interval; 5 minutes is 12 calls an hour against SimplePay's 1,000.",
+    "authentication_note": "API by Zapier connection 'SimplePay' (SimplePay API key, sent as the Authorization header)."
+  },
+  "connections": {
+    "wise_wf": "023b4433-c4cc-8857-9613-4637679d35b0"
+  },
+  "connections_note": "wise_wf is the API by Zapier connection 'Wise - workFlowers' (business profile 80913588), the same one xero-bill-approved-to-wise-transfer uses. The SimplePay credential lives on the trigger.",
+  "connectionless_apps": {
+    "ZapierTables": "sdk.listTableRecords / createTableRecords, no connection, no task cost"
+  },
+  "zapier_durable_version": "0.18.3",
+  "dependencies": {
+    "@zapier/zapier-sdk": "0.130.3"
+  },
+  "version_pinning_note": "Same durable/SDK pair as xero-bill-approved-to-wise-transfer.",
+  "tables": {
+    "recipient_map": {
+      "id": "01M9KK2SXHW7TT2WR8QGG6QVQD",
+      "name": "Wise Recipient Map",
+      "role": "Read by SimplePay Employee ID (column added 2026-12-24). Shared with xero-bill-approved-to-wise-transfer, which matches on Xero Contact ID and ignores this column."
+    },
+    "transfers": {
+      "id": "01M9KK2VJ9G65K9XFQYN2RWK2F",
+      "name": "Wise Transfers from Bills",
+      "role": "One row per transfer prepared, keyed simplepay:<payslip id> in the Xero Invoice ID column, the pay run in Bill Number, Amount left blank on purpose."
+    }
+  },
+  "cost": "3 tasks per employee per pay run (recipient read, quote, transfer). Skips: 0. A recreated pay run: 1 per earlier transfer compared."
+}
