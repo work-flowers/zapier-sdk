@@ -3,7 +3,8 @@
   "workflow_id": "01a14a19-8746-79b5-8bfa-a3c9363debdf",
   "current_version_id": "01a25918-f326-7631-8ca9-4638626f3d6b",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AZIRxWlNwo3q_LqbwqUcEA",
-  "enabled": true,
+  "enabled": false,
+  "retired": "2026-12-24 — retired: the test WhatsApp number this Zap listened to (+1 711-607-2838) and its Meta account were deleted, so its trigger can never fire again. Disabled with disable_workflow the same day. Code kept for reference. The publisher never republishes a retired Zap.",
   "is_private": false,
   "deploy": {
     "state": "published",
