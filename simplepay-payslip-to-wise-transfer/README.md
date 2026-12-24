@@ -14,7 +14,7 @@ is created from them afterwards. Finalised payslips that aren't in a pay run do 
 
 ```mermaid
 flowchart TD
-    T["⚡ SimplePay employees + recent payslips<br/>polled every 5 min · free<br/>one item per finalised payslip in a pay run"] --> E{"empty ping?"}
+    T["⚡ SimplePay employees + recent payslips<br/>polled every minute · free<br/>one item per finalised payslip in a pay run"] --> E{"empty ping?"}
     E -- yes --> S0["⏹ skip"]
     E -- no --> P{"ids, date and net pay readable?"}
     P -- no --> X1["❌ throw"]
@@ -92,6 +92,7 @@ Fix the row and re-run it from Zapier's history.
   seen. A pay run created before that is never picked up, so pay it by hand.
 - The same applies after a trigger change: a republished trigger starts fresh.
 - An unfunded Wise transfer expires if it isn't paid within about two weeks.
-- SimplePay's API documentation lists no webhooks, hence the poll. `GET /payment_runs/:id/payslips` has no
+- SimplePay's API documentation lists no webhooks, hence the poll. It runs at the default of about once a
+  minute, 60 calls an hour against SimplePay's limit of 1,000. `GET /payment_runs/:id/payslips` has no
   employee id, so the employees endpoint is used instead.
 - Tests: `npm test` (Node ≥ 23, or 22 with type stripping) runs the whole workflow against a fake SDK.
