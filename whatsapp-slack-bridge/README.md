@@ -64,7 +64,9 @@ flowchart TD
     end
 
     subgraph status["whatsapp-message-status"]
-        ST["WhatsApp<br/>message_status_updated"] --> MONO["Monotonic status<br/>sent<delivered<read<failed"]
+        ST["WhatsApp<br/>message_status_updated"] --> ORG{"Sent from the<br/>Business app, and<br/>first update for it?"}
+        ORG -->|yes| NOTE["Note in the contact's<br/>Slack channel<br/>(skipped if none)"]
+        ORG -->|no| MONO["Monotonic status<br/>sent<delivered<read<failed"]
         MONO --> F{"failed?"}
         F -->|yes| THREAD["Thread ❌ onto the<br/>Slack message that caused it"]
         THREAD --> ALERT["Also post to #zap-alerts"]
@@ -229,6 +231,58 @@ $0.0001 a call. At the current rate of a few new WhatsApp contacts a month, this
 comes to well under 20 tasks a month. Every later message from an
 already-resolved contact adds nothing: the check reads a field already loaded
 with the contact row.
+
+## Notes for messages sent from the WhatsApp Business app
+
+Our number is shared between the API and the WhatsApp Business app, so someone
+can message a contact from a phone without the bridge knowing. When that happens,
+`whatsapp-message-status` posts a note in the contact's channel. WhatsApp's status
+update has no message text and doesn't say who or which phone sent it, so the note
+says neither:
+
+> 📱 **A message was sent to this contact from the WhatsApp Business app.**
+> Delivered Today at 10:30 AM. WhatsApp doesn't share the text, so open the app to read it.
+
+**What it misses.** Tested 2026-12-24, one or two messages per case:
+
+| Sent from | 24-hour window | Note? |
+| --- | --- | --- |
+| Business app | Open | Yes, about 30 seconds after delivery |
+| Business app | Closed | Usually none: WhatsApp sends no update. Sometimes only `read` fires, so the note comes late and says the send time is unknown |
+| Beeper | Either | Never: WhatsApp sends no update |
+| Slack, or anything else using the API | Either | None, by design |
+
+So a missing note doesn't mean nobody replied.
+
+**Telling app sends from API sends.** `messageOrigin` in
+[`workflow.status.ts`](workflow.status.ts) reads two undocumented differences: API
+sends carry `pricing` and a phone number inside the message id, while app sends
+carry no `pricing` and a WhatsApp user id (`SG.…`). A note needs both to agree. If
+they disagree on a message nothing else has logged, the run logs it and then
+**fails on purpose**: that means Meta changed one of them, and the check needs
+another look.
+
+**One note per message.** `delivered` and `read` can both fire, within a second of
+each other, and either can repeat. The first run to log the message id owns the
+note. It waits 30 seconds and re-reads the log, so concurrent runs settle on the
+oldest row and a send the bridge logs late is still recognised.
+
+**Why it lives in the status Zap.** That Zap already gets these updates and
+creates the log row that decides which one was first. A second Zap on the same
+trigger would race it for that row. The failure path is untouched.
+
+**Contacts with no Slack channel get no note,** and no channel is created. The next
+message they send us creates it.
+
+**Cost:** 1 task per note (the Slack post). Everything else uses Zapier Tables and
+waits, which are free, so skipped updates cost nothing. The log holds about 9
+messages in app form from September to 24 December 2026, tests included, so expect a
+few tasks a month, and more as the app gets used on more phones.
+
+**Tests:** `node --experimental-strip-types --test status.test.mjs`. A replay of all
+28 status updates from 29 October to 24 December 2026 gave 3 notes, one for each
+app-sent message, and none for the 12 sent through the API. The one of those that
+failed still raised its usual alert.
 
 ## What changed from the classic Zaps
 
