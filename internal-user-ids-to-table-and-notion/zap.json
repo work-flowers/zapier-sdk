@@ -6,7 +6,7 @@
       "source": "slack",
       "entry_file": "workflow.slack.ts",
       "workflow_id": "019f9c3e-359d-7dc4-b6ad-16c8eb8565d8",
-      "current_version_id": "01a297e9-4d7d-7042-b789-28992d1fcfbf",
+      "current_version_id": "01a2a6b3-bc43-76d9-bf43-807ac12d0cae",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AU4bNBCosncaE_KMUIwAAQ",
       "enabled": true,
       "trigger": {
@@ -15,7 +15,7 @@
         "authentication_id": "020cae54-a27c-86d6-93a9-27b012c17e74"
       },
       "created_at": "2026-07-26T02:25:50.496Z",
-      "version_created_at": "2026-12-21T09:22:59.523Z",
+      "version_created_at": "2026-12-24T06:18:47.133Z",
       "description": "New Slack team member -> Slack User ID on the User IDs Table + Notion People row."
     },
     {
@@ -97,7 +97,7 @@
       "source": "lovable",
       "entry_file": "workflow.lovable.ts",
       "workflow_id": "01a29800-73e8-7b34-a424-18c2d3b6120f",
-      "current_version_id": "01a29800-828d-7864-b01b-731f418e3e14",
+      "current_version_id": "01a2a6b4-10b6-76a0-a2cb-c0291f474163",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AhP60DsnBp2dC7rl-7QXE4M",
       "enabled": true,
       "is_private": false,
@@ -135,7 +135,7 @@
       "source": "supercut",
       "entry_file": "workflow.supercut.ts",
       "workflow_id": "01a29800-8ba5-7d98-a3da-ba9413748947",
-      "current_version_id": "01a29800-99b6-72fa-b11b-d7e527c2f205",
+      "current_version_id": "01a2a6b4-3c3d-7406-b157-75c1333c7802",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/ApeuOs6aF06GQYqOPWIdCD0",
       "enabled": true,
       "is_private": false,
@@ -170,7 +170,7 @@
       "source": "calcom",
       "entry_file": "workflow.calcom.ts",
       "workflow_id": "01a29800-a2b3-7fb9-a9d9-d29ea634183f",
-      "current_version_id": "01a29800-b0f3-70cd-ba81-8705697d0fa7",
+      "current_version_id": "01a2a6b4-6855-755a-99ac-4bff827f6fee",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AiAZEOhcKUzqxSzHTkRrBlo",
       "enabled": true,
       "is_private": false,
