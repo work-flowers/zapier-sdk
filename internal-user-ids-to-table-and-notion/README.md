@@ -15,7 +15,7 @@ for certain which apps a departing person had.
 
 | Deployed workflow | Trigger | Writes | Status |
 |---|---|---|---|
-| `internal-user-ids-slack` | `SlackCLIAPI@1.39.2` · `team_join` | Slack User ID | ✅ Live |
+| `internal-user-ids-slack` | `SlackCLIAPI@1.46.1` · `team_join` | Slack User ID | ✅ Live |
 | `internal-user-ids-harvest` | `HarvestCLIAPI@1.0.14` · `new_user` | Harvest User ID | ✅ Live |
 | `internal-user-ids-linear` | `WebHookCLIAPI@1.1.1` · `hook_v2` (Linear posts its own webhook) | Linear User ID | ⏸️ Retired 2026-12-10 (no longer use Linear); not republished since 2026-12-21 |
 | `internal-user-ids-notion` | `App233228CLIAPI@1.0.1` · `new_user` | Notion User ID | ✅ Live |

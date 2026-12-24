@@ -10,7 +10,7 @@
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AU4bNBCosncaE_KMUIwAAQ",
       "enabled": true,
       "trigger": {
-        "selected_api": "SlackCLIAPI@1.39.2",
+        "selected_api": "SlackCLIAPI@1.46.1",
         "action": "team_join",
         "authentication_id": "020cae54-a27c-86d6-93a9-27b012c17e74"
       },
