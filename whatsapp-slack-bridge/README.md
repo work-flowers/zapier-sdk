@@ -20,7 +20,9 @@ the same shape as [`internal-user-ids-to-table-and-notion`](../internal-user-ids
 > is still outstanding — see [Cutover validation](#cutover-validation).
 
 The classic **"Send Template Message"** Zap (`:whatsapp:` reaction → `reeng`
-template) is **out of scope and still live**. See [Known gaps](#known-gaps).
+template) is **out of scope**, and nothing here points at it any more: a reply
+typed after the window closes is [held and released](#replies-held-until-the-window-reopens)
+instead. See [Known gaps](#known-gaps).
 
 ## Flow
 
@@ -41,6 +43,9 @@ flowchart TD
         LOOKUP --> POST["Post to Slack<br/>text or typed placeholder + file"]
         POST --> LOG["Log row<br/>Direction: inbound"]
         LOG --> UNS{"type ==<br/>unsupported?"}
+        LOG --> HR{"Replies on hold<br/>for them?"}
+        HR -->|"Yes, or any message"| REL["Send them, oldest first<br/>+ note in each thread"]
+        HR -->|"Not now / STOP"| DROP["Drop them<br/>+ note in each thread"]
         UNS -->|yes| AR["Auto-reply on WhatsApp"]
         UNS -->|no| NLQ
         AR --> NLQ{"Notion Link<br/>already set?"}
@@ -53,7 +58,13 @@ flowchart TD
         G1 -->|ours| G2{"Contact mapped<br/>to this channel?"}
         G2 -->|no| X2["return — 0 tasks"]
         G2 -->|yes| WIN{"Inbound within<br/>24 hours?"}
-        WIN -->|no| WARN["Warn in thread:<br/>use :whatsapp: reaction"]
+        G2 -->|"yes, text is 'cancel'<br/>and a reply is on hold"| CAN["Drop it, confirm in thread"]
+        WIN -->|no| ELIG{"Team note, opted out,<br/>or a +1 number?"}
+        ELIG -->|yes| WARN["Warn in thread:<br/>not sent"]
+        ELIG -->|no| HOLD["Hold it (free Table row)"]
+        HOLD --> ASK["Send the template:<br/>OK to continue? Yes / Not now<br/>(once per silence)"]
+        ASK --> HN["Note in thread: on hold"]
+        HN --> EXP["Still held after 7 days:<br/>drop it, note in thread"]
         WIN -->|yes| FILES{"Attachments?"}
         FILES -->|yes| PUB["Make each file public<br/>→ send as image/video/<br/>audio/document"]
         FILES -->|no| TXT["Send text"]
@@ -68,10 +79,13 @@ flowchart TD
         ORG -->|yes| NOTE["Note in the contact's<br/>Slack channel<br/>(skipped if none)"]
         ORG -->|no| MONO["Monotonic status<br/>sent<delivered<read<failed"]
         MONO --> F{"failed?"}
+        F -->|"yes, and it was<br/>the template"| HF["Drop what was on hold<br/>+ note in each thread"]
+        HF --> ALERT
         F -->|yes| THREAD["Thread ❌ onto the<br/>Slack message that caused it"]
         THREAD --> ALERT["Also post to #zap-alerts"]
     end
 
+    HOLD -.->|"Message Logs,<br/>Hold columns"| HR
     LOG2 -.->|"Message Ts makes<br/>this possible"| THREAD
     POST -.->|"Slack ts"| LOG
 ```
@@ -284,6 +298,86 @@ few tasks a month, and more as the app gets used on more phones.
 app-sent message, and none for the 12 sent through the API. The one of those that
 failed still raised its usual alert.
 
+## Replies held until the window reopens
+
+WhatsApp only takes a normal message within 24 hours of the customer's last one.
+Outside that, only an approved template gets through. So a reply typed in Slack
+too late is **held**, and the customer is automatically sent the
+`continue_conversation` template:
+
+> Hi, it's the workFlowers team. We have a message for you about our recent
+> conversation. Is it OK to continue here? **[Yes] [Not now]**
+
+| What happens next | The held reply |
+| --- | --- |
+| They tap **Yes**, or send any ordinary message | Sent, oldest first, then confirmed in its Slack thread |
+| They tap **Not now**, or type just that or "no" | Dropped, with a note |
+| They send STOP | Dropped, with a note |
+| They tap some other template's button, or react with an emoji | Stays on hold |
+| Someone replies `cancel` in its Slack thread | Dropped, and "cancel" isn't sent |
+| WhatsApp can't deliver the template | Dropped, with WhatsApp's reason |
+| Nothing for 7 days | Dropped, with a note |
+
+Code: `holdReply`, `releaseHeldReplies` and `dropHeldReplies` in
+[`shared.ts`](shared.ts).
+
+**Never held, only warned about:**
+
+- **A message that tags a teammate, a group or @here.** It reads as an internal
+  note, and a release would send it to the customer hours later. An internal note
+  *without* a tag still goes out, as it always has inside the window.
+- **Anyone who has sent STOP.**
+- **+1 numbers.** Meta doesn't deliver Marketing templates to US numbers. Canada
+  shares the prefix and is caught too.
+
+**One question per silence.** While a question is unanswered, further replies queue
+behind it. "Unanswered" means sent in the last 7 days, not failed, and nothing heard
+from them since.
+
+**Editing or deleting the Slack message doesn't change what is held.** Files are
+fetched, and made public, only when the reply goes out, so deleting the file in
+Slack before then makes that part fail.
+
+**Races.** There are no locks in a durable, so each side writes, waits 15 seconds
+and re-reads. A hold re-checks the window, in case the customer wrote in meanwhile,
+and only the oldest of several simultaneous holds asks. A release writes its message
+id to `Hold Claimed By`, and only the run whose id is still there sends.
+
+**Where it's stored.** In the `Hold …` columns of the message log Table, on a row
+whose `Message ID` is `held:<channel>:<slack ts>`. Zapier refused
+to create a separate Table (`limits:too_many_tables`). `Message Ts` stays empty on these rows, so
+thread lookups don't mistake one for a sent message. `Hold Status` is `held`,
+`sending`, `sent`, `cancelled`, `declined`, `opted_out`, `expired` or `failed`. A row
+stuck on `sending` means a run died mid-send: check WhatsApp before resending.
+
+**Expiry.** The run that held the reply parks for 7 days. If that run is lost, a
+release still refuses anything older.
+
+**Cost:** about 5 tasks for a held reply that goes out (template, on-hold note, their
+reply posted to Slack, the send, the confirmation), against 1 for the old warning.
+A reply that is only warned about is still 1. Holding, waiting and checking are
+free, and an inbound message with nothing on hold costs nothing extra. Two replies
+were blocked by the window in December 2026 up to the 24th, so expect around 10 to
+15 tasks a month. Meta also charges for each delivered template, at its Marketing
+rate for the customer's country.
+
+**Category.** Meta reclassified the template from Utility to Marketing at approval
+(2026-12-24). Meta can withhold Marketing messages from people who get many of them,
+which arrives as a failure and drops the hold. The bridge doesn't check
+`WhatsApp Marketing Opt-In`, which is off by default and was never collected for
+most contacts. It checks for an opt-out instead.
+
+**Verified live (2026-12-24):** the template sends through `sdk.fetch`, and a Yes tap
+reaches the inbound trigger as type `button`. The `Hold …` columns read and write by
+name, and were readable in under a second.
+**Verified live (2026-12-25):** a tap opens the window as a typed reply does. An
+ordinary message was `delivered`, as a free service message, 22 hours after a Yes tap
+and 24 hours 20 minutes after that number's last typed message (one test).
+**Not verified live:** the whole hold-and-release path end to end.
+
+**Tests:** `node --experimental-strip-types --test hold.test.mjs` runs the three real
+handlers against in-memory Tables.
+
 ## What changed from the classic Zaps
 
 Ranked by what it cost in production, all evidenced from the live Tables.
@@ -350,8 +444,8 @@ did (13 of 89 rows had one). #zap-alerts is kept as a backstop and says plainly
 when the sender couldn't be reached in-channel.
 
 **11. Nothing knew about the 24-hour window.** A reply outside it "succeeded" at
-Zapier and failed at Meta. Now checked before sending, with an in-thread warning
-pointing at the `:whatsapp:` reaction.
+Zapier and failed at Meta. Now checked before sending, and held if the window is
+closed.
 
 **12. A reply from anyone not in the User IDs Table errored the whole Zap.** That
 lookup had success-on-miss off. The reply now just goes unsigned.
@@ -464,6 +558,11 @@ correct `inboundFileUrl()` in [`shared.ts`](shared.ts).
   `get_approved_templates`) without checking `WhatsApp Marketing Opt-In`, and 4
   of the 6 contacts with a Slack channel are opted out. This migration does not
   change that exposure.
+- **The contact Table has two `Opt-Out Date` and two `Opt-Out Source` columns**
+  (f15/f16 and f17/f18). By name, a write lands in the first pair and a read comes
+  from the second, so a recorded opt-out read back as empty. `hasOptedOut()` reads
+  both by field id. No contact had an opt-out on record when this was found
+  (2026-12-24). Deleting the empty f17/f18 pair by hand would remove the trap.
 - **Slack mrkdwn is flattened, not translated.** Slack's raw `text` wraps every
   link as `<url|label>` and HTML-escapes `& < >`, which WhatsApp showed verbatim
   and unclickable. `slackToWhatsAppText()` in [`shared.ts`](shared.ts) unwraps

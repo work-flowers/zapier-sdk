@@ -77,7 +77,7 @@
       "created_at": "2026-07-29T08:51:48.056Z",
       "version_created_at": "2026-12-23T14:56:16.686Z",
       "replaces_classic_zap": "Slack Replies -> WhatsApp",
-      "description": "Reply in a whatsapp-* Slack channel -> WhatsApp message to the customer, with all attachments, a 24-hour-window guard, and unsigned delivery when the replier is not in the User IDs Table."
+      "description": "Reply in a whatsapp-* Slack channel -> WhatsApp message to the customer, with all attachments, a hold-and-ask step when the 24-hour window is closed, and unsigned delivery when the replier is not in the User IDs Table."
     },
     {
       "name": "whatsapp-message-status",
@@ -117,6 +117,7 @@
         "Opt-Out Date": "f17, datetime — when the contact sent STOP/UNSUBSCRIBE.",
         "Opt-Out Source": "f18, string — how the opt-out arrived."
       },
+      "duplicate_opt_out_columns": "Found 2026-12-24: f15/f16 carry the same two names as f17/f18. By name, writes land in f15/f16 and reads come from f17/f18. hasOptedOut() in shared.ts reads both dates by field id. All four were empty when checked.",
       "fields_note": "The classic Zap recorded an opt-out by overwriting `WhatsApp Marketing Opt-In Date` and `Opt-In Source`, destroying the record of when and how consent was originally given. Those two columns are now left alone.",
       "known_dirty_data": "42 rows for 34 distinct phone numbers. 6591520097 has FIVE rows created within 0.54 seconds, 6596713131 three within 3 seconds — a concurrent find-or-create race in the classic Zap. Deliberately NOT cleaned up: the upsert here picks the earliest ULID so the choice is deterministic, and fills empty fields on that winner from live trigger data, so a row heals the next time that contact messages. Also holds one `85109301` (missing country code) and one `65977623461` (likely a typo) that cannot be repaired by guessing.",
       "other_writers": "None as of 2026-07-29. Rows carrying `Opt-In Source` values of Website Lead Form / Offline Conversation / Internal were entered by hand or by a process no longer running; `Slack Thread TS` (f3) and `Opt-In Screenshot` (f13) are unused by any Zap.",
@@ -132,6 +133,16 @@
       "key_field": "Message ID",
       "fields_added_by_this_migration": {
         "Direction": "f8, labeled_string (inbound/outbound) — explicit because the business number has CHANGED over time (6580839785 today, 15559393947 on 2026-05 rows), so direction cannot be safely inferred by comparing From against a constant."
+      },
+      "fields_added_2026_12_24": {
+        "Hold For": "f9, string: the customer's number, on a held reply's row only. The lookup key.",
+        "Hold Status": "f10, string: held / sending / sent / cancelled / declined / opted_out / expired / failed.",
+        "Hold Channel ID": "f11, string: the Slack channel its notes go to.",
+        "Hold Thread Ts": "f12, string: the Slack thread its notes go to, and where `cancel` is typed.",
+        "Hold Payload": "f13, text: JSON of the Slack text, files, quoted message id and ts.",
+        "Hold Prompt ID": "f14, string: WhatsApp id of the template, on the reply that triggered it.",
+        "Hold Claimed By": "f15, string: id of the run releasing it.",
+        "Hold Closed At": "f16, string: ISO time it was sent or dropped."
       },
       "merge_rules": {
         "Status": "Monotonic — sent(1) < delivered(2) < read(3) < failed(4). WhatsApp does not guarantee webhook ordering, and the classic Zap overwrote unconditionally, so a late `delivered` clobbered a `read`.",
@@ -154,6 +165,11 @@
     }
   },
   "external_dependencies": {
+    "whatsapp_template_continue_conversation": {
+      "title": "continue_conversation (en, MARKETING, template id 1482947330685545)",
+      "why": "Asks a customer whether it's OK to continue when a reply is held. Sent by Graph API through sdk.fetch, from phone number id 1364438526748766.",
+      "risk": "If Meta pauses or rejects it, or its buttons are renamed from Yes / Not now, holds fail with Meta's error in the Slack thread, or a tap leaves the reply on hold."
+    },
     "slack_custom_action_ae:395232": {
       "title": "Make File Public (Custom Action)",
       "why": "WhatsApp's send_media_message takes a `file_url` that Meta's own servers fetch, and Slack's `url_private` is auth-gated, so a Slack file has to be publicly shared first. The classic Zap used this same action.",
@@ -192,7 +208,7 @@
   "known_gaps": {
     "workspace_wide_trigger": "slack-reply-to-whatsapp still reads every public Slack message, because `anywhere_message` accepts no channel filter. The cost and error problems are solved by the early return, but the privacy point is not: every public message still transits Zapier. The upgrade path is a small Slack app subscribed to `message.channels`, which Slack delivers only for channels the bot is IN — and the bot is only in whatsapp-* channels — so it scales to an unbounded number of channels. Deliberately not built now: a second moving part for a problem the early return already solves.",
     "channel_name_collision": "A new contact whose slugged name is already taken falls back to `whatsapp-<slug>-<last4 of phone>`. If BOTH are taken, the run posts to #zap-alerts naming both attempts and asks a human to create the channel and paste its ID into the Table, rather than dropping the message silently. It does not search Slack for the existing channel — that would mean depending on a second account-private custom action.",
-    "template_zap_untouched": "The classic 'Send Template Message' Zap (:whatsapp: reaction -> `reeng` template) is out of scope and still live. Two things follow. It reads `WhatsApp Username`, which this migration finally populates with the real WhatsApp profile name instead of the sender's own phone number, so it starts greeting people properly with no change to it. And it still sends a MARKETING-category template (confirmed via get_approved_templates) without checking `WhatsApp Marketing Opt-In` — 4 of the 6 contacts who have a Slack channel are opted out. That exposure is unchanged by this migration.",
+    "template_zap_untouched": "The classic 'Send Template Message' Zap (:whatsapp: reaction -> `reeng` template) is out of scope and was still live at cutover. Nothing here points at it since 2026-12-24, when replies outside the window started being held instead. Two things follow. It reads `WhatsApp Username`, which this migration finally populates with the real WhatsApp profile name instead of the sender's own phone number, so it starts greeting people properly with no change to it. And it still sends a MARKETING-category template (confirmed via get_approved_templates) without checking `WhatsApp Marketing Opt-In` — 4 of the 6 contacts who have a Slack channel are opted out. That exposure is unchanged by this migration.",
     "opt_out_scope": "An opt-out blocks proactive sends only; it never blocks a reply inside the service window, since a customer messaging us is consent to reply. This account does no outbound marketing from these three workflows, so today the flag is recorded and surfaced in Slack rather than enforced anywhere in them.",
     "phone_normalisation": "Numbers read back out of the Table are stripped to digits and have a leading `00` removed. A number stored with no country code at all (`85109301`) cannot be repaired by guessing and is passed through unchanged, so a send to it would fail. That contact has no Slack channel, so it is unreachable anyway."
   },

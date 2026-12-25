@@ -20,9 +20,11 @@ import {
   SLACK_CONNECTION,
   UNSUPPORTED_REPLY,
   channelNameFor,
+  dropHeldReplies,
   findMessageRowsById,
   firstString,
   firstToken,
+  holdVerdict,
   inboundFileUrl,
   isoFromEpochMs,
   isOptOutMessage,
@@ -33,6 +35,7 @@ import {
   placeholderForType,
   postToSlack,
   postedTs,
+  releaseHeldReplies,
   sdk,
   sendWhatsAppText,
   upsertContact,
@@ -55,12 +58,13 @@ const workflow = defineDurable<Record<string, unknown>, unknown>(
     const profileName = firstString(p.contact_name);
     const businessPhone = normalizePhone(p.display_phone_number) ?? BUSINESS_PHONE;
 
-    // The message's own text, the caption of whatever media it carried, or a
-    // typed stand-in. The classic Zap coalesced only text.body and
-    // image.caption, so documents, audio, video and location all showed up in
-    // Slack as the literal string "No Text".
+    // The message's own text, the caption of whatever media it carried, the
+    // label of the template button they tapped, or a typed stand-in. The
+    // classic Zap coalesced only text.body and image.caption, so documents,
+    // audio, video and location all showed up in Slack as the literal string
+    // "No Text".
     const bodyText =
-      firstString(p.text?.body, p[type]?.caption) ?? placeholderForType(type, p);
+      firstString(p.text?.body, p[type]?.caption, p.button?.text) ?? placeholderForType(type, p);
     const fileUrl = inboundFileUrl(type, p);
 
     // Clock read must be inside a step: the durable runtime proxies Date and
@@ -247,7 +251,32 @@ const workflow = defineDurable<Record<string, unknown>, unknown>(
       });
     }
 
-    // 8. Link the channel onto the contact's Notion page, once per contact.
+    // 8. Replies held while the window was shut. Their message has just opened
+    //    it, so send them, unless what they said was no. Before the Notion link,
+    //    which can park this run for weeks. Free when nothing is held.
+    const verdict = holdVerdict(p);
+    let held: unknown = null;
+    if (verdict === "release") {
+      held = await releaseHeldReplies(ctx, phone, messageId);
+    } else if (verdict === "decline") {
+      held = await dropHeldReplies(
+        ctx,
+        "declined",
+        phone,
+        "declined",
+        `:no_entry_sign: *Dropped, never sent.* They'd rather not continue right now.`,
+      );
+    } else if (verdict === "opt-out") {
+      held = await dropHeldReplies(
+        ctx,
+        "opted-out",
+        phone,
+        "opted_out",
+        `:no_entry_sign: *Dropped, never sent.* They asked to stop receiving messages.`,
+      );
+    }
+
+    // 9. Link the channel onto the contact's Notion page, once per contact.
     //    Last, so the message is already in Slack and logged whatever happens
     //    here. A failure throws (a red run, an alert) and, with nothing cached,
     //    the next message from this contact tries again.
@@ -278,6 +307,7 @@ const workflow = defineDurable<Record<string, unknown>, unknown>(
       hadFile: fileUrl != null,
       optOut,
       autoReplied,
+      held,
       notionLink,
     };
   },

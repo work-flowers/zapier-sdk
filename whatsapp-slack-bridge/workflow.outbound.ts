@@ -3,29 +3,31 @@
 //
 // A human's reply in a `whatsapp-*` Slack channel -> a WhatsApp message back to
 // the customer. Migration of the classic "Slack Replies -> WhatsApp" Zap.
+// Typed after WhatsApp's 24-hour window has shut, the reply is held and the
+// customer is asked, by template, whether we can continue (see holdReply).
 import { defineDurable } from "@zapier/zapier-durable";
 import {
-  BUSINESS_PHONE,
   C_PHONE,
   M_MESSAGE_ID,
   SERVICE_WINDOW_MS,
-  acceptsCaption,
+  cannotReceivePrompt,
+  deliverReply,
+  dropHeldReplies,
   findContactByChannel,
   findMessageRowsByTs,
   firstString,
+  hasOptedOut,
+  heldRepliesFor,
+  holdReply,
   isBridgeChannelName,
+  isCancelCommand,
+  isPromptLogRow,
   isoFromEpochMs,
   lastInboundAtMs,
-  mediaTypeFor,
+  mentionsTeam,
   normalizeInput,
   normalizePhone,
   postToSlack,
-  publicUrlForSlackFile,
-  sentMessageId,
-  sendWhatsAppMedia,
-  sendWhatsAppText,
-  slackToWhatsAppText,
-  upsertMessageLog,
 } from "./shared.ts";
 
 /**
@@ -89,6 +91,49 @@ const workflow = defineDurable<Record<string, unknown>, unknown>(
     const slackTs = firstString(p.ts);
     const threadTs = firstString(p.thread_ts);
 
+    // --- "cancel" takes back a held reply ----------------------------------
+    // Checked before anything can be sent, and only ever swallowed when there
+    // is a held reply it could mean. Otherwise it is an ordinary message.
+    if (isCancelCommand(text)) {
+      const holds = await ctx.step("find-held-replies", async () => heldRepliesFor(recipient));
+      const inThread = holds.filter((h) => threadTs != null && h.threadTs === threadTs);
+      const anyHeld = holds.some((h) => h.status === "held");
+      if (inThread.length > 0 || anyHeld) {
+        const cancelled = await dropHeldReplies(
+          ctx,
+          "cancel",
+          recipient,
+          "cancelled",
+          `:no_entry_sign: *Cancelled.* What was on hold here won't be sent.`,
+          (h) => h.threadTs === threadTs,
+        );
+        if (cancelled === 0) {
+          await postToSlack(ctx, "cancel-nothing-note", {
+            channel: channelId,
+            text:
+              inThread.length > 0
+                ? `:information_source: Nothing is on hold in this thread any more, so there was nothing to cancel.`
+                : `:information_source: Nothing was cancelled, and "cancel" wasn't sent to them. ` +
+                  `Reply \`cancel\` in the thread of the message that's on hold.`,
+            threadTs: threadTs ?? slackTs,
+          });
+        }
+        return { skipped: true, reason: "cancel command", recipient, cancelled };
+      }
+    }
+
+    // --- Quote the WhatsApp message this Slack thread belongs to ----------
+    // The permission template is logged against the thread it is about, so step
+    // over it: the customer should see their conversation quoted, not that.
+    let contextMessageId: string | null = null;
+    if (threadTs) {
+      const parent = await ctx.step("find-quoted-message", async () =>
+        findMessageRowsByTs(threadTs),
+      );
+      const quoted = parent.find((row) => !isPromptLogRow(row));
+      contextMessageId = firstString((quoted?.data ?? {})[M_MESSAGE_ID]);
+    }
+
     // --- The 24-hour service window ---------------------------------------
     // WhatsApp only allows a freeform message within 24h of the customer's last
     // message. The classic Zap sent regardless: the send "succeeded" at Zapier
@@ -101,118 +146,51 @@ const workflow = defineDurable<Record<string, unknown>, unknown>(
     if (lastInbound == null || nowMs - lastInbound > SERVICE_WINDOW_MS) {
       const ago =
         lastInbound == null
-          ? "we have no inbound message on record"
+          ? "we have no message from them on record"
           : `their last message was ${Math.floor((nowMs - lastInbound) / 3600000)}h ago`;
-      await postToSlack(ctx, "warn-window-closed", {
-        channel: channelId,
-        text:
-          `:warning: *Not sent — WhatsApp's 24-hour reply window has closed* ` +
-          `(${ago}).\nWhatsApp only allows a free-text reply within 24 hours of the ` +
-          `customer's last message. To re-open the conversation, react to one of ` +
-          `their messages with :whatsapp: to send the approved re-engagement template.`,
-        threadTs: slackTs,
-      });
-      console.log(`window closed for ${recipient}; reply not sent`);
-      return {
-        skipped: true,
-        reason: "service window closed",
-        recipient,
-        lastInboundAt: lastInbound == null ? null : isoFromEpochMs(lastInbound),
-      };
-    }
 
-    // Sent as typed, minus Slack's mrkdwn link wrapping. The classic Zap
-    // appended "(from <first name>)" via the Internal User IDs Table; dropped,
-    // since only Dennis replies from Slack.
-    const body = text == null ? null : slackToWhatsAppText(text);
+      const optedOut = await ctx.step("check-opt-out", async () => hasOptedOut(recipient));
 
-    // --- Quote the WhatsApp message this Slack thread belongs to ----------
-    let contextMessageId: string | null = null;
-    if (threadTs) {
-      const parent = await ctx.step("find-quoted-message", async () =>
-        findMessageRowsByTs(threadTs),
-      );
-      contextMessageId = firstString((parent[0]?.data ?? {})[M_MESSAGE_ID]);
-    }
-
-    const createdIso = isoFromEpochMs(nowMs);
-    const sent: Array<{ messageId: string | null; kind: string }> = [];
-    let captionConsumed = false;
-    let quoteAvailable = contextMessageId;
-
-    // --- Files -------------------------------------------------------------
-    // The classic Zap handled PDFs and images only, sent just the first
-    // attachment, and tested for PDF with `ireversecontains "pdf"` — true for
-    // "p", "pd" and the empty string. Everything else matched the "File
-    // Attached" path, hit neither sub-path, and was dropped silently.
-    for (let i = 0; i < files.length; i++) {
-      const file = files[i];
-      const fileId = firstString(file?.id);
-      if (!fileId) continue;
-
-      const mediaType = mediaTypeFor(file?.mimetype, file?.filetype);
-      const publicUrl = await publicUrlForSlackFile(ctx, `make-file-public-${i}`, fileId);
-      if (!publicUrl) {
-        await postToSlack(ctx, `warn-file-unshareable-${i}`, {
+      // Cases where asking the customer is wrong or can't work: say so and
+      // leave it with the person who typed it.
+      const blocked = !slackTs
+        ? "Slack gave no timestamp for this message, so it can't be put on hold."
+        : mentionsTeam(text)
+          ? "It tags someone on the team, so I took it as an internal note and didn't put it on hold. " +
+            "If it was meant for the customer, send it again without the tag."
+          : optedOut
+            ? "They asked to stop receiving messages, so I haven't asked them to continue. " +
+              "You can reply once they write to us again."
+            : cannotReceivePrompt(recipient)
+              ? "WhatsApp doesn't deliver the message that asks to continue to +1 numbers, so I haven't " +
+                "put this on hold. You can reply once they write to us, or reach them another way."
+              : null;
+      if (blocked || !slackTs) {
+        await postToSlack(ctx, "warn-window-closed", {
           channel: channelId,
-          text:
-            `:warning: Could not produce a public URL for \`${firstString(file?.name) ?? fileId}\`, ` +
-            `so it was not sent to the customer.`,
-          threadTs: slackTs,
+          text: `:warning: *Not sent.* WhatsApp's 24-hour reply window is closed (${ago}).\n${blocked}`,
+          threadTs: threadTs ?? slackTs,
         });
-        continue;
+        console.log(`window closed for ${recipient}; reply not sent or held`);
+        return { skipped: true, reason: "service window closed", recipient, blocked };
       }
 
-      // Only image/video/document take a caption — audio does not, so text
-      // accompanying a voice note has to go as its own message.
-      const useCaption = !captionConsumed && body != null && acceptsCaption(mediaType);
-      const res = await sendWhatsAppMedia(ctx, `send-media-${i}`, {
-        recipient,
-        mediaType,
-        fileUrl: publicUrl,
-        caption: useCaption ? body : null,
-        filename: firstString(file?.name),
-        contextMessageId: quoteAvailable,
+      const hold = await holdReply(ctx, {
+        recipient, channelId, slackTs, threadTs, text, files, contextMessageId, nowMs, ago,
       });
-      if (useCaption) captionConsumed = true;
-      quoteAvailable = null; // quote once, on the first message only
-
-      const waId = sentMessageId(res);
-      sent.push({ messageId: waId, kind: mediaType });
-      if (waId) {
-        await upsertMessageLog(ctx, `log-media-${i}`, {
-          messageId: waId,
-          from: BUSINESS_PHONE,
-          to: recipient,
-          createdIso,
-          status: "sent",
-          body: useCaption ? body : `[${mediaType}] ${firstString(file?.name) ?? ""}`.trim(),
-          messageTs: slackTs,
-          direction: "outbound",
-        });
-      }
+      console.log(`window closed for ${recipient}: ${JSON.stringify(hold)}`);
+      return { recipient, channelId, slackTs, ...hold };
     }
 
-    // --- Text --------------------------------------------------------------
-    // Sent when there are no files at all, or when the files could not carry
-    // the caption (audio).
-    if (body != null && !captionConsumed) {
-      const res = await sendWhatsAppText(ctx, "send-text", recipient, body, quoteAvailable);
-      const waId = sentMessageId(res);
-      sent.push({ messageId: waId, kind: "text" });
-      if (waId) {
-        await upsertMessageLog(ctx, "log-text", {
-          messageId: waId,
-          from: BUSINESS_PHONE,
-          to: recipient,
-          createdIso,
-          status: "sent",
-          body,
-          messageTs: slackTs,
-          direction: "outbound",
-        });
-      }
-    }
+    const sent = await deliverReply(ctx, "", {
+      recipient,
+      channelId,
+      slackTs,
+      text,
+      files,
+      contextMessageId,
+      createdIso: isoFromEpochMs(nowMs),
+    });
 
     if (sent.length === 0) {
       return { skipped: true, reason: "nothing could be sent", recipient };

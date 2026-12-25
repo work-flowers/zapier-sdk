@@ -401,6 +401,25 @@ export async function findContactByChannel(channelId: string): Promise<any | nul
   return rows[0] ?? null;
 }
 
+/**
+ * Has this contact ever sent STOP?
+ *
+ * Read by field id, because the Table has two columns called "Opt-Out Date"
+ * (f15 and f17). By name, writes land in f15 and reads come from f17, so a
+ * recorded opt-out reads back as empty (checked 2026-12-24).
+ */
+export async function hasOptedOut(phone: string): Promise<boolean> {
+  const hit = await sdk.listTableRecords({
+    table: CONTACTS_TABLE,
+    keyMode: "ids",
+    filters: [{ fieldKey: "f2", operator: "exact", value: phone }],
+    pageSize: 200,
+  });
+  return ((hit as any)?.data ?? []).some(
+    (r: any) => firstString(r?.data?.f15, r?.data?.f17) != null,
+  );
+}
+
 export async function findMessageRowsById(messageId: string): Promise<any[]> {
   return rowsWhere(MESSAGES_TABLE, M_MESSAGE_ID, messageId);
 }
@@ -710,6 +729,547 @@ export async function publicUrlForSlackFile(
     row?.file?.permalink_public,
     row?.url_private_download,
   );
+}
+
+// --- Sending a Slack reply on ----------------------------------------------
+
+export interface OutgoingReply {
+  recipient: string;
+  channelId: string;
+  /** The Slack message being relayed: its `ts` ties log rows and failures to it. */
+  slackTs: string | null;
+  /** Raw Slack mrkdwn, converted here. */
+  text: string | null;
+  files: any[];
+  contextMessageId: string | null;
+  createdIso: string;
+}
+
+/**
+ * Send one Slack message to WhatsApp, files first, and log each part.
+ *
+ * Used for a reply typed inside the window and for a held one going out later.
+ * `prefix` keeps step ids unique when one run sends several.
+ */
+export async function deliverReply(
+  ctx: StepCtx,
+  prefix: string,
+  r: OutgoingReply,
+): Promise<Array<{ messageId: string | null; kind: string }>> {
+  // Sent as typed, minus Slack's mrkdwn link wrapping. The classic Zap
+  // appended "(from <first name>)" via the Internal User IDs Table; dropped,
+  // since only Dennis replies from Slack.
+  const body = r.text == null ? null : slackToWhatsAppText(r.text);
+  const sent: Array<{ messageId: string | null; kind: string }> = [];
+  let captionConsumed = false;
+  let quoteAvailable = r.contextMessageId;
+
+  // The classic Zap handled PDFs and images only, sent just the first
+  // attachment, and tested for PDF with `ireversecontains "pdf"` — true for
+  // "p", "pd" and the empty string. Everything else matched the "File
+  // Attached" path, hit neither sub-path, and was dropped silently.
+  for (let i = 0; i < r.files.length; i++) {
+    const file = r.files[i];
+    const fileId = firstString(file?.id);
+    if (!fileId) continue;
+
+    const mediaType = mediaTypeFor(file?.mimetype, file?.filetype);
+    const publicUrl = await publicUrlForSlackFile(ctx, `${prefix}make-file-public-${i}`, fileId);
+    if (!publicUrl) {
+      await postToSlack(ctx, `${prefix}warn-file-unshareable-${i}`, {
+        channel: r.channelId,
+        text:
+          `:warning: Could not produce a public URL for \`${firstString(file?.name) ?? fileId}\`, ` +
+          `so it was not sent to the customer.`,
+        threadTs: r.slackTs,
+      });
+      continue;
+    }
+
+    // Only image/video/document take a caption — audio does not, so text
+    // accompanying a voice note has to go as its own message.
+    const useCaption = !captionConsumed && body != null && acceptsCaption(mediaType);
+    const res = await sendWhatsAppMedia(ctx, `${prefix}send-media-${i}`, {
+      recipient: r.recipient,
+      mediaType,
+      fileUrl: publicUrl,
+      caption: useCaption ? body : null,
+      filename: firstString(file?.name),
+      contextMessageId: quoteAvailable,
+    });
+    if (useCaption) captionConsumed = true;
+    quoteAvailable = null; // quote once, on the first message only
+
+    const waId = sentMessageId(res);
+    sent.push({ messageId: waId, kind: mediaType });
+    if (waId) {
+      await upsertMessageLog(ctx, `${prefix}log-media-${i}`, {
+        messageId: waId,
+        from: BUSINESS_PHONE,
+        to: r.recipient,
+        createdIso: r.createdIso,
+        status: "sent",
+        body: useCaption ? body : `[${mediaType}] ${firstString(file?.name) ?? ""}`.trim(),
+        messageTs: r.slackTs,
+        direction: "outbound",
+      });
+    }
+  }
+
+  // Sent when there are no files at all, or when the files could not carry
+  // the caption (audio).
+  if (body != null && !captionConsumed) {
+    const res = await sendWhatsAppText(ctx, `${prefix}send-text`, r.recipient, body, quoteAvailable);
+    const waId = sentMessageId(res);
+    sent.push({ messageId: waId, kind: "text" });
+    if (waId) {
+      await upsertMessageLog(ctx, `${prefix}log-text`, {
+        messageId: waId,
+        from: BUSINESS_PHONE,
+        to: r.recipient,
+        createdIso: r.createdIso,
+        status: "sent",
+        body,
+        messageTs: r.slackTs,
+        direction: "outbound",
+      });
+    }
+  }
+  return sent;
+}
+
+// --- Replies held until the 24-hour window reopens --------------------------
+//
+// A Slack reply typed while the window is shut is stored, and the customer is
+// sent an approved template asking whether it's OK to continue. Their next
+// message reopens the window and releases what was held; "Not now" drops it.
+//
+// Held replies live in the message log Table, in the `Hold …` columns, under a
+// made-up Message ID (`held:<channel>:<ts>`). A released reply gets ordinary
+// log rows of its own. They leave `Message Ts` empty so findMessageRowsByTs
+// never mistakes a held row for a message WhatsApp knows about.
+
+/** WhatsApp's id for our sending number, as the Graph API addresses it. */
+const WHATSAPP_PHONE_NUMBER_ID = "1364438526748766";
+const GRAPH_API = "https://graph.facebook.com/v23.0";
+/** Approved template with two quick replies, "Yes" and "Not now". Marketing. */
+const PROMPT_TEMPLATE = "continue_conversation";
+const PROMPT_LANGUAGE = "en";
+/** How the template shows up in the log's Body column. */
+const PROMPT_LOG_BODY = `[template] ${PROMPT_TEMPLATE}`;
+
+export const HOLD_DAYS = 7;
+const HOLD_MS = HOLD_DAYS * 24 * 60 * 60 * 1000;
+/** Long enough for a competing run's Table write to be readable. */
+const HOLD_SETTLE_SECONDS = 15;
+/** Rows older than this can't belong to a run that is still settling. */
+const HOLD_BURST_MS = 5 * 60 * 1000;
+
+const H_FOR = "Hold For";
+const H_STATUS = "Hold Status";
+const H_CHANNEL = "Hold Channel ID";
+const H_THREAD = "Hold Thread Ts";
+const H_PAYLOAD = "Hold Payload";
+const H_PROMPT = "Hold Prompt ID";
+const H_CLAIMED = "Hold Claimed By";
+const H_CLOSED = "Hold Closed At";
+
+/** `held` is the only state anything is sent from. */
+export type HoldStatus =
+  | "held" | "sending" | "sent" | "cancelled" | "declined" | "opted_out" | "expired" | "failed";
+
+export interface HeldReply {
+  rowId: string;
+  status: HoldStatus;
+  channelId: string;
+  /** The Slack thread its notes go to, and where "cancel" is typed. */
+  threadTs: string;
+  heldAtMs: number;
+  /** Set on the reply whose hold sent the template. */
+  promptId: string | null;
+  claimedBy: string | null;
+  slackTs: string;
+  text: string | null;
+  files: any[];
+  contextMessageId: string | null;
+}
+
+/** Every reply ever held for this customer, in the order it was typed. */
+export async function heldRepliesFor(phone: string): Promise<HeldReply[]> {
+  const rows = await rowsWhere(MESSAGES_TABLE, H_FOR, phone);
+  return rows
+    .map((r: any): HeldReply => {
+      const d = (r?.data ?? {}) as Record<string, any>;
+      const payload = (normalizeInput(d[H_PAYLOAD]) ?? {}) as Record<string, any>;
+      return {
+        rowId: String(r.id),
+        status: (firstString(d[H_STATUS]) ?? "failed") as HoldStatus,
+        channelId: firstString(d[H_CHANNEL]) ?? "",
+        threadTs: firstString(d[H_THREAD]) ?? "",
+        heldAtMs: epochMsFromIso(d[M_CREATED]) ?? 0,
+        promptId: firstString(d[H_PROMPT]),
+        claimedBy: firstString(d[H_CLAIMED]),
+        slackTs: firstString(payload.slackTs) ?? "",
+        text: firstString(payload.text),
+        files: Array.isArray(payload.files) ? payload.files : [],
+        contextMessageId: firstString(payload.contextMessageId),
+      };
+    })
+    .sort((a, b) => Number(a.slackTs) - Number(b.slackTs));
+}
+
+async function patchHolds(rowIds: string[], data: Record<string, unknown>): Promise<void> {
+  if (rowIds.length === 0) return;
+  await sdk.updateTableRecords({
+    table: MESSAGES_TABLE,
+    keyMode: "names",
+    records: rowIds.map((id) => ({ id, data })),
+  });
+}
+
+/** One note per Slack thread, however many held replies it covers. */
+async function noteThreads(ctx: StepCtx, label: string, replies: HeldReply[], text: string): Promise<void> {
+  const seen = new Set<string>();
+  for (const r of replies) {
+    const key = `${r.channelId}/${r.threadTs}`;
+    if (seen.has(key)) continue;
+    await postToSlack(ctx, `${label}-${seen.size}`, { channel: r.channelId, text, threadTs: r.threadTs });
+    seen.add(key);
+  }
+}
+
+/** Is this log row the permission template, rather than something we wrote? */
+export function isPromptLogRow(row: any): boolean {
+  return firstString((row?.data ?? {})[M_BODY]) === PROMPT_LOG_BODY;
+}
+
+/**
+ * A Slack message that tags a teammate, a group or the channel is a note to
+ * colleagues, not something a customer should read hours later.
+ */
+export function mentionsTeam(text: unknown): boolean {
+  return /<(@[UW]|!subteam|!here|!channel|!everyone)/.test(firstString(text) ?? "");
+}
+
+/** The whole message is "cancel", give or take case and punctuation. */
+export function isCancelCommand(text: unknown): boolean {
+  return /^cancel[\s.!]*$/i.test(firstString(text) ?? "");
+}
+
+/**
+ * Meta doesn't deliver marketing templates to US numbers. All of +1 is treated
+ * as US: a Canadian contact gets a warning instead of a hold, which is safer
+ * than holding a reply for a question that never arrives.
+ */
+export function cannotReceivePrompt(phone: string): boolean {
+  return /^1\d{10}$/.test(phone);
+}
+
+/**
+ * What an inbound message means for replies held for its sender.
+ *
+ * Any real message reopens the window, so ordinary messages release. Of the
+ * template's buttons only "Yes" does: a tap we don't recognise, or an emoji
+ * reaction, leaves the reply held rather than guessing.
+ */
+export function holdVerdict(p: Record<string, any>): "release" | "decline" | "opt-out" | "ignore" {
+  const type = firstString(p.type) ?? "text";
+  const isNo = (v: string | null) => /^(not now|no|no,? thanks|no,? thank you)[\s.!]*$/i.test(v ?? "");
+  if (type === "button") {
+    const tap = firstString(p.button?.payload, p.button?.text);
+    if (isNo(tap)) return "decline";
+    return /^yes$/i.test(tap ?? "") ? "release" : "ignore";
+  }
+  if (type === "reaction") return "ignore";
+  const text = firstString(p.text?.body);
+  if (isOptOutMessage(text)) return "opt-out";
+  return isNo(text) ? "decline" : "release";
+}
+
+/**
+ * The template still waiting for this customer's answer, if there is one: sent
+ * within the hold period, not failed, and nothing heard from them since.
+ */
+export function openPromptId(rows: HeldReply[], nowMs: number, lastInbound: number | null): string | null {
+  const hit = rows.find(
+    (r) =>
+      r.promptId != null &&
+      r.status !== "failed" &&
+      nowMs - r.heldAtMs < HOLD_MS &&
+      (lastInbound == null || r.heldAtMs > lastInbound),
+  );
+  return hit?.promptId ?? null;
+}
+
+/**
+ * Send the template. Reports an error instead of throwing, because a retried
+ * step could ask the customer twice.
+ */
+async function sendPrompt(recipient: string): Promise<{ id: string | null; error: string | null }> {
+  try {
+    const res = await sdk.fetch(`${GRAPH_API}/${WHATSAPP_PHONE_NUMBER_ID}/messages`, {
+      method: "POST",
+      connection: WHATSAPP_CONNECTION,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        messaging_product: "whatsapp",
+        to: recipient,
+        type: "template",
+        template: { name: PROMPT_TEMPLATE, language: { code: PROMPT_LANGUAGE } },
+      }),
+    });
+    const raw = await res.text();
+    const parsed = (normalizeInput(raw) ?? {}) as Record<string, any>;
+    const id = firstString(parsed.messages?.[0]?.id);
+    if (res.ok && id) return { id, error: null };
+    return { id: null, error: firstString(parsed.error?.message) ?? `WhatsApp answered ${res.status}` };
+  } catch (err) {
+    return { id: null, error: String((err as any)?.message ?? err).slice(0, 300) };
+  }
+}
+
+export interface HoldArgs {
+  recipient: string;
+  channelId: string;
+  slackTs: string;
+  threadTs: string | null;
+  text: string | null;
+  files: any[];
+  contextMessageId: string | null;
+  nowMs: number;
+  /** e.g. "their last message was 30h ago" */
+  ago: string;
+}
+
+/**
+ * Hold a reply typed while the window is shut, and ask the customer if we can
+ * continue unless they have already been asked.
+ *
+ * Every hold writes its row, waits, then looks again. That settles two races:
+ * several replies typed in a row (only the oldest asks), and a customer who
+ * wrote in just as the window was checked (the reply goes straight out).
+ */
+export async function holdReply(ctx: DurableContext, a: HoldArgs): Promise<Record<string, unknown>> {
+  const threadTs = a.threadTs ?? a.slackTs;
+  const heldId = `held:${a.channelId}:${a.slackTs}`;
+  const rowId = await ctx.step("hold-create", async () => {
+    // Checked first so that a retry of this step can't hold the reply twice.
+    const existing = await findMessageRowsById(heldId);
+    if (existing[0]) return String(existing[0].id);
+    const made = await sdk.createTableRecords({
+      table: MESSAGES_TABLE,
+      keyMode: "names",
+      records: [
+        {
+          data: {
+            [M_MESSAGE_ID]: heldId,
+            [M_TO]: a.recipient,
+            [M_CREATED]: isoFromEpochMs(a.nowMs),
+            [M_BODY]: a.text ?? `[${a.files.length} file(s)]`,
+            [M_DIRECTION]: "outbound",
+            [H_FOR]: a.recipient,
+            [H_STATUS]: "held",
+            [H_CHANNEL]: a.channelId,
+            [H_THREAD]: threadTs,
+            [H_PAYLOAD]: JSON.stringify({
+              slackTs: a.slackTs,
+              text: a.text,
+              contextMessageId: a.contextMessageId,
+              files: a.files.map((f) => ({
+                id: f?.id, name: f?.name, mimetype: f?.mimetype, filetype: f?.filetype,
+              })),
+            }),
+          },
+        },
+      ],
+    });
+    const id = firstString((made as any)?.data?.[0]?.id);
+    if (!id) throw new Error(`held reply ${heldId} was created without a row id`);
+    return id;
+  });
+
+  await ctx.wait("hold-settle", HOLD_SETTLE_SECONDS);
+
+  const lastInbound = await ctx.step("hold-recheck-window", async () => lastInboundAtMs(a.recipient));
+  if (lastInbound != null && a.nowMs - lastInbound <= SERVICE_WINDOW_MS) {
+    const released = await releaseHeldReplies(ctx, a.recipient, a.slackTs);
+    return { held: false, reason: "window reopened while holding", released };
+  }
+
+  const rows = await ctx.step("hold-recheck-rows", async () => heldRepliesFor(a.recipient));
+  const mine = rows.find((r) => r.rowId === rowId);
+  if (mine?.status !== "held") return { held: false, reason: `already ${mine?.status ?? "gone"}` };
+
+  let promptId = openPromptId(rows, a.nowMs, lastInbound);
+  const asker = rows.find(
+    (r) => r.status === "held" && !r.promptId && a.nowMs - r.heldAtMs < HOLD_BURST_MS,
+  );
+  const alreadyAsked = promptId != null || asker?.rowId !== rowId;
+  if (!alreadyAsked) {
+    const prompt = await ctx.step("hold-send-prompt", async () => sendPrompt(a.recipient));
+    if (!prompt.id) {
+      const failed = await dropHeldReplies(
+        ctx,
+        "hold-prompt-refused",
+        a.recipient,
+        "failed",
+        `:x: *Not sent.* WhatsApp's 24-hour reply window is closed (${a.ago}), and WhatsApp ` +
+          `wouldn't send the message asking if it's OK to continue: ${prompt.error}\n` +
+          `Send your message again to retry, or reach them another way.`,
+      );
+      return { held: false, reason: "prompt refused", error: prompt.error, failed };
+    }
+    promptId = prompt.id;
+    await ctx.step("hold-store-prompt", async () => patchHolds([rowId], { [H_PROMPT]: promptId }));
+    // Logged against the Slack thread, so a tap on its buttons, which quotes
+    // the template, lands in the thread it is about.
+    await upsertMessageLog(ctx, "hold-prompt", {
+      messageId: prompt.id,
+      from: BUSINESS_PHONE,
+      to: a.recipient,
+      createdIso: isoFromEpochMs(a.nowMs),
+      status: "sent",
+      body: PROMPT_LOG_BODY,
+      messageTs: threadTs,
+      direction: "outbound",
+    });
+  }
+
+  await postToSlack(ctx, "hold-note", {
+    channel: a.channelId,
+    text:
+      `:hourglass_flowing_sand: *On hold, not sent yet.* WhatsApp's 24-hour reply window is ` +
+      `closed (${a.ago}). ` +
+      (alreadyAsked
+        ? `They've already been asked if it's OK to continue, `
+        : `I've asked them if it's OK to continue, `) +
+      `and this goes out when they reply, unless they say not now.\n` +
+      `To stop it, reply \`cancel\` in this thread. Editing or deleting your message won't. ` +
+      `With no reply in ${HOLD_DAYS} days, it's dropped.`,
+    threadTs,
+  });
+
+  // Parked for free. If a republish orphans this run, releaseHeldReplies still
+  // refuses to send anything past its date.
+  await ctx.wait("hold-expiry", HOLD_MS / 1000);
+  const expired = await ctx.step("hold-expire", async () => {
+    const row = (await heldRepliesFor(a.recipient)).find((r) => r.rowId === rowId);
+    if (row?.status !== "held") return false;
+    await patchHolds([rowId], { [H_STATUS]: "expired" });
+    return true;
+  });
+  if (expired) {
+    await postToSlack(ctx, "hold-expired-note", {
+      channel: a.channelId,
+      text: `:hourglass: *Dropped, never sent.* They didn't reply within ${HOLD_DAYS} days.`,
+      threadTs,
+    });
+  }
+  return { held: true, promptId, alreadyAsked, expired };
+}
+
+/**
+ * Send everything still held for a customer who has just written to us.
+ *
+ * Two of their messages can arrive together and start two runs. Each writes its
+ * own id onto the held rows, waits, and sends only the rows still carrying it,
+ * so one of them wins. `claimId` must be unique to the run.
+ */
+export async function releaseHeldReplies(
+  ctx: DurableContext,
+  recipient: string,
+  claimId: string,
+): Promise<{ sent: number; failed: number; expired: number }> {
+  const result = { sent: 0, failed: 0, expired: 0 };
+  const waiting = await ctx.step("release-claim", async () => {
+    const held = (await heldRepliesFor(recipient)).filter((r) => r.status === "held");
+    await patchHolds(held.map((r) => r.rowId), { [H_CLAIMED]: claimId });
+    return held;
+  });
+  if (waiting.length === 0) return result;
+  await ctx.wait("release-settle", HOLD_SETTLE_SECONDS);
+  const nowMs = await ctx.step("release-clock", async () => Date.now());
+
+  const sent: HeldReply[] = [];
+  const failed: HeldReply[] = [];
+  const expired: HeldReply[] = [];
+  for (let i = 0; i < waiting.length; i++) {
+    const reply = waiting[i];
+    const verdict = await ctx.step(`release-${i}-take`, async () => {
+      const row = (await heldRepliesFor(recipient)).find((r) => r.rowId === reply.rowId);
+      if (row?.claimedBy !== claimId) return "skip";
+      if (row.status === "sending") return "send"; // this step, retried
+      if (row.status !== "held") return "skip";
+      const late = nowMs - row.heldAtMs >= HOLD_MS;
+      await patchHolds([row.rowId], { [H_STATUS]: late ? "expired" : "sending" });
+      return late ? "expired" : "send";
+    });
+    if (verdict === "skip") continue;
+    if (verdict === "expired") {
+      expired.push(reply);
+      continue;
+    }
+
+    // One reply failing must not strand the ones behind it.
+    let ok = false;
+    try {
+      const parts = await deliverReply(ctx, `release-${i}-`, {
+        recipient,
+        channelId: reply.channelId,
+        slackTs: reply.slackTs,
+        text: reply.text,
+        files: reply.files,
+        contextMessageId: reply.contextMessageId,
+        createdIso: isoFromEpochMs(nowMs),
+      });
+      ok = parts.length > 0;
+    } catch (err) {
+      console.log(`held reply ${reply.rowId} failed to send: ${String((err as any)?.message ?? err)}`);
+    }
+    (ok ? sent : failed).push(reply);
+    await ctx.step(`release-${i}-close`, async () =>
+      patchHolds([reply.rowId], {
+        [H_STATUS]: ok ? "sent" : "failed",
+        [H_CLOSED]: isoFromEpochMs(nowMs),
+      }),
+    );
+  }
+
+  await noteThreads(ctx, "release-sent-note", sent, `:white_check_mark: *Sent.* They replied, so what was on hold here has gone out.`);
+  await noteThreads(
+    ctx,
+    "release-failed-note",
+    failed,
+    `:x: *Not everything on hold here was sent.* Check WhatsApp, then send what's missing again.`,
+  );
+  await noteThreads(
+    ctx,
+    "release-expired-note",
+    expired,
+    `:hourglass: *Dropped, never sent.* It was on hold for more than ${HOLD_DAYS} days. Send it again if it still applies.`,
+  );
+  return { sent: sent.length, failed: failed.length, expired: expired.length };
+}
+
+/** Close everything still held for a customer without sending it. */
+export async function dropHeldReplies(
+  ctx: StepCtx,
+  label: string,
+  recipient: string,
+  status: HoldStatus,
+  note: string,
+  only: (r: HeldReply) => boolean = () => true,
+): Promise<number> {
+  const dropped = await ctx.step(`${label}-drop`, async () => {
+    const held = (await heldRepliesFor(recipient)).filter((r) => r.status === "held" && only(r));
+    await patchHolds(held.map((r) => r.rowId), {
+      [H_STATUS]: status,
+      [H_CLOSED]: isoFromEpochMs(Date.now()),
+    });
+    return held;
+  });
+  await noteThreads(ctx, `${label}-note`, dropped, note);
+  return dropped.length;
 }
 
 // --- Notion contact link ---------------------------------------------------
