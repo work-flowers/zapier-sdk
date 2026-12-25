@@ -344,8 +344,8 @@ and only the oldest of several simultaneous holds asks. A release writes its mes
 id to `Hold Claimed By`, and only the run whose id is still there sends.
 
 **Where it's stored.** In the `Hold …` columns of the message log Table, on a row
-whose `Message ID` is `held:<channel>:<slack ts>`. The account is at its Table
-limit, so there is no separate Table. `Message Ts` stays empty on these rows, so
+whose `Message ID` is `held:<channel>:<slack ts>`. Zapier refused
+to create a separate Table (`limits:too_many_tables`). `Message Ts` stays empty on these rows, so
 thread lookups don't mistake one for a sent message. `Hold Status` is `held`,
 `sending`, `sent`, `cancelled`, `declined`, `opted_out`, `expired` or `failed`. A row
 stuck on `sending` means a run died mid-send: check WhatsApp before resending.
@@ -370,9 +370,10 @@ most contacts. It checks for an opt-out instead.
 **Verified live (2026-12-24):** the template sends through `sdk.fetch`, and a Yes tap
 reaches the inbound trigger as type `button`. The `Hold …` columns read and write by
 name, and were readable in under a second.
-**Not verified live:** that a *tap* opens the window as a typed reply does, and the
-whole hold-and-release path end to end. If a tap turns out not to open it, the
-release fails with an error in the thread, and nothing is lost silently.
+**Verified live (2026-12-25):** a tap opens the window as a typed reply does. An
+ordinary message was `delivered`, as a free service message, 22 hours after a Yes tap
+and 24 hours 20 minutes after that number's last typed message (one test).
+**Not verified live:** the whole hold-and-release path end to end.
 
 **Tests:** `node --experimental-strip-types --test hold.test.mjs` runs the three real
 handlers against in-memory Tables.
