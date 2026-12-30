@@ -1,9 +1,12 @@
 # GitHub alerts to Slack
 
-Posts to **#zap-alerts** (`C08HDR2RJ6Q`) for the few GitHub events in the
+Posts to **#automation-alerts** (`C08HDR2RJ6Q`) for the few GitHub events in the
 `work-flowers` repos that need attention. It replaces the GitHub Slack app's
 subscription in that channel, which posted every successful workflow run too.
 It posts by channel ID, so renaming the channel doesn't affect it.
+The channel was called #zap-alerts until 2026-12-30, and code comments here and
+in `whatsapp-slack-bridge` still use that name: changing them would republish
+live Zaps for no gain, so update them with the next code change.
 
 `workflow.ts` is published once per poll:
 
@@ -30,7 +33,7 @@ flowchart LR
     W{empty payload?} -- yes --> S([skip])
     W -- no --> K{known alert?}
     K -- no --> X([throw: unrecognized item])
-    K -- yes --> P[Post to #zap-alerts<br/>1 task]
+    K -- yes --> P[Post to #automation-alerts<br/>1 task]
 ```
 
 The conditions are in each trigger's `response_filter` in `zap.json`, not in the
