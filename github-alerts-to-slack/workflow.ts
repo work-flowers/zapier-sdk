@@ -2,7 +2,7 @@
 //
 // Posts to #zap-alerts for the few GitHub events worth interrupting someone for.
 //
-// Published once per condition from this one file. Each deployment's free
+// Published once per poll from this one file. Each deployment's free
 // API by Zapier poll does ALL the filtering in its `response_filter` (zap.json),
 // so a run only starts for an event that should be posted, and tags the item
 // with `alert`, which picks the wording here. To add a condition: add a
@@ -14,7 +14,7 @@ const sdk = createZapierSdk();
 
 // --- Bindings --------------------------------------------------------------
 const SLACK_CONNECTION = "slack_wf";
-/** #zap-alerts */
+/** #zap-alerts. By ID, so a rename doesn't matter. */
 const SLACK_CHANNEL = "C08HDR2RJ6Q";
 
 // --- Pure helpers ------------------------------------------------------------

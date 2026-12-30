@@ -18,12 +18,26 @@ function poll(name, response) {
 }
 
 const url = "https://github.com/work-flowers/zapier-sdk/pull/7";
-const pull = (id, login) => ({ id, number: 7, title: "Fix it", html_url: url, user: { login } });
-const event = (id, kind, login, author = "octocat") => ({
+const now = new Date().toISOString().slice(0, 19) + "Z";
+const lastWeek = new Date(Date.now() - 7 * 86400e3).toISOString().slice(0, 19) + "Z";
+const pull = (id, login, created_at = now, repo = "zapier-sdk") => ({
   id,
-  event: kind,
-  actor: { login },
-  issue: { number: 7, title: "Fix it", html_url: url, user: { login: author } },
+  number: 7,
+  title: "Fix it",
+  html_url: `https://github.com/work-flowers/${repo}/pull/7`,
+  repository_url: `https://api.github.com/repos/work-flowers/${repo}`,
+  created_at,
+  user: { login },
+});
+const merge = (id, login, author = "octocat", mergedAt = now) => ({
+  id,
+  number: 7,
+  title: "Fix it",
+  url,
+  mergedAt,
+  mergedBy: login && { login },
+  author: { login: author },
+  repository: { name: "zapier-sdk" },
 });
 const run = (id, conclusion, extra = {}) => ({
   id,
@@ -37,28 +51,47 @@ const run = (id, conclusion, extra = {}) => ({
   ...extra,
 });
 
-test("opened: others and bots pass, denchiuten doesn't", () => {
-  const got = poll("github-pr-opened-to-slack", [
-    pull(1, "denchiuten"),
-    pull(2, "octocat"),
-    pull(3, "github-actions[bot]"),
-  ]);
+test("opened: any repo, bots included; old PRs entering the results don't alert", () => {
+  const got = poll("github-pr-opened-to-slack", {
+    items: [pull(2, "octocat"), pull(3, "github-actions[bot]", now, "notion-workers"), pull(4, "octocat", lastWeek)],
+  });
   assert.deepEqual(got.map((g) => g.key), ["2", "3"]);
   assert.equal(alertText(got[0].item), `:new: *octocat* opened a PR in zapier-sdk: <${url}|#7 Fix it>`);
+  assert.match(alertText(got[1].item), /opened a PR in notion-workers/);
 });
 
-test("merged: judged by who merged, not who opened; other events are ignored", () => {
-  const got = poll("github-pr-merged-to-slack", [
-    event(1, "merged", "denchiuten", "octocat"),
-    event(2, "merged", "octocat", "denchiuten"),
-    event(3, "closed", "octocat"),
-    event(4, "merged", "octocat", "octocat"),
-    { id: 5, event: "merged", actor: null, issue: event(5, "merged", "x").issue },
-  ]);
-  assert.deepEqual(got.map((g) => g.key), ["2", "4", "5"]);
+test("opened: the search leaves out denchiuten and covers the whole org", () => {
+  const { query_params } = zap.deployments.find((d) => d.name === "github-pr-opened-to-slack").trigger.params;
+  assert.ok(query_params.includes("q=org:work-flowers is:pr -author:denchiuten"));
+});
+
+test("merged: judged by who merged, not who opened; old merges don't alert", () => {
+  const got = poll("github-pr-merged-to-slack", {
+    data: {
+      search: {
+        nodes: [
+          merge("a", "denchiuten"),
+          merge("b", "octocat", "denchiuten"),
+          merge("c", "octocat"),
+          merge("d", null),
+          merge("e", "octocat", "octocat", lastWeek),
+        ],
+      },
+    },
+  });
+  assert.deepEqual(got.map((g) => g.key), ["b", "c", "d"]);
   assert.match(alertText(got[0].item), /^:twisted_rightwards_arrows: \*octocat\* merged .* \(opened by denchiuten\)$/);
   assert.doesNotMatch(alertText(got[1].item), /opened by/);
   assert.match(alertText(got[2].item), /\*someone\* merged/);
+});
+
+test("each failed-run poll labels the repo it reads", () => {
+  const polls = zap.deployments.filter((d) => d.trigger.params.url.endsWith("/actions/runs"));
+  assert.equal(polls.length, 3);
+  for (const d of polls) {
+    const [{ item }] = poll(d.name, { workflow_runs: [run(1, "failure")] });
+    assert.equal(d.trigger.params.url, `https://api.github.com/repos/work-flowers/${item.repo}/actions/runs`);
+  }
 });
 
 test("failed runs: failures only, and a failing re-run alerts again", () => {
