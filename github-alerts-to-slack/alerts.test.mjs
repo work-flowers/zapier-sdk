@@ -87,7 +87,7 @@ test("merged: judged by who merged, not who opened; old merges don't alert", () 
 
 test("each failed-run poll labels the repo it reads", () => {
   const polls = zap.deployments.filter((d) => d.trigger.params.url.endsWith("/actions/runs"));
-  assert.equal(polls.length, 3);
+  assert.equal(polls.length, 4);
   for (const d of polls) {
     const [{ item }] = poll(d.name, { workflow_runs: [run(1, "failure")] });
     assert.equal(d.trigger.params.url, `https://api.github.com/repos/work-flowers/${item.repo}/actions/runs`);

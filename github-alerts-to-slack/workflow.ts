@@ -7,6 +7,8 @@
 // so a run only starts for an event that should be posted, and tags the item
 // with `alert`, which picks the wording here. To add a condition: add a
 // deployment with its own poll, and a case in `alertText` if the wording is new.
+// Failed runs need one deployment per repo: GitHub has no org-wide run list. The
+// publisher only creates a new deployment when this file changes too.
 import { defineDurable } from "@zapier/zapier-durable";
 import { createZapierSdk } from "@zapier/zapier-sdk";
 
