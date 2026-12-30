@@ -156,9 +156,40 @@
       },
       "cost": "1 task per alert (the Slack post). Everything else is dropped by the poll and never starts a run.",
       "description": "Failed GitHub Actions run in zapier-durables-template, whoever started it."
+    },
+    {
+      "name": "github-workflow-failed-synced-skills-to-slack",
+      "workflow_id": null,
+      "current_version_id": null,
+      "trigger_url": null,
+      "enabled": true,
+      "is_private": false,
+      "deploy": {
+        "state": "pending-create",
+        "workflow_name": "github-workflow-failed-synced-skills-to-slack",
+        "description": "Failed GitHub Actions run in synced-skills, whoever started it -> Slack alerts channel. Free 1-min API by Zapier poll that filters before a run starts; 1 task per alert. Source of truth: github.com/work-flowers/zapier-sdk/tree/main/github-alerts-to-slack",
+        "enable_on_publish": true
+      },
+      "trigger": {
+        "selected_api": "App235435CLIAPI@2.2.4",
+        "action": "poll",
+        "authentication_id": "02497fa0-8b6f-83b3-be7c-3a4bf0c89c85",
+        "params": {
+          "method": "GET",
+          "url": "https://api.github.com/repos/work-flowers/synced-skills/actions/runs",
+          "query_params": [
+            "per_page=40"
+          ],
+          "response_filter": ".workflow_runs | map(select(.conclusion == \"failure\" or .conclusion == \"timed_out\" or .conclusion == \"startup_failure\") | {id, alert: \"workflow_failed\", repo: \"synced-skills\", workflow: .name, title: .display_title, url: .html_url, branch: .head_branch, conclusion, attempt: .run_attempt, actor: .triggering_actor.login})",
+          "dedupe_key": "(.id|tostring) + \"_\" + (.attempt|tostring)"
+        },
+        "params_note": "Cancelled and skipped runs don't alert. The dedupe key carries the attempt, so a re-run that fails again alerts again. GitHub's status= filter takes one value, so the three failing conclusions are picked here instead."
+      },
+      "cost": "1 task per alert (the Slack post). Everything else is dropped by the poll and never starts a run.",
+      "description": "Failed GitHub Actions run in synced-skills, whoever started it."
     }
   ],
-  "authentication_note": "API by Zapier connection for GitHub, shared with github-org-access-check: a fine-grained token that can read public repos only. Giving it private repos widens the two PR searches with no change here. It expires, and the polls stop when it does.",
+  "authentication_note": "API by Zapier connection for GitHub, shared with github-org-access-check: a fine-grained token with read access to Actions and Pull requests in all work-flowers repos, private ones included (widened 2026-12-30). It expires, and the polls stop when it does.",
   "connections": {
     "slack_wf": "020cae54-a27c-86d6-93a9-27b012c17e74"
   },

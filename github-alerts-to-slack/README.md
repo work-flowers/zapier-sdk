@@ -14,8 +14,10 @@ It posts by channel ID, so renaming the channel doesn't affect it.
 | `github-workflow-failed-to-slack` | `zapier-sdk` runs | a workflow run fails, times out or fails to start, whoever started it |
 | `github-workflow-failed-notion-workers-to-slack` | `notion-workers` runs | same |
 | `github-workflow-failed-zapier-durables-template-to-slack` | `zapier-durables-template` runs | same |
+| `github-workflow-failed-synced-skills-to-slack` | `synced-skills` runs | same |
 
-GitHub has no org-wide list of workflow runs, hence one poll per repo with workflows.
+GitHub has no org-wide list of workflow runs, hence one poll per repo with
+workflows. Those four were the only ones on 2026-12-30.
 
 **Trigger:** API by Zapier *New Item From API*, every minute and free, on the
 GitHub connection shared with [`github-org-access-check`](../github-org-access-check/).
@@ -24,7 +26,7 @@ GitHub connection shared with [`github-org-access-check`](../github-org-access-c
 flowchart LR
     O[PRs, all repos<br/>1-min poll] -->|not by denchiuten| W
     M[Merged PRs, all repos<br/>1-min poll] -->|not by denchiuten| W
-    R[Workflow runs, 3 repos<br/>1-min poll] -->|failed, timed out,<br/>failed to start| W
+    R[Workflow runs, 4 repos<br/>1-min poll] -->|failed, timed out,<br/>failed to start| W
     W{empty payload?} -- yes --> S([skip])
     W -- no --> K{known alert?}
     K -- no --> X([throw: unrecognized item])
@@ -42,11 +44,9 @@ code, so an event that doesn't qualify never starts a run.
 - **A PR closed without merging doesn't alert.** Neither do cancelled or skipped runs.
 - **A re-run that fails again alerts again**, with its attempt number.
 - **Only new events fire.** Whatever the polls find when first published is treated as seen.
-- **Private repos aren't covered yet.** The connection's token only sees public
-  ones. To include them, edit the fine-grained token on GitHub: repository access
-  *All repositories*, with read-only *Actions* and *Pull requests*. The two PR
-  searches then cover private repos with no change here. Private repos with
-  workflows (only `synced-skills` on 2026-12-30) also need a failed-run poll.
+- **Private repos are covered.** The connection's fine-grained token needs
+  repository access *All repositories*, with read-only *Actions* and *Pull requests*.
+  A replacement token without them would silently drop private PRs from the results.
 - **PR alerts only look back 2 days.** Otherwise an old PR that re-enters the
   results, through a new comment or a token that sees more repos, would alert as new.
 - **The token expires**, and the polls stop when it does.
@@ -70,4 +70,4 @@ expect about 20 tasks a month. The skip path costs nothing.
 
 `npm install && npm test` runs the real filters from `zap.json` through `jq` on
 sample GitHub responses, and checks the wording, escaping and payload guards.
-On 2026-12-30 all five polls were also run through the real connection.
+On 2026-12-30 all six polls were also run through the real connection.
