@@ -82,7 +82,7 @@ flowchart TD
         F -->|"yes, and it was<br/>the template"| HF["Drop what was on hold<br/>+ note in each thread"]
         HF --> ALERT
         F -->|yes| THREAD["Thread ❌ onto the<br/>Slack message that caused it"]
-        THREAD --> ALERT["Also post to #zap-alerts"]
+        THREAD --> ALERT["Also post to #automation-alerts"]
     end
 
     HOLD -.->|"Message Logs,<br/>Hold columns"| HR
@@ -438,9 +438,9 @@ type with `document` as the fallback, across **all** attachments, setting the
 `filename` the classic Zap never set.
 
 **10. Nobody found out when a message failed.** A failure posted a bare message
-ID to #zap-alerts. It now threads onto the Slack message that caused it — which
+ID to #automation-alerts. It now threads onto the Slack message that caused it — which
 required storing the Slack `ts` on outbound rows, something the classic Zap never
-did (13 of 89 rows had one). #zap-alerts is kept as a backstop and says plainly
+did (13 of 89 rows had one). #automation-alerts is kept as a backstop and says plainly
 when the sender couldn't be reached in-channel.
 
 **11. Nothing knew about the 24-hour window.** A reply outside it "succeeded" at
@@ -471,7 +471,7 @@ Table read-back. **No live customer was messaged.** Full list in
 - Inbound text posted into `#whatsapp-dennis` and logged a complete row,
   including the `Message Ts` the classic Zap usually omitted.
 - A `failed` status threaded onto the originating Slack message
-  (`notifiedInChannel: true`) *and* posted to #zap-alerts.
+  (`notifiedInChannel: true`) *and* posted to #automation-alerts.
 - A following `delivered` left the status at `failed` (monotonicity), and left
   `Created` and `Body` untouched (fill-only).
 - An outbound run in a non-WhatsApp channel returned `skipped` having performed
@@ -581,7 +581,7 @@ correct `inboundFileUrl()` in [`shared.ts`](shared.ts).
   `65977623461` (likely a typo). A send to either would fail; neither has a
   Slack channel, so both are unreachable anyway.
 - **Double channel-name collision needs a human.** If both `whatsapp-<slug>` and
-  `whatsapp-<slug>-<last4>` are taken, the run posts to #zap-alerts naming both
+  `whatsapp-<slug>-<last4>` are taken, the run posts to #automation-alerts naming both
   attempts rather than dropping the message silently. It doesn't search Slack for
   the existing channel, which would mean depending on a second account-private
   custom action.
