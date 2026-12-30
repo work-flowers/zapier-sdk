@@ -1,0 +1,110 @@
+{
+  "note": "One workflow.ts published once per alert condition. The conditions live in each trigger's response_filter.",
+  "deployments": [
+    {
+      "name": "github-pr-opened-to-slack",
+      "workflow_id": null,
+      "current_version_id": null,
+      "trigger_url": null,
+      "enabled": true,
+      "is_private": false,
+      "deploy": {
+        "state": "pending-create",
+        "workflow_name": "github-pr-opened-to-slack",
+        "description": "PR opened in zapier-sdk by anyone other than denchiuten -> Slack #zap-alerts. Free 1-min API by Zapier poll that filters before a run starts; 1 task per alert. Source of truth: github.com/work-flowers/zapier-sdk/tree/main/github-alerts-to-slack",
+        "enable_on_publish": true
+      },
+      "trigger": {
+        "selected_api": "App235435CLIAPI@2.2.4",
+        "action": "poll",
+        "authentication_id": "02497fa0-8b6f-83b3-be7c-3a4bf0c89c85",
+        "params": {
+          "method": "GET",
+          "url": "https://api.github.com/repos/work-flowers/zapier-sdk/pulls",
+          "query_params": [
+            "state=all",
+            "sort=created",
+            "direction=desc",
+            "per_page=20"
+          ],
+          "response_filter": "map(select(.user.login != \"denchiuten\") | {id, alert: \"pr_opened\", repo: \"zapier-sdk\", number, title, url: .html_url, actor: .user.login})",
+          "dedupe_key": ".id"
+        },
+        "params_note": "state=all, so a PR opened and merged between two polls still alerts."
+      },
+      "cost": "1 task per alert (the Slack post). Everything else is dropped by the poll and never starts a run.",
+      "description": "PR opened in zapier-sdk by anyone other than denchiuten."
+    },
+    {
+      "name": "github-pr-merged-to-slack",
+      "workflow_id": null,
+      "current_version_id": null,
+      "trigger_url": null,
+      "enabled": true,
+      "is_private": false,
+      "deploy": {
+        "state": "pending-create",
+        "workflow_name": "github-pr-merged-to-slack",
+        "description": "PR merged in zapier-sdk by anyone other than denchiuten -> Slack #zap-alerts. Free 1-min API by Zapier poll that filters before a run starts; 1 task per alert. Source of truth: github.com/work-flowers/zapier-sdk/tree/main/github-alerts-to-slack",
+        "enable_on_publish": true
+      },
+      "trigger": {
+        "selected_api": "App235435CLIAPI@2.2.4",
+        "action": "poll",
+        "authentication_id": "02497fa0-8b6f-83b3-be7c-3a4bf0c89c85",
+        "params": {
+          "method": "GET",
+          "url": "https://api.github.com/repos/work-flowers/zapier-sdk/issues/events",
+          "query_params": [
+            "per_page=50"
+          ],
+          "response_filter": "map(select(.event == \"merged\" and .actor.login != \"denchiuten\") | {id, alert: \"pr_merged\", repo: \"zapier-sdk\", number: .issue.number, title: .issue.title, url: .issue.html_url, actor: .actor.login, author: .issue.user.login})",
+          "dedupe_key": ".id"
+        },
+        "params_note": "Issue events rather than /pulls, because the PR list doesn't say who merged. `actor` is whoever pressed merge; `author` opened the PR. A PR closed without merging has no `merged` event."
+      },
+      "cost": "1 task per alert (the Slack post). Everything else is dropped by the poll and never starts a run.",
+      "description": "PR merged in zapier-sdk by anyone other than denchiuten."
+    },
+    {
+      "name": "github-workflow-failed-to-slack",
+      "workflow_id": null,
+      "current_version_id": null,
+      "trigger_url": null,
+      "enabled": true,
+      "is_private": false,
+      "deploy": {
+        "state": "pending-create",
+        "workflow_name": "github-workflow-failed-to-slack",
+        "description": "Failed GitHub Actions run in zapier-sdk, whoever started it -> Slack #zap-alerts. Free 1-min API by Zapier poll that filters before a run starts; 1 task per alert. Source of truth: github.com/work-flowers/zapier-sdk/tree/main/github-alerts-to-slack",
+        "enable_on_publish": true
+      },
+      "trigger": {
+        "selected_api": "App235435CLIAPI@2.2.4",
+        "action": "poll",
+        "authentication_id": "02497fa0-8b6f-83b3-be7c-3a4bf0c89c85",
+        "params": {
+          "method": "GET",
+          "url": "https://api.github.com/repos/work-flowers/zapier-sdk/actions/runs",
+          "query_params": [
+            "per_page=40"
+          ],
+          "response_filter": ".workflow_runs | map(select(.conclusion == \"failure\" or .conclusion == \"timed_out\" or .conclusion == \"startup_failure\") | {id, alert: \"workflow_failed\", repo: \"zapier-sdk\", workflow: .name, title: .display_title, url: .html_url, branch: .head_branch, conclusion, attempt: .run_attempt, actor: .triggering_actor.login})",
+          "dedupe_key": "(.id|tostring) + \"_\" + (.attempt|tostring)"
+        },
+        "params_note": "Cancelled and skipped runs don't alert. The dedupe key carries the attempt, so a re-run that fails again alerts again. GitHub's status= filter takes one value, so the three failing conclusions are picked here instead."
+      },
+      "cost": "1 task per alert (the Slack post). Everything else is dropped by the poll and never starts a run.",
+      "description": "Failed GitHub Actions run in zapier-sdk, whoever started it."
+    }
+  ],
+  "authentication_note": "API by Zapier connection for GitHub, shared with github-org-access-check: a fine-grained token that can read public repos only. It expires, and the polls stop when it does.",
+  "connections": {
+    "slack_wf": "020cae54-a27c-86d6-93a9-27b012c17e74"
+  },
+  "zapier_durable_version": "0.18.3",
+  "dependencies": {
+    "@zapier/zapier-sdk": "0.130.3"
+  },
+  "created_at": "2026-12-30"
+}
