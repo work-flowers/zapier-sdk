@@ -1,0 +1,87 @@
+{
+  "name": "partnerstack-to-xero",
+  "is_private": false,
+  "note": "One workflow.ts, two deployments: the poll filters stamp each item with `kind`, which picks the path.",
+  "deployments": [
+    {
+      "name": "rewards",
+      "workflow_id": null,
+      "current_version_id": null,
+      "trigger_url": null,
+      "enabled": true,
+      "is_private": false,
+      "deploy": {
+        "state": "pending-create",
+        "workflow_name": "partnerstack-to-xero · rewards",
+        "description": "PartnerStack reward becomes payable (API by Zapier poll) -> Receive Money in Xero's PartnerStack USD account, 460 Affiliate / Referral Income. Source of truth: github.com/work-flowers/zapier-sdk/tree/main/partnerstack-to-xero",
+        "enable_on_publish": true
+      },
+      "trigger": {
+        "selected_api": "App235435CLIAPI@2.2.4",
+        "action": "poll",
+        "authentication_id": "0280bf84-e428-8a10-bbfd-6e023b326995",
+        "params": {
+          "method": "GET",
+          "url": "https://api.partnerstack.com/api/v2/rewards",
+          "query_params": [
+            "limit=250"
+          ],
+          "response_filter": ".data.items | map(select(.reward_status == \"paid\" and .amount != 0 and .payment_date != null and .payment_date >= 1798732800000) | {kind: \"reward\", key, amount, currency, reward_status, payment_date, program_key: .company.key, program_name: .company.name})",
+          "dedupe_key": ".key"
+        },
+        "params_note": "Polls are free. Emits each non-zero reward once it is paid. 1798732800000 is 2027-01-01 00:00 SGT, the cutover; workflow.ts checks it again. Customer details are dropped.",
+        "authentication_note": "API by Zapier connection 'Partnerstack' (partner API key, sent as a Bearer token)."
+      }
+    },
+    {
+      "name": "payouts",
+      "workflow_id": null,
+      "current_version_id": null,
+      "trigger_url": null,
+      "enabled": true,
+      "is_private": false,
+      "deploy": {
+        "state": "pending-create",
+        "workflow_name": "partnerstack-to-xero · payouts",
+        "description": "PartnerStack withdrawal sent (API by Zapier poll) -> its fee as Spend Money in Xero's PartnerStack USD account, 404 Bank Fees. The withdrawal itself is a transfer made by hand when reconciling Wise USD. Source of truth: github.com/work-flowers/zapier-sdk/tree/main/partnerstack-to-xero",
+        "enable_on_publish": true
+      },
+      "trigger": {
+        "selected_api": "App235435CLIAPI@2.2.4",
+        "action": "poll",
+        "authentication_id": "0280bf84-e428-8a10-bbfd-6e023b326995",
+        "params": {
+          "method": "GET",
+          "url": "https://api.partnerstack.com/api/v2/payouts",
+          "query_params": [
+            "limit=250"
+          ],
+          "response_filter": ".data.items | map(select(.amount > 0 and .sent_at != null and .sent_at >= 1798732800000) | {kind: \"payout\", key, amount, currency, status, sent_at, failed: ((.status // \"\") | ascii_downcase | (contains(\"fail\") or contains(\"cancel\") or contains(\"reject\") or contains(\"return\") or contains(\"revers\")))})",
+          "dedupe_key": ".key + \"_\" + (.failed | tostring)"
+        },
+        "params_note": "Polls are free. The filter must keep dropping `provider`: provider.meta holds our bank details, which would otherwise land in Zapier's run history. Keyed on sent_at, not status: status only turns 'successful' days or months after the money arrives. The failed flag in the dedupe key makes a withdrawal that fails later fire again, and that run throws. The failure words are a guess; only 'new' and 'successful' have been seen.",
+        "authentication_note": "API by Zapier connection 'Partnerstack' (partner API key, sent as a Bearer token)."
+      }
+    }
+  ],
+  "connections": {
+    "xero_wf": "02336808-1736-878b-a0a8-87e02bb0aec3",
+    "partnerstack": "0280bf84-e428-8a10-bbfd-6e023b326995"
+  },
+  "connections_note": "xero_wf is the work.flowers Xero connection (tenant 62699a8c-3351-40e8-9265-bdca5e037b03), never a Knoxx one. partnerstack reads rewards to work out a withdrawal's fee.",
+  "zapier_durable_version": "0.18.3",
+  "dependencies": {
+    "@zapier/zapier-sdk": "0.130.3"
+  },
+  "xero": {
+    "bank_account": "PartnerStack USD, AccountID aa4d9c2b-b1d7-4347-bd4e-21b4791e7802 (manual, no feed; created 2026-12-31, opening balance zero)"
+  },
+  "tables": {
+    "ledger": {
+      "id": "01MB5XME5TR4QRR03DYCQK269X",
+      "name": "PartnerStack Entries Recorded",
+      "role": "One row per reward or withdrawal recorded in Xero, keyed on PartnerStack Key. Read first to skip repeats and to know which reward batches are used; written after the Xero write. Created 2026-12-31, empty."
+    }
+  },
+  "cost": "1 task per reward, 2 per withdrawal (rewards read + fee). About 5 a month. Skips: 0."
+}
