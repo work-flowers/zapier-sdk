@@ -5,13 +5,13 @@
   "deployments": [
     {
       "name": "rewards",
-      "workflow_id": null,
-      "current_version_id": null,
-      "trigger_url": null,
+      "workflow_id": "01a2cc1e-6dbf-75d0-b42c-306a593e8bc0",
+      "current_version_id": "01a2cc1e-9e02-7f4c-81ff-acddd2970c6e",
+      "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/Ahxs6EhmJqKyunlh_ybqj1U",
       "enabled": true,
       "is_private": false,
       "deploy": {
-        "state": "pending-create",
+        "state": "published",
         "workflow_name": "partnerstack-to-xero · rewards",
         "description": "PartnerStack reward becomes payable (API by Zapier poll) -> Receive Money in Xero's PartnerStack USD account, 460 Affiliate / Referral Income. Source of truth: github.com/work-flowers/zapier-sdk/tree/main/partnerstack-to-xero",
         "enable_on_publish": true
@@ -35,13 +35,13 @@
     },
     {
       "name": "payouts",
-      "workflow_id": null,
-      "current_version_id": null,
-      "trigger_url": null,
+      "workflow_id": "01a2cc1e-aca4-7551-9565-4b5fa45b8d36",
+      "current_version_id": "01a2cc1e-be5c-7422-94e4-3442a2c534c3",
+      "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AotVkj0_NoPYGoB5lAGw8LQ",
       "enabled": true,
       "is_private": false,
       "deploy": {
-        "state": "pending-create",
+        "state": "published",
         "workflow_name": "partnerstack-to-xero · payouts",
         "description": "PartnerStack withdrawal sent (API by Zapier poll) -> its fee as Spend Money in Xero's PartnerStack USD account, 404 Bank Fees. The withdrawal itself is a transfer made by hand when reconciling Wise USD. Source of truth: github.com/work-flowers/zapier-sdk/tree/main/partnerstack-to-xero",
         "enable_on_publish": true
