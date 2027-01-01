@@ -94,7 +94,7 @@ same logic on the same trigger until it was disabled on 2026-12-22.
 | Has `start.dateTime` and `end.dateTime` | All-day events are never meetings. |
 | `transparency` is not `transparent` | A "Free" event is a reminder, not a meeting. |
 | Dennis has not declined and has answered | Same rule as the calendar-blocking Zaps: `declined` and `needsAction` skip. |
-| At least one other non-room guest, **or** the description starts with `[gcal-block]` | Solo blocks and webinars that list only Dennis are not meetings. SCW client meetings arrive as guest-less mirrors from [`scw-events-to-workflowers-block`](../scw-events-to-workflowers-block/), and they were already getting notes by hand, so they count. |
+| At least one other non-room guest, **or** the description starts with `[gcal-block]` | Solo blocks and webinars that list only Dennis are not meetings. The marker was put on guest-less client-calendar mirrors by a Zap disabled 2026-12-22 and since removed, so nothing creates new ones; the check stays in the code, harmless. |
 
 On the 2026-11-17 dry run this kept 15 of 24 events in the coming week, skipping 4 declined invites and 5 with no other guests (solo blocks, a Vanta webinar, the Community Hangout).
 
@@ -169,7 +169,6 @@ Done 2026-12-22. By then the `calendar-event` deployment had handled 15 real res
 
 ## Known limits
 
-- **SCW mirrors are one-off events.** [`scw-events-to-workflowers-block`](../scw-events-to-workflowers-block/) mirrors each SCW occurrence as its own event, up to 30 days ahead, so each mirror is noted by the trigger as it is created, up to 30 days ahead, rather than by the sweep. Same total cost, earlier notes.
 - **A series split with "this and following"** gets a new master (`<id>_R<date>`) that keeps the original `created`, so the new-series guard skips it. Its occurrences are noted by the sweep as they come within 7 days.
 - **An externally organised recurring invite** may carry the organizer's `created`. If that is older than 15 minutes at first sighting, the guard skips it and the sweep notes its occurrences instead. That is a later note, not a lost one.
 - **Reschedules run for any event with a note**, whether or not it passes the meeting filter, exactly as the retired Zap did.
