@@ -6,7 +6,7 @@ When someone **other than Dennis** adds a connection (authentication) to the wor
 
 ## Trigger
 
-- **Zapier Manager — "New Authentication"** (`ZapierManagerCLIAPI@1.7.0` / `list_authentications`), a polling trigger, no auth (it monitors the account it runs under).
+- **Zapier Manager — "New Authentication"** (`ZapierManagerCLIAPI@1.8.2` / `list_authentications`), a polling trigger, no auth (it monitors the account it runs under).
 - `params.account` = `20491667` (the work.flowers account in Zapier Manager's namespace — note this is **not** the `20495893` catch-hook account id in `CLAUDE.md`).
 
 ## Cost

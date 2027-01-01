@@ -58,11 +58,11 @@ Google Calendar `event_updated` (`GoogleCalendarCLIAPI@1.16.0`) on `nasri@work.f
 
 **The merge pipeline can't publish this Zap; Nasri has to.** Zapier lets [only a workflow's owner edit or publish it](https://docs.zapier.com/zaps/zap-limitations), and sharing gives view access only. Nasri owns this one, and the pipeline runs as a different Zapier user. On 2026-12-23 the publish run for PR #471 failed at `list-workflow-drafts` with `Workflow not found`, which is what Zapier answers when a non-owner asks for drafts.
 
-1. Merge the pull request. Its publish run fails if `workflow.ts`, the trigger, the connections or a version pin changed; that is expected.
+1. Merge the pull request. The publish run skips this Zap because its `zap.json` has an `owner_published` key. The monthly SDK bump skips it too, so its version pins are also Nasri's to raise.
 2. From Nasri's Zapier login, put the merged `workflow.ts` in a draft, check it matches `main`, and publish it.
-3. Record the new `current_version_id` and `version_created_at` in `zap.json` straight away. A pull request that changes only those is a no-op for the pipeline.
+3. Record the new `current_version_id` and `version_created_at` in `zap.json` straight away. The pipeline skips that pull request as well.
 
-To put it on the pipeline, the Zap has to be recreated under the pipeline's account, with Nasri's two connections and the event map Table shared with that account.
+To put it on the pipeline, remove `owner_published`; the Zap also has to be recreated under the pipeline's account, with Nasri's two connections and the event map Table shared with that account.
 
 ## Expected cost
 

@@ -7,6 +7,7 @@
   "is_private": false,
   "created_at": "2026-09-28T08:43:42.313Z",
   "version_created_at": "2026-12-23T03:32:26.299Z",
+  "owner_published": "Nasri owns this workflow, and Zapier lets only the owner publish it, so the merge pipeline and the monthly SDK bump both skip it.",
   "publish_note": "v1 and v2 were built and published from the Zapier editor by Nasri (2026-12-21). v3 is the source merged in PR #471, published directly from Nasri's account on 2026-12-23: only a workflow's owner can publish it, so the merge pipeline can't. See README.md, Publishing a change.",
   "replaces_classic_zap": "342346038 (Nasri Setup Sessions Call Logs), seen switched off on 2026-12-23",
   "trigger": {
@@ -41,9 +42,9 @@
     }
   },
   "app_versions_note": "Mirrors the live version. The 1.26.0 Table pin is not what runs: Zapier retired that version, which failed both booking runs on v1, so the code since v2 names TableCLIAPI@1.27.1 instead.",
-  "zapier_durable_version": "1.0.1",
+  "zapier_durable_version": "0.16.0",
   "dependencies": {
-    "@zapier/zapier-sdk": "0.137.0",
-    "zod": "4.6.7"
+    "@zapier/zapier-sdk": "0.119.3",
+    "zod": "4.3.6"
   }
 }

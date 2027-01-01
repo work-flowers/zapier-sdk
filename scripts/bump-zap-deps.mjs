@@ -21,6 +21,8 @@
 // What it skips:
 //   - Zaps whose zap.json has a top-level `retired` key (the publisher never
 //     republishes them either).
+//   - Zaps with a top-level `owner_published` key: another Zapier user owns
+//     them, so the publisher can't ship the bump and the pins would be wrong.
 //   - Zaps with no enabled deployment. A disabled Zap runs nothing, so a bump
 //     only adds a republish that can fail; bump it when it is re-enabled.
 //   - Any pin already at or above the target (never downgrades).
@@ -115,6 +117,7 @@ function assertOldEnough(spec, minAgeDays) {
 
 export function isLive(zap) {
   if (zap.retired) return { live: false, why: "retired" };
+  if (zap.owner_published) return { live: false, why: "published by its owner, not the pipeline" };
   const deps = Array.isArray(zap.deployments) ? zap.deployments : [];
   const anyEnabled = deps.length ? deps.some((d) => d.enabled === true) : zap.enabled === true;
   return anyEnabled ? { live: true } : { live: false, why: "disabled" };
@@ -360,7 +363,7 @@ function main() {
   L.push(`Bumps every live Zap to **${SDK} ${sdkVersion}**, **${DURABLE} ${durableVersion}** and **zod ${zodVersion}** (the zod version that SDK release depends on). Each is the newest release at least ${args.minAgeDays} day(s) old, because Zapier's runtime rejects a dependency younger than 24 hours.`);
   if (peer) L.push(`${DURABLE} ${durableVersion} declares \`${SDK}\` peer range \`${peer}\`.`);
   L.push("");
-  L.push(`**Merging republishes ${bumped.length} Zap(s)** through the normal publish pipeline: zap.json's pins replace the deployed ones. Skipped ${skipped.filter((s) => s.why !== "already current").length} retired or disabled Zap(s).`);
+  L.push(`**Merging republishes ${bumped.length} Zap(s)** through the normal publish pipeline: zap.json's pins replace the deployed ones. Skipped ${skipped.filter((s) => s.why !== "already current").length} retired, disabled or owner-published Zap(s).`);
   L.push("");
   if (args.verify) {
     const failed = verify.filter((v) => v.ok === false);
