@@ -41,9 +41,9 @@
     }
   },
   "app_versions_note": "Mirrors the live version. The 1.26.0 Table pin is not what runs: Zapier retired that version, which failed both booking runs on v1, so the code since v2 names TableCLIAPI@1.27.1 instead.",
-  "zapier_durable_version": "0.16.0",
+  "zapier_durable_version": "1.0.1",
   "dependencies": {
-    "@zapier/zapier-sdk": "0.119.3",
-    "zod": "4.3.6"
+    "@zapier/zapier-sdk": "0.137.0",
+    "zod": "4.6.7"
   }
 }

@@ -38,9 +38,9 @@
   "tables": {
     "01JM3J9SG5X6S8GBSSC8AS28AT": "[Table] Internal User IDs, keyMode ids. Read: f2 Email, f6 Notion User ID, f10 Active, f13/f14 First/Last Name, f15 Notion People Page ID, f20 GitHub Username. Written: f20."
   },
-  "zapier_durable_version": "0.18.3",
+  "zapier_durable_version": "1.0.1",
   "dependencies": {
-    "@zapier/zapier-sdk": "0.130.3"
+    "@zapier/zapier-sdk": "0.137.0"
   },
   "created_at": "2026-12-22"
 }

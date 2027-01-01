@@ -21,10 +21,10 @@
     "tier": "standard/auto",
     "why": "Shortening a company name to a slug is a trivial generation task; Standard matched the intent on every verified case and the workflow deterministically re-enforces all naming rules afterwards (normalizeChannelName), so tier only affects word choice."
   },
-  "zapier_durable_version": "0.18.3",
+  "zapier_durable_version": "1.0.1",
   "dependencies": {
     "zod": "4.6.7",
-    "@zapier/zapier-sdk": "0.130.3"
+    "@zapier/zapier-sdk": "0.137.0"
   },
   "replaces_classic_zap": "Create Client Slack Channel from Notion",
   "cutover": {
