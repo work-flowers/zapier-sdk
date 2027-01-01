@@ -49,9 +49,9 @@
   "tables": {
     "01KHZEP4FA560E9GMTGTBR1E2N": "eSignatures Mapping — read by Page ID before the eSignatures check (covers a link cleared by hand), then written after the Notion write-back: find by Page ID, update or create, with Page ID, Contract ID and Agreement Type = \"Agreement\" (exact string, the TKT-1089 contract). Read by esignatures-status-to-notion. Table ops cost no tasks."
   },
-  "zapier_durable_version": "0.18.3",
+  "zapier_durable_version": "1.0.1",
   "dependencies": {
     "zod": "4.6.7",
-    "@zapier/zapier-sdk": "0.130.3"
+    "@zapier/zapier-sdk": "0.137.0"
   }
 }

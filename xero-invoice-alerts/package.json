@@ -1,8 +1,8 @@
 {
   "type": "module",
   "dependencies": {
-    "@zapier/zapier-durable": "0.18.3",
-    "@zapier/zapier-sdk": "0.130.3",
+    "@zapier/zapier-durable": "1.0.1",
+    "@zapier/zapier-sdk": "0.137.0",
     "zod": "4.6.7"
   },
   "devDependencies": {

@@ -73,9 +73,9 @@
   "tables": {
     "01JM3J9SG5X6S8GBSSC8AS28AT": "[Table] Internal User IDs, read only with keyMode ids: f20 GitHub Username (contains, then compared exactly, ignoring case), f10 Active, f2 Email, f13/f14 First/Last Name."
   },
-  "zapier_durable_version": "0.18.3",
+  "zapier_durable_version": "1.0.1",
   "dependencies": {
-    "@zapier/zapier-sdk": "0.130.3"
+    "@zapier/zapier-sdk": "0.137.0"
   },
   "created_at": "2026-12-22"
 }

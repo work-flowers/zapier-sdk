@@ -69,9 +69,9 @@
     "partnerstack": "0280bf84-e428-8a10-bbfd-6e023b326995"
   },
   "connections_note": "xero_wf is the work.flowers Xero connection (tenant 62699a8c-3351-40e8-9265-bdca5e037b03), never a Knoxx one. partnerstack reads rewards to work out a withdrawal's fee.",
-  "zapier_durable_version": "0.18.3",
+  "zapier_durable_version": "1.0.1",
   "dependencies": {
-    "@zapier/zapier-sdk": "0.130.3"
+    "@zapier/zapier-sdk": "0.137.0"
   },
   "xero": {
     "bank_account": "PartnerStack USD, AccountID aa4d9c2b-b1d7-4347-bd4e-21b4791e7802 (manual, no feed; created 2026-12-31, opening balance zero)"

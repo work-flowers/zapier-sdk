@@ -35,9 +35,9 @@
   "connectionless_apps": {
     "ZapierTables": "sdk.listTableRecords / createTableRecords, no connection, no task cost"
   },
-  "zapier_durable_version": "0.18.3",
+  "zapier_durable_version": "1.0.1",
   "dependencies": {
-    "@zapier/zapier-sdk": "0.130.3"
+    "@zapier/zapier-sdk": "0.137.0"
   },
   "version_pinning_note": "Same durable/SDK pair as xero-bill-approved-to-wise-transfer.",
   "tables": {

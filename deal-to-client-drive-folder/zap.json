@@ -20,10 +20,10 @@
   "tables": {
     "01JM8PH8YM93A482M8BFZ6WKW6": "[Table] Company IDs: READ (free) since 2026-12-15 as the second duplicate-folder guard, by 'Notion Page ID' -> 'Google Drive Folder ID'. Not written: notion-companies-to-zapier-table mirrors the id into it from the Company page."
   },
-  "zapier_durable_version": "0.18.3",
+  "zapier_durable_version": "1.0.1",
   "dependencies": {
     "zod": "4.6.7",
-    "@zapier/zapier-sdk": "0.130.3"
+    "@zapier/zapier-sdk": "0.137.0"
   },
   "replaces_classic_zap": "Create Google Drive Folder from Notion",
   "supersedes": "deal-won-set-up-client-workspace (source-only, never deployed)",

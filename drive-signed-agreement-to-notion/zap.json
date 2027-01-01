@@ -24,10 +24,10 @@
     "gdrive": "02eb8724-3fc7-8edc-9b30-be83af0b327f",
     "notion_wf": "02b73654-15c8-85c3-b16a-07304d2beb17"
   },
-  "zapier_durable_version": "0.18.3",
+  "zapier_durable_version": "1.0.1",
   "dependencies": {
     "zod": "4.6.7",
-    "@zapier/zapier-sdk": "0.130.3"
+    "@zapier/zapier-sdk": "0.137.0"
   },
   "notion": {
     "datasource_id": "eb0a6e70-5cf7-4817-8140-d0e44d3ec396",
