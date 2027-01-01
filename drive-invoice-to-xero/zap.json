@@ -1,7 +1,7 @@
 {
   "name": "drive-invoice-to-xero",
   "workflow_id": "019fa877-c2c2-72aa-962d-525aa58ebf0e",
-  "current_version_id": "01a2d086-13e1-7194-879f-07093a35cfa2",
+  "current_version_id": "01a2d0a3-3622-7f00-b55b-fb16c5d4837e",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/ASeMCQ6DKs5W9R3O3tcPMA",
   "enabled": true,
   "is_private": false,
@@ -188,5 +188,5 @@
     "status": "Dennis is turning the classic Zap off. Both were subscribed to the same folder."
   },
   "created_at": "2026-07-28T11:24:08.773Z",
-  "version_created_at": "2027-01-01T09:12:58.033Z"
+  "version_created_at": "2027-01-01T09:44:47.361Z"
 }

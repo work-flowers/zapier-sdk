@@ -1,7 +1,7 @@
 {
   "name": "gmail-attachments-to-drive-by-type",
   "workflow_id": "019fa1a7-56b8-7a92-bcef-e276ccf409d3",
-  "current_version_id": "01a2d089-322f-7704-86f7-6282c9d4984e",
+  "current_version_id": "01a2d0a5-b586-7c00-8be3-12db456219eb",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/Ac3NgVbpd6LybyXHk36LAg",
   "enabled": true,
   "is_private": false,
@@ -35,7 +35,7 @@
     "Financial Reporting": "1t719k98AHrfMVgcrSNOx9REIvnsL8_Bo"
   },
   "created_at": "2026-07-27T03:38:46.329Z",
-  "version_created_at": "2027-01-01T09:16:22.355Z",
+  "version_created_at": "2027-01-01T09:47:30.982Z",
   "dependencies_note": "Bumped 2026-11-27 from durable 0.10.1 / SDK 0.91.0 to 0.14.1 / 0.115.1 (the pairing 17 other deployments run) because Zapier refused the PR #330 republish: below-minimum-sdk-version, minimum 0.107.0. tsc --strict clean against the new pair; decide.test.mjs 46/46.",
   "ai_model": {
     "model_id": "jev-latest",

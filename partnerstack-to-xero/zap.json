@@ -6,7 +6,7 @@
     {
       "name": "rewards",
       "workflow_id": "01a2cc1e-6dbf-75d0-b42c-306a593e8bc0",
-      "current_version_id": "01a2cc1e-9e02-7f4c-81ff-acddd2970c6e",
+      "current_version_id": "01a2d0aa-4daf-711c-a8b3-7796232181ad",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/Ahxs6EhmJqKyunlh_ybqj1U",
       "enabled": true,
       "is_private": false,
@@ -36,7 +36,7 @@
     {
       "name": "payouts",
       "workflow_id": "01a2cc1e-aca4-7551-9565-4b5fa45b8d36",
-      "current_version_id": "01a2cc1e-be5c-7422-94e4-3442a2c534c3",
+      "current_version_id": "01a2d0aa-7282-7fbe-99a0-dab8e2d4df5d",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AotVkj0_NoPYGoB5lAGw8LQ",
       "enabled": true,
       "is_private": false,

@@ -5,7 +5,7 @@
     {
       "name": "daily-sweep",
       "workflow_id": "019fa885-7d5e-73a8-b601-4ec31290bf4a",
-      "current_version_id": "01a2a09f-88b1-7b8e-aa33-a3c75968f8c6",
+      "current_version_id": "01a2d0ac-bc31-7571-935d-c3ff0a1fb816",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AaVB57afDcrtlFL0dbihDA",
       "enabled": true,
       "trigger": {
@@ -25,13 +25,13 @@
         "manual_run_note": "`trigger-workflow 019fa885-7d5e-73a8-b601-4ec31290bf4a --input '{\"dryRun\":true}'` computes the whole pass and reports what it WOULD write, writing nothing. Added in 019fdb43 and NOT optional discipline: the version that wiped the date column was 'validated' by a run-durable that died at the Xero fetch on a rate limit, so the extraction and upsert code was never executed once before reaching production. Use the dry run to exercise the main path against real Xero data before any publish. An empty input `{}` is a real re-sync."
       },
       "created_at": "2026-07-28T11:35:00.000Z",
-      "version_created_at": "2026-12-23T01:58:59.963Z",
+      "version_created_at": "2027-01-01T09:55:11.450Z",
       "description": "Schedule, daily 6:00 AM: re-reads a 7-day window and repairs what Xero restates after creation (Reference at reconciliation, has_attachments). Since 2026-11 new transactions arrive via the poller below; this is the repair pass and the backstop."
     },
     {
       "name": "new-bank-transaction-poller",
       "workflow_id": "01a1a4ec-5f71-76b1-b76d-2bf258e16f63",
-      "current_version_id": "01a2a481-6e99-738c-ac62-f56033218f6d",
+      "current_version_id": "01a2d0ac-e296-7c6c-b97d-9ea9ff02b5e7",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/ATw_FK0ZcnNiDQ3L4ClFcw",
       "enabled": true,
       "trigger": {
@@ -45,7 +45,7 @@
         "params_note": "`_zap_polling_interval_minutes: 15` — undocumented Zapier key (support's 'temporary workaround', verified 2026-11-04); without it a durable poller runs ~1/min (~1,440 Xero calls/day). Must be a number; publish-changed-zaps.mjs refuses a Xero poller without it.",
         "version_note": "Zapier moved this trigger to XeroCLIAPI@2.23.1 by itself on 2026-12-23 20:04Z, and this file was synced to match on 2026-12-24. It had been put back on 2.22.1 on 2026-12-23 after Zapier withdrew 2.23.0 and triggers on it stopped firing. See the Xero notes in CLAUDE.md."
       },
-      "version_created_at": "2026-12-23T20:04:36.173Z",
+      "version_created_at": "2027-01-01T09:55:21.301Z",
       "description": "Xero New Bank Transaction, polled every 15 min → upserts that one row, so drive-invoice-to-xero sees a payment within ~15 minutes instead of up to a day.",
       "deploy": {
         "state": "published",

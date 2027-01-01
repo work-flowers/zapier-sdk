@@ -1,7 +1,7 @@
 {
   "name": "blog-rss-to-slack",
   "workflow_id": "019fffd7-a3e5-733a-b85b-57bea38537c0",
-  "current_version_id": "01a2d083-45f4-756c-9eda-8ac7e252f356",
+  "current_version_id": "01a2d0a0-c068-7d59-8b18-1fe7ad1354ab",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AQFx0S2rBXyigvvtmoxumQ",
   "enabled": true,
   "is_private": false,

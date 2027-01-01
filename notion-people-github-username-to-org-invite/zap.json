@@ -1,7 +1,7 @@
 {
   "name": "notion-people-github-username-to-org-invite",
   "workflow_id": "01a29d07-d1c1-7ed9-8973-8d56ecde322f",
-  "current_version_id": "01a2a6b4-933c-77dc-9421-a8fb58ce57d4",
+  "current_version_id": "01a2d0a9-b372-7185-8e0e-ba37b6b119f6",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AqOlBvIdYnmsfCWOviJrlGs",
   "enabled": true,
   "is_private": false,

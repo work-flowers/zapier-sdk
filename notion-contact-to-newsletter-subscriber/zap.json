@@ -1,7 +1,7 @@
 {
   "name": "notion-contact-to-newsletter-subscriber",
   "workflow_id": "019febf8-421d-7d71-b059-af6cb658ecfb",
-  "current_version_id": "01a25919-d556-74ab-855b-0b2a43590c24",
+  "current_version_id": "01a2d0a9-3f0c-7227-99f4-940c256877ed",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AdiXSucse9XQp5hKoDxRhg",
   "enabled": true,
   "is_private": false,
@@ -66,6 +66,6 @@
     "typecheck": "tsc --strict --skipLibCheck clean"
   },
   "created_at": "2026-08-10T13:58:00.000Z",
-  "version_created_at": "2026-12-09T04:39:55.165Z",
+  "version_created_at": "2027-01-01T09:51:22.609Z",
   "description": "Notion Contacts button webhook -> subscribe that contact's Primary Email to the Buttondown newsletter."
 }

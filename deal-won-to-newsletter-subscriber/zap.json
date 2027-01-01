@@ -60,7 +60,7 @@
     {
       "name": "catch-hook",
       "workflow_id": "019febf8-3292-7656-81c7-1282de5e0937",
-      "current_version_id": "01a2d085-7822-739a-a8f5-0727a25c8185",
+      "current_version_id": "01a2d0a2-ce29-7c60-94a7-4956641a9ebd",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AewcWF109tWHfnuXqx79yw",
       "enabled": true,
       "trigger": {
@@ -73,13 +73,13 @@
         "trigger_note": "Catch hook. Until 2026-12 the Notion Deals 'won' automation posted here; it is replaced by the native trigger below and its webhook action can be removed. Kept for replays by hand (`{pageId}`, which reads the page and checks Status) and as a fallback. A payload from that automation is still used as delivered (Contact Email rollup), with no Notion read. `webhook_url` is the one external systems call; `trigger_url` is Zapier-internal."
       },
       "created_at": "2026-08-10T13:58:00.000Z",
-      "version_created_at": "2027-01-01T09:12:17.962Z",
+      "version_created_at": "2027-01-01T09:44:20.504Z",
       "description": "Webhooks by Zapier catch hook: the original deployment, served by the Notion Deals 'won' automation until the native Status trigger replaced it."
     },
     {
       "name": "poll-status",
       "workflow_id": "01a25f71-5b7e-71f2-b327-1fddf8045707",
-      "current_version_id": "01a2d085-9ed5-75a9-82d3-86171fe62c1c",
+      "current_version_id": "01a2d0a2-f3d1-72d2-9e14-304d3b1fccfa",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AuOGvwVS2fGOQBVUUjBzzK8",
       "enabled": true,
       "trigger": {

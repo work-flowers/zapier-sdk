@@ -5,7 +5,7 @@
     {
       "name": "status-trigger",
       "workflow_id": "019fa7a7-8553-722c-b176-049b03cc5227",
-      "current_version_id": "01a29109-a7ea-7156-acd5-6d38c2a20d16",
+      "current_version_id": "01a2d0af-5c85-73f7-a233-d75cd84ca3c8",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/Af8rM_j5kB_jN-LgYBDLaw",
       "enabled": true,
       "trigger": {
@@ -17,13 +17,13 @@
         "trigger_note": "Polling trigger, one run per lead status change. Re-pinned 1.5.0 -> 1.5.3 on 2026-11-24: on 1.5.0 the deployed trigger reported status active with no error but had ZERO runs, while SPOT showed status changes since September (7 of the 9 companies then tracked in Notion were stale). Most likely the same dedupe-on-a-stable-id defect Zapier fixed for project requests in 1.5.2 (ticket 9NPEKP-739EJ). UNVERIFIED until a real status change fires a run; the daily-sweep deployment keeps Notion correct within a day either way."
       },
       "created_at": "2026-07-28T07:36:41.043Z",
-      "version_created_at": "2026-12-20T01:20:59.279Z",
+      "version_created_at": "2027-01-01T09:58:03.611Z",
       "description": "SPOT referral lead status change -> upsert that lead's Partner Leads row (near-real-time path)."
     },
     {
       "name": "request-trigger",
       "workflow_id": "01a29109-ba76-71e0-9f46-b54bbbe2a47e",
-      "current_version_id": "01a29109-cd8b-7ec1-ad08-94552a6f0e31",
+      "current_version_id": "01a2d0af-8269-799f-8028-9aba348c819e",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/ApdFUjCKfpXx1OWIvcFi2Ls",
       "enabled": true,
       "trigger": {
@@ -44,8 +44,8 @@
     {
       "name": "weekly-sweep",
       "workflow_id": "01a20cf1-4f69-7f23-9c7b-5dec40831032",
-      "current_version_id": "01a29109-f351-76b2-884e-5e5a1115e593",
-      "version_created_at": "2026-12-20T01:21:18.609Z",
+      "current_version_id": "01a2d0af-a727-7beb-8709-d622da7d22bc",
+      "version_created_at": "2027-01-01T09:58:22.703Z",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AhiF5q5V7bcNCODMlgvJu7Q",
       "enabled": true,
       "trigger": {
