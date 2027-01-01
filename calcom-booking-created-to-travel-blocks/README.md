@@ -44,9 +44,7 @@ flowchart TD
 | In-person booking: search for existing blocks, create both legs | 3 |
 | …a replayed delivery where both legs already exist | 1 (the search) |
 
-So about 3 tasks a month: 19 of the 20 runs were other event types. Each new block also
-fires [`workflowers-events-to-scw-busy`](../workflowers-events-to-scw-busy/), which pays 1
-task to mirror it onto the SCW calendar (until that Zap is retired after 2026-12-31).
+So about 3 tasks a month: 19 of the 20 runs were other event types.
 
 ## How the blocks are identified
 
@@ -66,7 +64,6 @@ Event settings: `visibility: private`, `transparency: opaque` (busy; Google omit
 - **Time maths is plain integer arithmetic, not Formatter.** Cal.com sends UTC (`2026-10-23T05:00:00.000Z`); `epochMsFromIso` honours whatever offset is present and **rejects a timestamp without one** rather than guessing, since guessing is how an 8-hour shift happens. Output is written with an explicit `+08:00` (Singapore has no DST). The durable runtime's determinism guard forbids `new Date` in the workflow body anyway.
 - **The event-type filter lives in code.** The Cal.com triggers have no input fields (`list-trigger-input-fields`, 2026-10-20), so every booking of any event type runs this Zap and skips for free at the slug check.
 - **Idempotent.** It searches for existing blocks first and creates only a missing leg, so a duplicate trigger delivery doesn't double the blocks (verified by replaying the same payload). That search costs one task per booking.
-- **The blocks are mirrored to SCW.** [`workflowers-events-to-scw-busy`](../workflowers-events-to-scw-busy/) treats them like any other busy work.flowers event and adds a private "Busy" block on the SCW calendar. That's intended: travel time is unavailable time.
 - Task cost per in-person booking: 1 search + 2 creates. Any other event type: 0.
 - Trigger connection: Cal.com `dennis-work` (`02f2779c-…`). The other Cal.com connection, `dennis-chiuten` (`02d05cb6-…`), fails token refresh with `invalid_grant`.
 
