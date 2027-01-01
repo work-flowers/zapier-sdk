@@ -1309,24 +1309,31 @@ function main() {
   // refuse the publish and halt the run for every Zap after it, as
   // proposal-fee-to-deal-value did on PR #370. Its source then stays as
   // last deployed; revert a shared change there rather than publish it.
-  const retired = new Set(
-    results
-      .filter((r) => r.kind === "durable")
-      .map((r) => r.dir)
-      .filter((dir) => {
-        const file = join(REPO_ROOT, dir, "zap.json");
-        return existsSync(file) && Boolean(JSON.parse(readFileSync(file, "utf8")).retired);
-      }),
-  );
+  const dirsWithKey = (key) =>
+    new Set(
+      results
+        .filter((r) => r.kind === "durable")
+        .map((r) => r.dir)
+        .filter((dir) => {
+          const file = join(REPO_ROOT, dir, "zap.json");
+          return existsSync(file) && Boolean(JSON.parse(readFileSync(file, "utf8"))[key]);
+        }),
+    );
+  const retired = dirsWithKey("retired");
+  // `owner_published` marks a Zap owned by another Zapier user. Zapier lets only
+  // the owner publish, and answers this account's list-workflow-drafts with
+  // "Workflow not found", which halted the PR #486 run with 50-odd Zaps to go.
+  const ownerPublished = dirsWithKey("owner_published");
   const toPublish = results.filter(
-    (r) => r.kind === "durable" && (r.wouldRepublish || r.triggerCandidate) && !retired.has(r.dir),
+    (r) => r.kind === "durable" && (r.wouldRepublish || r.triggerCandidate) && !retired.has(r.dir) && !ownerPublished.has(r.dir),
   );
   const deployments = toPublish.flatMap((r) => r.affected.map((d) => ({ dir: r.dir, dep: d })));
 
   log(`## ${args.execute ? "🚀 Publishing" : "📋 Publish plan (dry)"} — ${deployments.length} deployment(s)`);
   log("");
   for (const dir of retired) log(`- ⏭️ \`${dir}\` is retired (\`retired\` in its zap.json): not republished`);
-  if (retired.size) log("");
+  for (const dir of ownerPublished) log(`- ⏭️ \`${dir}\` is published by its owner (\`owner_published\` in its zap.json): publish it from their Zapier account`);
+  if (retired.size || ownerPublished.size) log("");
 
   if (deployments.length === 0) {
     log("No Zap source or trigger changed — nothing to publish.");
