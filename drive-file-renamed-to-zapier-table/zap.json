@@ -1,7 +1,7 @@
 {
   "name": "drive-file-renamed-to-zapier-table",
   "workflow_id": "01a028c7-2386-7fa5-8f14-48ffb2bfdbb8",
-  "current_version_id": "01a25915-4c72-7d44-952b-aec91fe555e0",
+  "current_version_id": "01a2d085-c6d7-7d55-ac7b-7b5c4b2b3149",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AQ42GalZ3UFI67WRgXZ6UA",
   "enabled": true,
   "is_private": false,
@@ -33,7 +33,7 @@
     "@zapier/zapier-sdk": "0.137.0"
   },
   "created_at": "2026-08-22",
-  "version_created_at": "2026-12-09T04:34:57.871Z",
+  "version_created_at": "2027-01-01T09:12:37.943Z",
   "replaces_classic_zap": "Update Google Drive File Names in Zapier Table",
   "cutover": {
     "classic_zap_disabled": "2026-08-22 — confirmed by Dennis. Not machine-verifiable: classic Zaps are exposed by neither the SDK CLI nor the MCP connector.",

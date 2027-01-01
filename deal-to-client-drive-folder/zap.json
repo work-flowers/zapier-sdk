@@ -42,7 +42,7 @@
     {
       "name": "catch-hook",
       "workflow_id": "019feb0a-9bff-7eed-9854-1759e13c9921",
-      "current_version_id": "01a27806-2489-72a8-8a09-0c044b14b890",
+      "current_version_id": "01a2d084-8834-71f5-9e0a-0c0b07aa6a8d",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AZb42mCfzpuONIVt5cTYmg",
       "enabled": true,
       "trigger": {
@@ -55,13 +55,13 @@
         "trigger_note": "Catch hook, the original deployment. Until 2026-12 a Notion Deals database automation (21c91b07-11ac-802c-8789-004dcb5b0b80) POSTed here through one of its two webhook actions (the other feeds deal-to-client-slack-channel). Replaced by the native triggers below: remove THIS action from the automation and keep the Slack one. Kept for hand replays (`{pageId}`, which reads the deal once) and as a fallback; an automation payload is still read as delivered, with the same Status gate. `webhook_url` is the one external systems call."
       },
       "created_at": "2026-08-10",
-      "version_created_at": "2026-12-15T04:46:38.617Z",
+      "version_created_at": "2027-01-01T09:11:16.698Z",
       "description": "Webhooks by Zapier catch hook: the original deployment, served by the Deals automation until the native triggers replaced it."
     },
     {
       "name": "poll-updated",
       "workflow_id": "01a27806-3360-7f13-96b5-266060315f4d",
-      "current_version_id": "01a27806-459a-7cb4-8ae8-f4c5128ead09",
+      "current_version_id": "01a2d084-affd-72d9-94b9-ec7706ee4807",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AhsxWGwJUsQ2hkVbIvyfyOM",
       "enabled": true,
       "trigger": {
@@ -88,7 +88,7 @@
     {
       "name": "poll-new",
       "workflow_id": "01a27806-51af-7534-ba43-2af6ade4e481",
-      "current_version_id": "01a27806-629a-7f1e-a8c1-be90dc480f7b",
+      "current_version_id": "01a2d084-d998-759d-9cd7-9b8d34280562",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AhtorWtAUqG16RguUrBeB8c",
       "enabled": true,
       "trigger": {

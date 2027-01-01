@@ -1,7 +1,7 @@
 {
   "name": "harvest-project-status-to-zapier-table",
   "workflow_id": "01a0f071-c65e-77c4-9b2a-1df6252fd45a",
-  "current_version_id": "01a25917-6f63-75a4-a238-60e6ff7aa9d0",
+  "current_version_id": "01a2d08a-207e-75d2-9d96-38ca87059d87",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AdUDHcaQg9jUkEKNzMFRSQ",
   "enabled": true,
   "is_private": false,

@@ -37,7 +37,7 @@
     {
       "name": "catch-hook",
       "workflow_id": "019feb0a-51c3-729c-9e8f-759eed70a2b2",
-      "current_version_id": "01a2780b-53ec-7b72-8a20-b49004363310",
+      "current_version_id": "01a2d085-0189-709b-a193-c14d36a2270d",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AcCtXqD8fx-eLcorQujkpQ",
       "enabled": true,
       "trigger": {
@@ -50,13 +50,13 @@
         "trigger_note": "Catch hook, the original deployment. Until 2026-12-15 a Notion Deals database automation (21c91b07-11ac-802c-8789-004dcb5b0b80) POSTed here; Dennis deleted it on 2026-12-15 after the native triggers below were planned. Kept for the Deals 'Create Slack Channel' button (if it still posts here) and hand replays (`{pageId}`, which reads the deal once). A webhook payload omits the permission-restricted Slack Channel rollup, so it costs one deal read; the same Status gate applies. `webhook_url` is the one external systems call; `trigger_url` is Zapier-internal."
       },
       "created_at": "2026-08-10",
-      "version_created_at": "2026-12-15T04:52:18.521Z",
+      "version_created_at": "2027-01-01T09:11:47.774Z",
       "description": "Webhooks by Zapier catch hook: the original deployment, served by the Deals automation until 2026-12-15."
     },
     {
       "name": "poll-updated",
       "workflow_id": "01a2780b-6401-701e-b325-1142a6d39fa3",
-      "current_version_id": "01a2780b-7769-7a15-a71d-3adff0832334",
+      "current_version_id": "01a2d085-2906-7a7d-a09a-dcd3df578a41",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/Agh9_eVeNtRgLmdOikTVaPs",
       "enabled": true,
       "trigger": {
@@ -83,7 +83,7 @@
     {
       "name": "poll-new",
       "workflow_id": "01a2780b-85a5-739d-8189-ec49035bf78e",
-      "current_version_id": "01a2780b-9863-7a9a-a78a-96d8b9047f87",
+      "current_version_id": "01a2d085-50d3-7580-ac66-571428597527",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AkZIwqK4oehFApKFgEjf2YM",
       "enabled": true,
       "trigger": {

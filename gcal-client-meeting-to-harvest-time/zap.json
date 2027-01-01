@@ -1,7 +1,7 @@
 {
   "name": "gcal-client-meeting-to-harvest-time",
   "workflow_id": "01a17729-420c-7e57-b99b-d5d38a63daaa",
-  "current_version_id": "01a258d5-c855-748c-a16f-e680a4fb8245",
+  "current_version_id": "01a2d087-77b6-77ec-adbe-9b2b3a1284e8",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AQx_uqIwYyhU0bJcO7Xckg",
   "enabled": true,
   "is_private": false,

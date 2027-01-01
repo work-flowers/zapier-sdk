@@ -1,7 +1,7 @@
 {
   "name": "calcom-booking-cancelled-to-travel-blocks",
   "workflow_id": "01a15968-b4b4-7d1f-937d-0fa362e7be11",
-  "current_version_id": "01a25914-3d95-72c0-9ab4-2c6f8b0bbe79",
+  "current_version_id": "01a2d083-bd1d-7af3-97ae-5411bc71faef",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AU_0l0In1WMoyfFhVM5YWg",
   "enabled": true,
   "is_private": false,

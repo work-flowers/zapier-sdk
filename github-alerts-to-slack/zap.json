@@ -4,7 +4,7 @@
     {
       "name": "github-pr-opened-to-slack",
       "workflow_id": "01a2c6af-7ee7-7e81-bde3-fa237c2e3fba",
-      "current_version_id": "01a2c6b8-eb34-7faa-b66a-851ffe14e64f",
+      "current_version_id": "01a2d087-f5ce-7369-b19d-b202646e33b2",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AvU1Gqb9uNuqogRFvBs-kfY",
       "enabled": true,
       "is_private": false,
@@ -38,7 +38,7 @@
     {
       "name": "github-pr-merged-to-slack",
       "workflow_id": "01a2c6af-ad27-7ca1-9566-53d24094d052",
-      "current_version_id": "01a2c6b9-0c8f-7230-a4b4-166494b1aae2",
+      "current_version_id": "01a2d088-1cc5-754f-862e-639fb725d0ea",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AjWCyPMcsglGzB2vipNSG6I",
       "enabled": true,
       "is_private": false,
@@ -67,7 +67,7 @@
     {
       "name": "github-workflow-failed-to-slack",
       "workflow_id": "01a2c6af-c408-70f2-bf6d-4e42960d51b0",
-      "current_version_id": "01a2c6b9-2e82-7b1b-9b72-483f4f59515d",
+      "current_version_id": "01a2d088-43eb-702c-afe7-c47b23eb97a2",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/Av1n8LRBBTU6NxpGEMvDZgQ",
       "enabled": true,
       "is_private": false,
@@ -98,7 +98,7 @@
     {
       "name": "github-workflow-failed-notion-workers-to-slack",
       "workflow_id": "01a2c6af-db0e-7fe3-8dc8-4a6469f03cf1",
-      "current_version_id": "01a2c6b9-4e8a-7169-882f-0057ab42c6e4",
+      "current_version_id": "01a2d088-6a42-7ad3-8de2-e89bda3e62f6",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/ArQ1dz3uMGmCHS5YwZnJzEI",
       "enabled": true,
       "is_private": false,
@@ -129,7 +129,7 @@
     {
       "name": "github-workflow-failed-zapier-durables-template-to-slack",
       "workflow_id": "01a2c6af-f2c1-74e8-b1d3-3a11a5ea1180",
-      "current_version_id": "01a2c6b9-6f2b-79d9-8bf7-a2710b29df2b",
+      "current_version_id": "01a2d088-921c-7aca-8d56-747b74f7269b",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AvNeP6vnCMh0uZcQy8Ki5Wo",
       "enabled": true,
       "is_private": false,
@@ -160,7 +160,7 @@
     {
       "name": "github-workflow-failed-synced-skills-to-slack",
       "workflow_id": "01a2c6b9-7d1e-7329-94da-a6dcdc76756a",
-      "current_version_id": "01a2c6b9-8e9a-7435-9c82-0c1acf2dc022",
+      "current_version_id": "01a2d088-b885-7fdf-b060-491feb7d2571",
       "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AmjTFqrw-nY6LCxRFGUUnfM",
       "enabled": true,
       "is_private": false,

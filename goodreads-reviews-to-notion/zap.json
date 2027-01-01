@@ -1,7 +1,7 @@
 {
   "name": "goodreads-reviews-to-notion",
   "workflow_id": "01a0a8aa-8119-757e-aa13-448cceeb9ef1",
-  "current_version_id": "01a258d6-bbcc-793c-8652-fb3344b10ac6",
+  "current_version_id": "01a2d089-830c-751b-993e-e811be0d428e",
   "trigger_url": "https://code-substrate-workflows.zapier.com/api/v0/workflows/trigger/AQbPufp-hUjK0JOaWQz2qw",
   "enabled": true,
   "is_private": false,
